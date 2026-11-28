@@ -29,7 +29,11 @@ const cmp = (a, b) => (a == null || b == null ? "unknown" : a === b ? "match" : 
 const feat = (r, k) => parseFeats(r.feats).get(k) ?? null;
 
 /** bindingsOf(rows, beings, { window, kinds }) -> { schema, window, anaphors: [{ anaphor, candidates, holes }], holes, counts } */
-export function bindingsOf(rows, beings = [], { window = 3, kinds = ["pronoun", "definite-description"] } = {}) {
+// SLOTS (2026-11-28, opt-in `{ slots: true }`; off: the body is what it was). What HOLDS of a candidate in each sentence of the window, as geometry for whoever weighs: `slots[j]` is its grammatical role in the
+// anaphor's sentence so far (j = 0), the one before (1), the one before that (2): "S" (nsubj*), "O" (obj, iobj), "X" (any other), "-" (not mentioned there); the best of S > O > X when it is mentioned twice; `mentions`
+// counts its mentions in those sentences before the anaphor; `head` is the lemma and class of its nearest mention's head row. Nothing is ranked here: a role is a mark, a count is a count.
+const slotRole = (role) => (role === "nsubj" ? "S" : role === "obj" || role === "iobj" ? "O" : "X"), better = (a, b) => ("SOX-".indexOf(a) <= "SOX-".indexOf(b) ? a : b);
+export function bindingsOf(rows, beings = [], { window = 3, kinds = ["pronoun", "definite-description"], slots = false } = {}) {
   if (!Array.isArray(rows)) throw new TypeError("bindingsOf: rows must be the reader's rows");
   if (!Number.isInteger(window) || window < 0) throw new TypeError("bindingsOf: window is a declared number of sentences back");
   if (!Array.isArray(kinds) || kinds.some((k) => k !== "pronoun" && k !== "definite-description")) throw new TypeError("bindingsOf: kinds is a list of pronoun and definite-description (the anaphor kinds to LIST: janus does not decide which are anaphoric)");
@@ -64,6 +68,9 @@ export function bindingsOf(rows, beings = [], { window = 3, kinds = ["pronoun", 
     };
     for (const m of mentions) { const row = m.head; consider(`being:${m.being}`, { being: m.being }, { ...m, number: feat(row, "Number"), gender: feat(row, "Gender"), person: feat(row, "Person") }); }
     for (const p of anaphors) if (p.at < a.at) consider(`anaphor:${p.s}:${p.id}`, { anaphor: { s: p.s, id: p.id, form: p.form } }, p);
+    if (slots) { const add = (key, m) => { const c = cands.get(key), j = a.s - m.s; if (!c || m.at >= a.at || j < 0 || j > 2) return; c.slots ??= ["-", "-", "-"]; c.slots[j] = better(slotRole(m.role), c.slots[j]); c.mentions = (c.mentions ?? 0) + 1; };
+      for (const m of mentions) add(`being:${m.being}`, m); for (const p of anaphors) if (p.at < a.at) add(`anaphor:${p.s}:${p.id}`, p);
+      for (const [key, c] of cands) { c.slots ??= ["-", "-", "-"]; c.mentions ??= 0; if (key.startsWith("being:")) { let near = null; for (const m of mentions) if (m.being === c.ref.being && m.at < a.at && (!near || m.at > near.at)) near = m; if (near) c.head = { lemma: near.head.lemma ?? null, upos: near.head.upos ?? null }; } } }
     const list = [...cands.entries()].sort((x, y) => x[0].localeCompare(y[0])).map(([, c]) => c);
     if (a.kind === "definite-description") aholes.push({ why: "kind_unknown", note: "a definite description needs the referent's kind to be compared; none is given here" });
     if (a.kind === "pronoun" && list.some((c) => c.ref.being && c.agreement.gender === "unknown")) aholes.push({ why: "gender_unknown_for_a_being", note: "a name carries no gender in the reading: the gender comparison is a hole, not a match" });

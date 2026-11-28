@@ -91,3 +91,12 @@ test("the caller declares which anaphor kinds to LIST; the candidates of a liste
   const own = (r) => r.anaphors.find((x) => x.anaphor.form === "him").candidates.length; assert.ok(own(p) < own(R), "an earlier anaphor that is not listed is not a candidate: a candidate must itself be a listed anaphor or a being");
   assert.throws(() => bindingsOf(rows, beings, { kinds: ["verb"] }), /kinds/); assert.throws(() => bindingsOf(rows, beings, { kinds: "pronoun" }), /kinds/);
 });
+
+test("slots (opt-in): a candidate's role in each of the last three sentences, its mention count and its head's lemma; off by default", () => {
+  const R = (s, id, form, upos, head, deprel, at, feats = "_") => ({ s, id, form, lemma: form.toLowerCase(), upos, feats, head, deprel, at, end: at + form.length });
+  const rows = [R(0, 1, "Anna", "PROPN", 2, "nsubj", 0), R(0, 2, "met", "VERB", 0, "root", 5), R(0, 3, "Boris", "PROPN", 2, "obj", 9), R(1, 1, "Boris", "PROPN", 2, "nsubj", 16), R(1, 2, "left", "VERB", 0, "root", 22), R(2, 1, "She", "PRON", 2, "nsubj", 28, "Gender=Fem|Number=Sing|Person=3|PronType=Prs"), R(2, 2, "stayed", "VERB", 0, "root", 32)];
+  const beings = [{ being: "anna", at: 0, end: 4 }, { being: "boris", at: 9, end: 14 }, { being: "boris", at: 16, end: 21 }];
+  const off = bindingsOf(rows, beings, { window: 2, kinds: ["pronoun"] }).anaphors[0].candidates; assert.equal("slots" in off[0], false);
+  const on = bindingsOf(rows, beings, { window: 2, kinds: ["pronoun"], slots: true }).anaphors[0].candidates, anna = on.find((c) => c.ref.being === "anna"), boris = on.find((c) => c.ref.being === "boris");
+  assert.deepEqual(anna.slots, ["-", "-", "S"]); assert.equal(anna.mentions, 1); assert.deepEqual(boris.slots, ["-", "S", "O"]); assert.equal(boris.mentions, 2); assert.deepEqual(boris.head, { lemma: "boris", upos: "PROPN" });
+});
