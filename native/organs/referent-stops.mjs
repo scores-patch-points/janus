@@ -9,7 +9,7 @@
 //
 //   nominate(texts)          -> [{ a: { text, ref }, b: { text, ref }, key }]   every pair of referents of two different texts that carry one key. A NOMINATION:
 //                               two texts' "John Smith" share a key and may be two people. The keys of I / we / you (DEICTIC) are not nominated: every text has an "I".
-//   stopsFor(fa, fb)         -> { <ground>: stop }   the finder's stop for the pair under each ground of GROUNDS, in the shape equivalence.mjs readStop takes:
+//   stopsFor(fa, fb, at)     -> { <ground>: stop }   the finder's stop for the pair under each ground of GROUNDS, in the shape equivalence.mjs readStop takes:
 //                               { verdict4: { value: "is" | "is-not" } | { unsaid: true }, why, distinctions: [{ layer, kind, a: { text }, b: { text }, survives }] }
 //
 // THE GROUNDS, loosest to strictest (the ladder is Penelope's to declare; this is the order the stops are built for):
@@ -20,10 +20,14 @@
 //                  share none: with no kind giver, "doctor" and "surgeon" cannot be told from "doctor" and "river" (typed: no_kind_giver). Never is-not here.
 //   corroboration  a fact beyond the key and the kind that both texts say of it: the same `of`, quality, or role value (acts, undergoes, receives, source,
 //                  instrument), or a same-thing key in common. is when one is shared; unsaid otherwise. Never is-not: silence is not difference.
+//   token          THE BED (added 2026-11-28 after the corroboration ground failed its first control: a shared common verb is not telling). A fact counts by how RARE it is in the
+//                  record handed in (bits = log2(referents / referents carrying it)), and the pair must be each other's BEST: the rarity-weighted facts a shares with b exceed what a
+//                  shares with every other referent of b's text, and what every other referent of a's text shares with b. One trial every rival faces and only one can pass. is when
+//                  so; unsaid when nothing is shared or a rival shares as much. Never is-not. Needs `record` (recordOf) and both texts' referents; without them: unsaid (no_record).
 // No number here is a threshold. "At least one shared value" is the rule on kind and corroboration, declared here and falsifiable by the split-document control
 // (khora identity/novels/round38-audience-probe.mjs).
 export const STOPS_SCHEMA = "ReferentStops@1";
-export const GROUNDS = Object.freeze(["key", "agreement", "kind", "corroboration"]);
+export const GROUNDS = Object.freeze(["key", "agreement", "kind", "corroboration", "token"]);
 export const KIND = "sameness-candidate", CELL = "CON·Figure";
 const CORROBORATING = Object.freeze(["of", "quality", "acts", "undergoes", "receives", "source", "instrument"]);
 const is = (why, distinctions = []) => ({ verdict4: { value: "is" }, why, distinctions });
@@ -40,7 +44,25 @@ export function nominate(texts = []) {
   return out;
 }
 
-export function stopsFor(fa, fb) {
+const TELLING = Object.freeze(["kind", ...CORROBORATING]);
+/** factsSaid(f) -> the comparable things a text says of one referent, as exact strings "type=value" (lemmas from the rows) and "same=<key>"; the key itself is not among them */
+export const factsSaid = (f) => [...new Set([...(f?.assertions ?? []).filter((x) => TELLING.includes(x.type)).map((x) => `${x.type}=${x.value}`), ...(f?.sameKeys ?? []).map((k) => `same=${k}`)])];
+/** recordOf(texts) -> { referents, carrying: Map fact -> how many referents carry it, byText: Map text -> facts[] }: the record a fact's rarity is measured in */
+export function recordOf(texts = []) {
+  const carrying = new Map(), byText = new Map(); let referents = 0;
+  for (const t of texts) { byText.set(t.text, t.facts ?? []); for (const f of t.facts ?? []) { referents += 1; for (const x of factsSaid(f)) carrying.set(x, (carrying.get(x) ?? 0) + 1); } }
+  return { referents, carrying, byText };
+}
+const sharedBits = (record, fa, fb) => { const sb = new Set(factsSaid(fb)); let bits = 0; const which = []; for (const x of factsSaid(fa)) if (sb.has(x)) { const n = record.carrying.get(x) ?? 1; bits += Math.log2(record.referents / n); which.push(x); } return { bits, which }; };
+function tokenStop(fa, fb, at) {
+  const record = at?.record; if (!record || !at.a || !at.b) return unsaid("no record to measure a fact's rarity in (no_record)");
+  const own = sharedBits(record, fa, fb); if (!own.which.length) return unsaid("nothing said of one is said of the other");
+  if (!(own.bits > 0)) return unsaid("what they share is said of every referent in the record");
+  let rival = 0; for (const x of record.byText.get(at.b.text) ?? []) if (x.ref !== fb.ref) rival = Math.max(rival, sharedBits(record, fa, x).bits); for (const y of record.byText.get(at.a.text) ?? []) if (y.ref !== fa.ref) rival = Math.max(rival, sharedBits(record, y, fb).bits);
+  return own.bits > rival ? is(`each other's best: they share ${own.which.join(", ")} and no rival in either text shares as much`) : unsaid(`a rival in one of the two texts shares as much (${own.which.join(", ")})`);
+}
+
+export function stopsFor(fa, fb, at = null) {
   if (!fa || !fb) return Object.fromEntries(GROUNDS.map((g) => [g, { refused: true, why: "a side has no facts" }]));
   const dist = (kind, a, b, survives) => ({ layer: "referent", kind, a: { text: a.join(",") }, b: { text: b.join(",") }, survives });
   const key = fa.key === fb.key ? is("one key") : isNot("two keys", [dist("key", [String(fa.key)], [String(fb.key)], true)]);
@@ -53,10 +75,10 @@ export function stopsFor(fa, fb) {
   const kind = ks.length ? is(`both are said to be: ${ks.join(", ")}`) : !ka.length || !kb.length ? unsaid("a side is not said to be anything") : unsaid("both are said to be something and no value is shared; no kind giver to say whether they clash (no_kind_giver)", [dist("kind", ka, kb, false)]);
   const ca = [...vals(fa, CORROBORATING), ...(fa.sameKeys ?? []).map((k) => `same=${k}`)], cb = [...vals(fb, CORROBORATING), ...(fb.sameKeys ?? []).map((k) => `same=${k}`)], cs = shared(ca, cb);
   const corroboration = cs.length ? is(`both texts say of it: ${cs.join(", ")}`) : unsaid(!ca.length || !cb.length ? "a side says nothing more of it" : "nothing said of it is shared");
-  return { key, agreement, kind, corroboration };
+  return { key, agreement, kind, corroboration, token: tokenStop(fa, fb, at) };
 }
 
 /** candidateEntries(pairs, factsOf) -> entries for the log (CON·Figure, kind sameness-candidate): the pair, its key and its stops. No choice is made. */
-export function candidateEntries(pairs, factsOf, { by = "janus.referent-stops" } = {}) {
-  return pairs.map((p) => { const pid = [`${p.a.text}/${p.a.ref}`, `${p.b.text}/${p.b.ref}`].sort().join("="); return { cell: CELL, kind: KIND, addr: `candidate:${pid}`, body: { by, schema: STOPS_SCHEMA, pid, a: p.a, b: p.b, key: p.key, stops: stopsFor(factsOf(p.a), factsOf(p.b)) } }; });
+export function candidateEntries(pairs, factsOf, { by = "janus.referent-stops", record = null } = {}) {
+  return pairs.map((p) => { const pid = [`${p.a.text}/${p.a.ref}`, `${p.b.text}/${p.b.ref}`].sort().join("="); return { cell: CELL, kind: KIND, addr: `candidate:${pid}`, body: { by, schema: STOPS_SCHEMA, pid, a: p.a, b: p.b, key: p.key, stops: stopsFor(factsOf(p.a), factsOf(p.b), record ? { record, a: p.a, b: p.b } : null) } }; });
 }
