@@ -51,3 +51,13 @@ export const p = (a) => ({ atom: a });
 export const not = (f) => ({ not: f });
 export const and = (f, g) => ({ and: [f, g] });
 export const or = (f, g) => ({ or: [f, g] });
+
+// ---- the four values on their own (for a caller that carries a verdict, not a formula) ----
+// A caller reading is / is-not / both / neither maps them to T / F / B / N. The TRUTH order is F < N, B < T with N and B incomparable (Belnap, Dunn):
+// x <= y when y is told at least as true and told no more false.
+export const VALUES = Object.freeze(["T", "F", "B", "N"]);
+const pairOf = (x) => { if (!(x in PAIR)) throw new TypeError("many-valued: a value is one of T, F, B, N"); return PAIR[x]; };
+export const leq = (x, y) => { const [t1, f1] = pairOf(x), [t2, f2] = pairOf(y); return t1 <= t2 && f1 >= f2; };
+export const meet = (x, y) => { const [t1, f1] = pairOf(x), [t2, f2] = pairOf(y); return NAME(t1 & t2, f1 | f2); };
+export const join = (x, y) => { const [t1, f1] = pairOf(x), [t2, f2] = pairOf(y); return NAME(t1 | t2, f1 & f2); };
+export const negate = (x) => { const [t, f] = pairOf(x); return NAME(f, t); };

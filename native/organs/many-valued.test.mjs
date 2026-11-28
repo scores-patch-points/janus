@@ -104,3 +104,14 @@ test("declared bounds and typed refusals: an unknown logic, a malformed formula,
   assert.throws(() => entails("FDE", [many], p("a0")), RangeError);
   assert.deepEqual(Object.keys(LOGICS), ["classical", "K3", "LP", "FDE"]);
 });
+
+test("the exported four-value order, meet, join and negation equal the independent lattice tables on all 16 pairs", async () => {
+  const { leq: L, meet: M, join: J, negate: N, VALUES } = await import("./many-valued.js");
+  let n = 0;
+  for (const x of VALUES) for (const y of VALUES) { assert.equal(L(x, y), leq(x, y), `leq ${x} ${y}`); assert.equal(M(x, y), MEET(x, y), `meet ${x} ${y}`); assert.equal(J(x, y), JOIN(x, y), `join ${x} ${y}`); n += 1; }
+  for (const x of VALUES) assert.equal(N(x), NOT[x]);
+  assert.equal(n, 16);
+  assert.equal(L("N", "B"), false); assert.equal(L("B", "N"), false, "neither and both are incomparable");
+  assert.equal(M("N", "B"), "F"); assert.equal(J("N", "B"), "T");
+  assert.throws(() => L("T", "maybe"), TypeError);
+});
