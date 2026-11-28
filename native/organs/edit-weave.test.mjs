@@ -42,11 +42,14 @@ test("proposals are NOMINATIONS at SEG·Figure, of the intent: 'trim this clip' 
 });
 
 // ---- khora's shape by kind: text-roles (kāraka), text-polarity, text-question (khora the-fold/pharos-roles.mjs), REAL output frozen from weaveFramedReading on six sentences
+const ORDERS = JSON.parse(fs.readFileSync(new URL("./fixtures/penelope-role-rec.fixture.json", import.meta.url), "utf8"));
 const SHAPE = JSON.parse(fs.readFileSync(new URL("./fixtures/khora-shape.fixture.json", import.meta.url), "utf8"));
-async function replayShape(drop = []) {
+async function replayShape(drop = [], { orders = false } = {}) {
   const d = fs.mkdtempSync(path.join(os.tmpdir(), "jshape-")), p = path.join(d, "pharos.json"); fs.writeFileSync(p, JSON.stringify({ lib: LIB, sha256: sha(LIB) }));
   const khora = await openDoor({ pointer: p, dir: path.join(d, "log"), log: "fold", writer: "khora" }), janus = await openDoor({ pointer: p, dir: path.join(d, "log"), log: "fold" }); let textId = null;
   for (const e of SHAPE) { if (drop.includes(e.kind) || (e.kind === "kind" && drop.includes(e.body.name))) continue; if (e.kind === "kind") { khora.declare(e.body.name, e.body.cell, e.body.why); continue; } const w = khora.weave({ cell: e.cell, kind: e.kind, addr: e.addr, body: e.body, of: e.kind === "text" ? [] : [textId] }); assert.ok(w, khora.counts.lastReason); if (e.kind === "text") textId = w.id; }
+  // penelope's orders, replayed as penelope: REAL frozen bodies of her role-decision organ (fixtures/penelope-role-rec.fixture.json); janus imports nothing of penelope
+  if (orders) { const pen = await openDoor({ pointer: p, dir: path.join(d, "log"), log: "fold", writer: "penelope" }); pen.declare("role-rec", "REC·Figure", "the order for whoever acts for the asker (test replay)"); for (const e of ORDERS.entries) assert.ok(pen.weave({ cell: e.cell, kind: e.kind, addr: e.addr, body: e.body, of: [textId] }), pen.counts.lastReason); }
   return janus;
 }
 test("with khora's shape by kind: the theme is the KARMAN, 'Never delete this clip.' is a prohibition by khora's polarity, 'Should I trim this clip?' is a QUESTION (deliberative) by khora's question reader, and each intent says which source it used", { skip }, async () => {
@@ -66,4 +69,16 @@ test("shapeFor keys khora's (s, id) rows by the record's own node keys and never
   const rec = { surface: { keyOfId: { 1: "n2", 2: "n1" } } }; assert.equal(shapeFor(rec, 0, {}), null);
   const s = shapeFor(rec, 1, { roles: { rows: [{ s: 1, id: 2, panini: "karman", karaka: "karman" }, { s: 0, id: 2, panini: "kartṛ", karaka: "kartṛ" }] }, polarity: { negated: [{ s: 1, id: 1 }, { s: 2, id: 1 }] }, question: { sentences: [{ s: 1, form: "wh", admits: "person", modality: "assertive" }] } });
   assert.deepEqual([...s.roles], [["n1", { panini: "karman", karaka: "karman" }]]); assert.deepEqual([...s.negated], ["n2"]); assert.equal(s.question.form, "wh");
+});
+
+test("FALSE IF khora's role is taken as decided: with no role-rec every theme says `nominated`; with Penelope's orders by kind, sentence 0 is `decided` for the asker (same theme, now hers to stand on) and sentence 3 carries the gap roles_differ and asks nothing of an editor", { skip }, async () => {
+  const a = await replayShape(); weaveEot(a); weaveEdits(a, { act, selection: "clip-7" }); const plain = a.ask([INTENT_KIND]).map((e) => e.body); assert.ok(plain.every((b) => !b.basis || b.basis.theme_standing.startsWith("nominated")));
+  const j = await replayShape([], { orders: true }); weaveEot(j); weaveEdits(j, { act, selection: "clip-7" }); const by = j.ask([INTENT_KIND]).map((e) => e.body);
+  assert.equal(by[0].basis.theme_standing, "decided: role-rec (penelope) for asker:mina"); assert.deepEqual(by[0].roles, { standing: "decided", for_whom: "asker:mina" }); assert.equal(by[0].theme.lemma, plain[0].theme.lemma); assert.equal(by[0].status, plain[0].status);
+  assert.ok(by[3].gaps.some((g) => g.gap === "roles_differ")); assert.equal(by[3].status, "gap"); assert.equal(by[3].roles.standing, "differ"); assert.deepEqual(by[3].roles.about, [{ role: "karman", why: "unlinked" }]); assert.equal(by[3].basis.theme_standing, "undecided: role-rec orders to ask the asker");
+  assert.ok(by[2].basis.theme_standing.startsWith("nominated"), "a sentence she has not ordered on stays a nomination");
+});
+test("shapeFor keys Penelope's order by the record's node keys: `use` gives the asker's token as a key (or a ref outside the text), `ask` gives the parting roles; any other act is no decision", () => {
+  const rec = { surface: { keyOfId: { 4: "n9" } } }; assert.deepEqual(shapeFor(rec, 0, { decision: { act: "use", for_whom: "g", roles: [{ role: "karman", id: 4 }, { role: "karaṇa", ref: "selection:x" }] } }).decision, { act: "use", forWhom: "g", roles: [{ role: "karman", key: "n9", ref: null }, { role: "karaṇa", key: null, ref: "selection:x" }] });
+  assert.deepEqual(shapeFor(rec, 0, { decision: { act: "ask", for_whom: "g", about: [{ role: "karman", why: "differs", asker: { id: 2 } }] } }).decision, { act: "ask", forWhom: "g", about: [{ role: "karman", why: "differs" }] }); assert.equal(shapeFor(rec, 0, { decision: { act: "apply" } }).decision, null);
 });
