@@ -1613,13 +1613,14 @@
     "UR"
    ],
    "standing": "candidate",
-   "note": null
+   "note": null,
+   "evidence": "penelope organs/derive-say.test.mjs (14); experiments/derive-say DS-1, DS-2"
   },
   {
    "id": "D2",
    "name": "Composition of different relations (parent then parent)",
    "direction": "deductive",
-   "status": "ORGAN",
+   "status": "TESTED",
    "tested_by": null,
    "sep": [
     {
@@ -1640,13 +1641,14 @@
     "UR"
    ],
    "standing": "candidate",
-   "note": "reaction.js takes left != right; deriveSay hard-codes one relation"
+   "note": "reaction.js takes left != right; deriveSay hard-codes one relation",
+   "evidence": "function-battery.test.mjs: 300 seeded forests, reaction.js; no giver means no composition"
   },
   {
    "id": "D3",
    "name": "Relation properties: symmetry, inverse, order, functionality",
    "direction": "deductive",
-   "status": "ORGAN",
+   "status": "OWN-TEST",
    "tested_by": null,
    "sep": [
     {
@@ -1667,13 +1669,14 @@
     "UR"
    ],
    "standing": "candidate",
-   "note": "janus constraints.js KINDS are checkers, not derivers"
+   "note": "janus constraints.js KINDS are checkers, not derivers",
+   "evidence": "janus constraints.test.mjs 9 passed, 1 skipped (run 2026-11-28)"
   },
   {
    "id": "D4",
    "name": "Identity and equivalence of names",
    "direction": "deductive",
-   "status": "ORGAN",
+   "status": "UNTESTED-ORGAN",
    "tested_by": null,
    "sep": [],
    "archons": [
@@ -1697,13 +1700,14 @@
     "LL"
    ],
    "standing": "candidate",
-   "note": "no SEP entry on identity was fetched: typed gap on the giver side"
+   "note": "no SEP entry on identity was fetched: typed gap on the giver side",
+   "evidence": "aliases.js, cast.js: only incidental importers (reading-referents.test.mjs is adjacent)"
   },
   {
    "id": "D5",
    "name": "Part and whole (containment, holons)",
    "direction": "deductive",
-   "status": "ORGAN",
+   "status": "OWN-TEST",
    "tested_by": null,
    "sep": [],
    "archons": [
@@ -1734,7 +1738,8 @@
     "LR"
    ],
    "standing": "candidate",
-   "note": "no SEP mereology entry fetched; Wilber prints 'Holons' as an element"
+   "note": "no SEP mereology entry fetched; Wilber prints 'Holons' as an element",
+   "evidence": "khora tests/nest-from-read.test.mjs 2 passed"
   },
   {
    "id": "D6",
@@ -1780,13 +1785,14 @@
     "UR"
    ],
    "standing": "candidate",
-   "note": "S within the closure is soundness; S equal to the closure is completeness"
+   "note": "S within the closure is soundness; S equal to the closure is completeness",
+   "evidence": "DS-1 P1/P6, DS-2 Q1/Q2"
   },
   {
    "id": "M1",
    "name": "Necessity, possibility and standpoint",
    "direction": "deductive",
-   "status": "ORGAN",
+   "status": "UNTESTED-ORGAN",
    "tested_by": null,
    "sep": [
     {
@@ -1814,13 +1820,14 @@
     "LL"
    ],
    "standing": "candidate",
-   "note": "perspective.js, holder-scope.js; modal inference itself has no test"
+   "note": "perspective.js, holder-scope.js; modal inference itself has no test",
+   "evidence": "perspective.js, holder-scope.js: no test about them"
   },
   {
    "id": "M2",
    "name": "Obligation (deontic)",
    "direction": "deductive",
-   "status": "ORGAN",
+   "status": "TESTED",
    "tested_by": null,
    "sep": [
     {
@@ -1841,7 +1848,8 @@
     "LL"
    ],
    "standing": "candidate",
-   "note": null
+   "note": null,
+   "evidence": "function-battery.test.mjs: 500 seeded folds, obligations.js"
   },
   {
    "id": "M3",
@@ -1891,13 +1899,14 @@
     "UR"
    ],
    "standing": "candidate",
-   "note": "no time frame is on the record, so composition across tenses is refused, not computed"
+   "note": "no time frame is on the record, so composition across tenses is refused, not computed",
+   "evidence": "no test imports temporal-reference, narrative-time, clause-tense or arrow; derive-say only refuses mixed tenses"
   },
   {
    "id": "M4",
    "name": "Who knows or believes what (epistemic)",
    "direction": "deductive",
-   "status": "ORGAN",
+   "status": "UNTESTED-ORGAN",
    "tested_by": null,
    "sep": [
     {
@@ -1934,13 +1943,14 @@
     "UL"
    ],
    "standing": "candidate",
-   "note": "experiencer.js, speakers.js"
+   "note": "experiencer.js, speakers.js",
+   "evidence": "experiencer.js, speakers.js: only a skipped test imports them"
   },
   {
    "id": "M5",
    "name": "Quantifier scope",
    "direction": "deductive",
-   "status": "ORGAN",
+   "status": "TESTED",
    "tested_by": null,
    "sep": [
     {
@@ -1969,7 +1979,8 @@
     "LL"
    ],
    "standing": "candidate",
-   "note": "scoped-kind.js; no organ for all/some/no over clauses found"
+   "note": "scoped-kind.js; no organ for all/some/no over clauses found",
+   "evidence": "function-battery.test.mjs: 500 seeded, scoped-kind.js"
   },
   {
    "id": "R1",
@@ -2003,13 +2014,14 @@
     "UR"
    ],
    "standing": "candidate",
-   "note": "the kernel vetoes a closure its premises refute"
+   "note": "the kernel vetoes a closure its premises refute",
+   "evidence": "penelope organs/function-battery.test.mjs: all 4,083 digraphs on 4 nodes; DS-1 P7"
   },
   {
    "id": "R2",
    "name": "Conflict resolution among rules",
    "direction": "defeasible",
-   "status": "ORGAN",
+   "status": "TESTED",
    "tested_by": null,
    "sep": [
     {
@@ -2038,13 +2050,14 @@
     "LR"
    ],
    "standing": "candidate",
-   "note": "contest.js; skeptical versus credulous is not tested"
+   "note": "contest.js; skeptical versus credulous is not tested",
+   "evidence": "function-battery.test.mjs: 2,000 seeded frames, contest.js"
   },
   {
    "id": "R3",
    "name": "Dispute that needs a third source",
    "direction": "defeasible",
-   "status": "ORGAN",
+   "status": "UNTESTED-ORGAN",
    "tested_by": null,
    "sep": [
     {
@@ -2079,7 +2092,8 @@
     "LR"
    ],
    "standing": "candidate",
-   "note": "dispute, settleDispute"
+   "note": "dispute, settleDispute",
+   "evidence": "hyperlexicon dispute: the tests that import hyperlexicon are about abstraction and voids"
   },
   {
    "id": "N1",
@@ -2118,13 +2132,14 @@
     "UR"
    ],
    "standing": "candidate",
-   "note": "concedePremise withdraws products transitively"
+   "note": "concedePremise withdraws products transitively",
+   "evidence": "derive-say.test.mjs (concession cascade); khora tests/hyperlexicon-abstraction.test.js, notes-void.test.js passed"
   },
   {
    "id": "N2",
    "name": "Closed world: a declared absence is a value",
    "direction": "defeasible",
-   "status": "ORGAN",
+   "status": "TESTED",
    "tested_by": null,
    "sep": [
     {
@@ -2149,7 +2164,8 @@
     "UR"
    ],
    "standing": "candidate",
-   "note": "completion.js"
+   "note": "completion.js",
+   "evidence": "function-battery.test.mjs: 500 seeded acts, completion.js"
   },
   {
    "id": "N3",
@@ -2213,13 +2229,14 @@
     "LR"
    ],
    "standing": "candidate",
-   "note": "house-specific (the grain theorem); no SEP anchor"
+   "note": "house-specific (the grain theorem); no SEP anchor",
+   "evidence": "DS-1 P3, DS-2 Q5"
   },
   {
    "id": "N5",
    "name": "Defeasible reasons and law",
    "direction": "defeasible",
-   "status": "ORGAN",
+   "status": "UNTESTED-ORGAN",
    "tested_by": null,
    "sep": [
     {
@@ -2251,13 +2268,14 @@
     "LR"
    ],
    "standing": "candidate",
-   "note": null
+   "note": null,
+   "evidence": "testimony.js, witness-sentences.js: only incidental importers"
   },
   {
    "id": "I1",
    "name": "Evidential support (Bayes)",
    "direction": "inductive",
-   "status": "ORGAN",
+   "status": "GAP",
    "tested_by": null,
    "sep": [
     {
@@ -2297,13 +2315,14 @@
     "UR"
    ],
    "standing": "candidate",
-   "note": null
+   "note": null,
+   "evidence": "CORRECTED: Bayes's organ (prior-query.js) states it is NOT a calibrated probability; no organ applies Bayes' rule. Fisher's measure.js is a permutation test, a different inductive function"
   },
   {
    "id": "I2",
    "name": "Kind induction",
    "direction": "inductive",
-   "status": "ORGAN",
+   "status": "OWN-TEST",
    "tested_by": null,
    "sep": [],
    "archons": [
@@ -2341,7 +2360,8 @@
     "UR"
    ],
    "standing": "candidate",
-   "note": "kind-induction.js against a shuffled null; no SEP anchor fetched"
+   "note": "kind-induction.js against a shuffled null; no SEP anchor fetched",
+   "evidence": "janus kind-induction.test.mjs 5 passed"
   },
   {
    "id": "I3",
@@ -2368,7 +2388,7 @@
    "id": "I4",
    "name": "Analogy",
    "direction": "inductive",
-   "status": "ORGAN",
+   "status": "OWN-TEST",
    "tested_by": null,
    "sep": [
     {
@@ -2400,7 +2420,8 @@
     "LL"
    ],
    "standing": "candidate",
-   "note": "penelope relation-fold"
+   "note": "penelope relation-fold",
+   "evidence": "penelope relation-fold.test.mjs 25 passed"
   },
   {
    "id": "A1",
@@ -2478,7 +2499,7 @@
    "id": "C1",
    "name": "Counterfactual and hypothetical",
    "direction": "counterfactual",
-   "status": "ORGAN",
+   "status": "UNTESTED-ORGAN",
    "tested_by": null,
    "sep": [
     {
@@ -2507,7 +2528,8 @@
     "LL"
    ],
    "standing": "candidate",
-   "note": "universe.js declares a universe type; a fork of derive is a GAP"
+   "note": "universe.js declares a universe type; a fork of derive is a GAP",
+   "evidence": "universe.js: no test about it"
   },
   {
    "id": "C2",
@@ -2534,7 +2556,7 @@
    "id": "Q1",
    "name": "Counting and arithmetic",
    "direction": "deductive",
-   "status": "ORGAN",
+   "status": "UNTESTED-ORGAN",
    "tested_by": null,
    "sep": [],
    "archons": [
@@ -2550,7 +2572,8 @@
     "UR"
    ],
    "standing": "candidate",
-   "note": "talk-reason.js totals; the Isthmus doc records English word patterns, which breaks the law of text"
+   "note": "talk-reason.js totals; the Isthmus doc records English word patterns, which breaks the law of text",
+   "evidence": "talk-reason.js: no test about it; the Isthmus doc records English word patterns"
   },
   {
    "id": "L1",
@@ -2587,13 +2610,14 @@
     "LL"
    ],
    "standing": "candidate",
-   "note": "deriveSay refuses with no_referent_bridge"
+   "note": "deriveSay refuses with no_referent_bridge",
+   "evidence": "affordance-reference.js has no importing test; deriveSay refuses with no_referent_bridge"
   },
   {
    "id": "L2",
    "name": "Answer at the right grain",
    "direction": "deductive",
-   "status": "ORGAN",
+   "status": "OWN-TEST",
    "tested_by": null,
    "sep": [],
    "archons": [
@@ -2609,7 +2633,8 @@
     "LL"
    ],
    "standing": "candidate",
-   "note": "place-grain.js, round 27"
+   "note": "place-grain.js, round 27",
+   "evidence": "khora tests/place-grain.test.mjs 3 passed"
   },
   {
    "id": "L3",
@@ -2639,7 +2664,8 @@
     "UR"
    ],
    "standing": "candidate",
-   "note": null
+   "note": null,
+   "evidence": "DS typed refusals: unreadable, relation_unheard, no_codec"
   }
  ],
  "coverage": {
@@ -2695,10 +2721,11 @@
    "Zhengming"
   ],
   "rows_by_status": {
-   "TESTED": 6,
-   "ORGAN": 18,
+   "TESTED": 11,
+   "OWN-TEST": 5,
+   "UNTESTED-ORGAN": 7,
    "PARTIAL": 1,
-   "GAP": 6
+   "GAP": 7
   },
   "rows_by_quadrant": {
    "UL": [
@@ -2745,6 +2772,7 @@
    ]
   },
   "tested_rows_quadrants": [
+   "LL",
    "LR",
    "UR"
   ],

@@ -62,14 +62,26 @@ test("the Wilber side: SEP has no entry on him (said, with the index hash), so h
 });
 
 test("the coverage numbers are recomputed from the rows, never trusted from the file", () => {
-  const by = (st) => P.rows.filter((r) => r.status === st).length;
-  assert.deepEqual(P.coverage.rows_by_status, { TESTED: by("TESTED"), ORGAN: by("ORGAN"), PARTIAL: by("PARTIAL"), GAP: by("GAP") });
+  const count = {}; for (const r of P.rows) count[r.status] = (count[r.status] ?? 0) + 1;
+  assert.deepEqual(P.coverage.rows_by_status, count);
+  assert.equal(P.rows.length, Object.values(count).reduce((a, b) => a + b, 0));
+  assert.ok(P.rows.every((r) => ["TESTED", "OWN-TEST", "UNTESTED-ORGAN", "PARTIAL", "GAP"].includes(r.status)), "only the declared statuses");
   const tq = [...new Set(P.rows.filter((r) => r.status === "TESTED").flatMap((r) => r.wilber_quadrants))].sort();
   assert.deepEqual(tq, P.coverage.tested_rows_quadrants);
   assert.equal(P.coverage.archons_in_handle_table, handles.size);
 });
 
-test("FINDING pinned: no TESTED row sits in an interior quadrant (UL, LL); the interior is organ or gap only", () => {
-  const tq = new Set(P.rows.filter((r) => r.status === "TESTED").flatMap((r) => r.wilber_quadrants));
-  assert.ok(!tq.has("UL") && !tq.has("LL"));
+test("every row that claims TESTED or OWN-TEST names its evidence", () => {
+  for (const r of P.rows.filter((x) => x.status === "TESTED" || x.status === "OWN-TEST")) assert.ok(r.evidence && r.evidence.length > 10, r.id);
+});
+
+test("FINDING pinned (revised 2026-11-28 after the function battery): no TESTED row sits in the upper-left (belief, experience); the lower-left holds only M2 and M5", () => {
+  const inQ = (q) => P.rows.filter((r) => r.status === "TESTED" && r.wilber_quadrants.includes(q)).map((r) => r.id).sort();
+  assert.deepEqual(inQ("UL"), []);
+  assert.deepEqual(inQ("LL"), ["M2", "M5"]);
+});
+
+test("a corrected row stays corrected: I1 (Bayes' rule) has no organ, because prior-query.js says it is not a calibrated probability", () => {
+  const i1 = P.rows.find((r) => r.id === "I1");
+  assert.equal(i1.status, "GAP"); assert.match(i1.evidence, /CORRECTED/);
 });

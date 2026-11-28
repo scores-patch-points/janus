@@ -24,7 +24,7 @@ Standing words are nomos.js's own: `given` needs a named giver that speaks; with
   archons whose one-liner is the function, never the namesake's biography.
 - `quadrants` / `lines`: where an archon's organ stands in Wilber's grid, read off its Handle-table line. 94 of 96 are placed; Brillat-Savarin and
   YadaYadaYada are left unplaced rather than forced. The `spiritual` line has no archon.
-- `status` is TESTED / ORGAN / PARTIAL / GAP as of janus bee09cb, khora bdc2d92, penelope 0fcec83. ORGAN means an organ exists; it does not mean it was run through the say-back path.
+- `status` is evidence-based, as of janus bee09cb, khora bdc2d92, penelope 0fcec83 (2026-11-28, after running tests): TESTED = a function-level test I ran with a gold and a control (penelope `organs/derive-say.test.mjs`, `organs/function-battery.test.mjs`); OWN-TEST = the organ's own test exists and passed when run; UNTESTED-ORGAN = an organ exists and no test about it was found (an incidental import does not count); PARTIAL; GAP = no organ found. The first draft of this file said ORGAN for 18 rows from reading names; running the tests showed 7 of them have no test about them, and row I1 had the wrong organ (corrected).
 
 ## What would overturn it (falsifiers)
 - A reasoning task that fits no row, or two rows no fixture can tell apart.
