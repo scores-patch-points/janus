@@ -1,0 +1,35 @@
+# reasoning-taxonomy.json — provenance (ReasoningTaxonomy@1, 2026-11-28)
+
+What this is: a list of reasoning functions to test the fold against, anchored to an outside giver, with the house's archons stitched on as CANDIDATES.
+Standing words are nomos.js's own: `given` needs a named giver that speaks; with a builder and a source but no giver, a prior is a `candidate`.
+
+## Given (a thing that speaks; bytes hashed; headings parsed by `html.parser`, no model)
+- 12 Stanford Encyclopedia of Philosophy entries (`givers[].url`, `pubinfo`, `sha256`, full `toc`): Defeasible Reasoning, Inductive Logic, Abduction,
+  Analogy and Analogical Reasoning, Non-monotonic Logic, Logical Consequence, Formal Representations of Belief, Counterfactuals, Temporal Logic,
+  Causal Models, Modal Logic, Epistemic Logic. Fetched 2026-11-28 with `curl` through the session egress proxy after `plato.stanford.edu` and
+  `en.wikipedia.org` were added to the environment "Nexus corpora" (the user approved the change on a card). Only titles, dates and section headings
+  are kept here; the pages themselves are not committed.
+- The SEP contents page (2,525 entries; sha256 in the file): it lists **no entry** on Wilber, integral theory or AQAL. So SEP is not Wilber's giver.
+- Wikipedia, "Integral theory (Ken Wilber)": a SECONDARY giver for Wilber's five elements (Four quadrants, Levels or stages, Lines/streams/intelligences,
+  States, Types) and Holons, as that page prints them. A primary Wilber text has NOT been fetched: typed gap.
+
+## Received, not read (named by a search result; no bytes, no hash)
+- Weston et al. 2015, bAbI (arXiv 1502.05698), 20 prerequisite toy tasks. Luo et al., LogiGLUE (arXiv 2310.00836), deductive/abductive/inductive.
+  Neither list has been read; they are candidates for a second giver.
+
+## Candidate (the stitch: a model's mapping, no giver)
+- `rows[]`: 31 reasoning functions. Direction (deductive, defeasible, inductive, abductive, counterfactual) follows SEP's own split (Abduction §1.1,
+  Logical Consequence §1). Each `sep` anchor is a verbatim heading, resolved by section number, checked by the test.
+- `archons[]`: parsed mechanically from khora's README Handle table (96 handles, each with its verbatim one-liner and file). A row names the
+  archons whose one-liner is the function, never the namesake's biography.
+- `quadrants` / `lines`: where an archon's organ stands in Wilber's grid, read off its Handle-table line. 94 of 96 are placed; Brillat-Savarin and
+  YadaYadaYada are left unplaced rather than forced. The `spiritual` line has no archon.
+- `status` is TESTED / ORGAN / PARTIAL / GAP as of janus bee09cb, khora bdc2d92, penelope 0fcec83. ORGAN means an organ exists; it does not mean it was run through the say-back path.
+
+## What would overturn it (falsifiers)
+- A reasoning task that fits no row, or two rows no fixture can tell apart.
+- An archon placed in a quadrant or named by a row whose own Handle-table line says something else.
+- An SEP section that names a reasoning function no row covers (read `toc`).
+
+## To promote a row to `given`
+Name a giver for it (a person or standard that vouches for that mapping) in `provenance.giver`; nothing here promotes automatically.
