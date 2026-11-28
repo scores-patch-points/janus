@@ -4,9 +4,11 @@ What this is: a list of reasoning functions to test the fold against, anchored t
 Standing words are nomos.js's own: `given` needs a named giver that speaks; with a builder and a source but no giver, a prior is a `candidate`.
 
 ## Given (a thing that speaks; bytes hashed; headings parsed by `html.parser`, no model)
-- 12 Stanford Encyclopedia of Philosophy entries (`givers[].url`, `pubinfo`, `sha256`, full `toc`): Defeasible Reasoning, Inductive Logic, Abduction,
-  Analogy and Analogical Reasoning, Non-monotonic Logic, Logical Consequence, Formal Representations of Belief, Counterfactuals, Temporal Logic,
-  Causal Models, Modal Logic, Epistemic Logic. Fetched 2026-11-28 with `curl` through the session egress proxy after `plato.stanford.edu` and
+- 46 Stanford Encyclopedia of Philosophy entries (`givers[].url`, `pubinfo`, `sha256`, full `toc`): the first 12 (Defeasible Reasoning, Inductive Logic, Abduction,
+  Analogy, Non-monotonic Logic, Logical Consequence, Formal Representations of Belief, Counterfactuals, Temporal Logic, Causal Models, Modal Logic, Epistemic Logic)
+  and 34 more found by filtering the hashed SEP contents index for reasoning-type titles (1,873 entries, 156 reasoning-titled; the candidate list is
+  not committed, it is rebuilt by the same filter): non-classical logics, probability and confirmation, decision and practical reason, argumentation,
+  explanation, mechanical proof, vagueness, and special argument shapes. Fetched 2026-11-28 with `curl` through the session egress proxy after `plato.stanford.edu` and
   `en.wikipedia.org` were added to the environment "Nexus corpora" (the user approved the change on a card). Only titles, dates and section headings
   are kept here; the pages themselves are not committed.
 - The SEP contents page (2,525 entries; sha256 in the file): it lists **no entry** on Wilber, integral theory or AQAL. So SEP is not Wilber's giver.
@@ -18,7 +20,7 @@ Standing words are nomos.js's own: `given` needs a named giver that speaks; with
   Neither list has been read; they are candidates for a second giver.
 
 ## Candidate (the stitch: a model's mapping, no giver)
-- `rows[]`: 31 reasoning functions. Direction (deductive, defeasible, inductive, abductive, counterfactual) follows SEP's own split (Abduction §1.1,
+- `rows[]`: 60 reasoning functions (31 first, then 29 from the SEP-index filter). Direction (deductive, defeasible, inductive, abductive, counterfactual) follows SEP's own split (Abduction §1.1,
   Logical Consequence §1). Each `sep` anchor is a verbatim heading, resolved by section number, checked by the test.
 - `archons[]`: parsed mechanically from khora's README Handle table (96 handles, each with its verbatim one-liner and file). A row names the
   archons whose one-liner is the function, never the namesake's biography.
@@ -33,3 +35,10 @@ Standing words are nomos.js's own: `given` needs a named giver that speaks; with
 
 ## To promote a row to `given`
 Name a giver for it (a person or standard that vouches for that mapping) in `provenance.giver`; nothing here promotes automatically.
+
+## 2026-11-28, second pass ("make it all so")
+Five new janus organs, each pure (no imports out, no reader, no model) with a test whose gold reaches the answer a different way: `formal-argumentation.js`, `many-valued.js`,
+`bayes.js`, `decision.js`, `public-announcement.js`. They turn rows E1, P1, P2, I1, B2, T1 and E2 to TESTED. 23 further rows are anchored GAPs: the families
+with no computable gold here (intuitionistic, relevance, substructural, fuzzy, dialetheism, pluralism, Dutch book, confirmation, practical reason, games, action,
+informal logic, fallacies, dialogical, scientific explanation, mechanical proof, vagueness, non-deductive mathematics, legal precedent, phylogenetic inference,
+diagrams, generalized quantifiers). They are listed so they are not forgotten, not because anything was built for them.
