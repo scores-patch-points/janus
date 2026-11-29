@@ -9,7 +9,9 @@ import { compose } from "./syn.mjs";
 import { flow, cueTable, structureOf, cuesOf, readingsOf } from "../native/organs/reasoning-flow.js";
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
-const CUES = cueTable(JSON.parse(fs.readFileSync(path.join(HERE, "..", "priors", "reasoning-cues-eng.json"), "utf8")));
+const cuesPath = path.join(HERE, "..", "priors", "reasoning-cues-eng.json");
+const CUES = fs.existsSync(cuesPath) ? cueTable(JSON.parse(fs.readFileSync(cuesPath, "utf8"))) : null;
+const SKIP = CUES === null ? "priors absent (data lives in Zenodotus)" : false;
 
 const N = (key, lemma, upos, feats = {}) => ({ key, lemma, upos, feats: Object.entries(feats).map(([name, value]) => ({ name, value })), markers: [] });
 const M = (key, lemma, upos, rel, attachedTo, feats = {}) => ({ key, lemma, upos, rel, attachedTo, feats: Object.entries(feats).map(([name, value]) => ({ name, value })) });
@@ -19,14 +21,14 @@ const rec = (nodes, markers, arcs) => ({ schema: "EOTRich@1", language: "eng", m
 const counterfactual = () => rec([N("t", "town", "NOUN"), N("f", "flood", "VERB", { VerbForm: "Part" }), N("d", "dam", "NOUN"), N("b", "break", "VERB", { VerbForm: "Part" })],
   [M("i", "if", "SCONJ", "mark", "b"), M("h1", "have", "AUX", "aux", "b", { Tense: "Past" }), M("w", "would", "AUX", "aux", "f"), M("h2", "have", "AUX", "aux", "f")], [A(null, "f", "root"), A("f", "t", "nsubj"), A("f", "b", "advcl"), A("b", "d", "nsubj")]);
 
-test("SEG: the record resplit into clauses and cues (context, boundaries, intent)", () => {
+test("SEG: the record resplit into clauses and cues (context, boundaries, intent)", { skip: SKIP }, () => {
   const { clauses, cues } = segment(counterfactual(), { cuesTable: CUES });
   assert.ok(clauses.length >= 2, `two clauses (root + advcl), got ${clauses.length}`);
   assert.ok(cues.some((c) => c.kind === "mark:if"), "the if-cue is segmented");
   assert.ok(cues.some((c) => c.kind.startsWith("arc:")), "the clausal arc is segmented");
 });
 
-test("CON: every cue bonded to the readings that can take it (references, roles, route)", () => {
+test("CON: every cue bonded to the readings that can take it (references, roles, route)", { skip: SKIP }, () => {
   const S = structureOf(counterfactual());
   const cues = cuesOf(S, CUES, null);
   const readings = bond(S, cues);
@@ -34,7 +36,7 @@ test("CON: every cue bonded to the readings that can take it (references, roles,
   assert.ok(readings.every((r) => r.row && r.organ), "every reading declares its taxonomy row and organ");
 });
 
-test("SYN: the least-surprise path composed (evidence, reason, record) — staged equals flow()", () => {
+test("SYN: the least-surprise path composed (evidence, reason, record) — staged equals flow()", { skip: SKIP }, () => {
   const S = structureOf(counterfactual());
   const cues = cuesOf(S, CUES, null);
   const readings = bond(S, cues);
@@ -47,7 +49,7 @@ test("SYN: the least-surprise path composed (evidence, reason, record) — stage
   assert.equal(s.margin, f.margin);
 });
 
-test("the spine runs SEG -> CON -> SYN in order (Relate as Structure)", () => {
+test("the spine runs SEG -> CON -> SYN in order (Relate as Structure)", { skip: SKIP }, () => {
   const record = counterfactual();
   const { cues } = segment(record, { cuesTable: CUES });
   const S = structureOf(record);
