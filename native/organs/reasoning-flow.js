@@ -85,7 +85,8 @@ export function trailsFromCredits(credits, opts = {}) {
 }
 
 // ---------------------------------------------------------------- the statement as marks
-function structureOf(record) {
+/** staged for janus/spine (SEG/CON/SYN call these directly; flow() itself is unchanged). */
+export function structureOf(record) {
   const m = record.meaning, node = new Map(m.nodes.map((n) => [n.key, n])), parent = new Map(), kids = new Map();
   for (const a of m.arcs) { if (a.from == null) continue; parent.set(a.to, a); if (!kids.has(a.from)) kids.set(a.from, []); kids.get(a.from).push(a); }
   const root = m.arcs.find((a) => a.from == null && a.rel === "root")?.to ?? m.nodes[0]?.key;
@@ -103,7 +104,8 @@ function structureOf(record) {
   };
   return { m, node, parent, kids, root, isClause, clauseOf, markers, markedOn, clauses, ctx };
 }
-function cuesOf(S, T, question) {
+/** staged for janus/spine (SEG/CON/SYN call these directly; flow() itself is unchanged). */
+export function cuesOf(S, T, question) {
   const out = [], add = (id, kind, at, extra = {}) => out.push({ id, kind, at, clause: S.clauseOf(at), ...extra });
   for (const n of [...S.m.nodes, ...S.markers]) for (const f of n.feats ?? []) { const k = `${f.name}=${f.value}`; if (FEATURE_READS[k]) add(`f:${n.key}:${k}`, `feature:${k}`, n.attachedTo ?? n.key, { node: n.key, reads: FEATURE_READS[k] }); }
   for (const x of S.markers) {
@@ -131,7 +133,8 @@ function cuesOf(S, T, question) {
 }
 
 // ---------------------------------------------------------------- readings: what each organ can TAKE (its own input shape)
-function readingsOf(S, cues) {
+/** staged for janus/spine (SEG/CON/SYN call these directly; flow() itself is unchanged). */
+export function readingsOf(S, cues) {
   const R = [], byId = new Map(cues.map((c) => [c.id, c])), shapeCtx = (c) => { const x = S.ctx(c); return `t=${x.tense ?? "-"},a=${x.aspect ?? "-"},cop=${x.copula ? 1 : 0},p=${x.person ?? "-"}`; };
   const push = (kind, consumes, extra = {}) => { const anchor = consumes[0]; R.push({ id: `${anchor}#${kind}`, kind, ...organOf(kind), consumes, holes: extra.holes ?? [], shape: `${kind}|${extra.shape ?? byId.get(anchor)?.kind}`, why: extra.why ?? null, at: byId.get(anchor)?.clause ?? null, quantifier: extra.quantifier ?? null }); };
   for (const c of cues) {
@@ -210,7 +213,8 @@ export function searchPaths(C, R, bitsIdle, bitsReading, { cap = 4096 } = {}) {
 }
 
 /** the nesting the chosen readings make: a reading that takes a clause as its argument is that clause's parent */
-function treeOf(S, readings) {
+/** staged for janus/spine (SEG/CON/SYN call these directly; flow() itself is unchanged). */
+export function treeOf(S, readings) {
   const holeOf = new Map(); for (const r of readings) if (r.holes.length) holeOf.set(r.holes[0], r);
   const build = (c, depth) => {
     const own = readings.filter((r) => r.at === c && !(r.holes.length && r.holes[0] !== c && holeOf.get(r.holes[0]) === r && false));
