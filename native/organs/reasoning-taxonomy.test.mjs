@@ -75,10 +75,10 @@ test("every row that claims TESTED or OWN-TEST names its evidence", () => {
   for (const r of P.rows.filter((x) => x.status === "TESTED" || x.status === "OWN-TEST")) assert.ok(r.evidence && r.evidence.length > 10, r.id);
 });
 
-test("FINDING pinned (revised 2026-11-28 after the new organs): the upper-left (belief, experience) has exactly one tested row, E2 dynamic epistemic update; the lower-left has E2, M2 and M5", () => {
+test("FINDING pinned (revised 2026-11-29 after the commons): the upper-left (belief, experience) has exactly one tested row, E2 dynamic epistemic update; the lower-left has E2, M2, M5 and T5", () => {
   const inQ = (q) => P.rows.filter((r) => r.status === "TESTED" && r.wilber_quadrants.includes(q)).map((r) => r.id).sort();
   assert.deepEqual(inQ("UL"), ["E2"]);
-  assert.deepEqual(inQ("LL"), ["E2", "M2", "M5"]);
+  assert.deepEqual(inQ("LL"), ["E2", "M2", "M5", "T5"]);   // T5 (the commons, 2026-11-29) is the first tested row placed in the lower-left by collective rules
 });
 
 test("a corrected row stays corrected: I1 (Bayes' rule) is tested by bayes.js, and no archon owns it, because prior-query.js says it is not a calibrated probability", () => {
@@ -92,5 +92,5 @@ test("every TESTED row built this session names a janus organ test that exists o
     const m = /janus (native\/organs\/[\w.-]+\.test\.mjs)/.exec(r.evidence ?? ""); if (!m) continue;
     assert.equal(r.status, "TESTED", r.id); assert.ok(fs.existsSync(path.join(HERE, "..", "..", m[1])), r.id + " names " + m[1]); named.push(r.id);
   }
-  assert.deepEqual(named.sort(), ["B2", "E1", "E2", "I1", "P1", "P2", "T1"]);
+  assert.deepEqual(named.sort(), ["B2", "E1", "E2", "I1", "P1", "P2", "T1", "T3", "T5"]);
 });

@@ -1635,6 +1635,126 @@
    ]
   },
   {
+   "id": "sep:free-rider",
+   "standing": "given",
+   "name": "Stanford Encyclopedia of Philosophy: The Free Rider Problem",
+   "url": "https://plato.stanford.edu/entries/free-rider/",
+   "pubinfo": "First published Fri Jul 4, 2025",
+   "retrieved": "2026-11-29",
+   "sha256": "8128bdca4367ff0e57ad014b3317d4afdab696d610ec5801ed11a53a181b3b1e",
+   "bytes": 117646,
+   "toc": [
+    "1. Collective Action Problems",
+    "2. History",
+    "2.1 Plato",
+    "2.2 Hobbes",
+    "2.3 Hume",
+    "2.4 Twentieth-Century Developments",
+    "3. The Causes of Free Rider Problems",
+    "3.1 Strategic Structure",
+    "3.2 Psychological Factors",
+    "3.3 Public Goods",
+    "4. Solving Free Rider Problems",
+    "5. The Free Rider Problem and Moral Philosophy",
+    "5.1 The Function of Morality?",
+    "5.2 The Moral Evaluation of Free Riding",
+    "6. The Free Rider Problem and Political Philosophy",
+    "6.1 The Value of the State",
+    "6.2 Political Obligation",
+    "6.3 Combatting the Free Rider Problem",
+    "Bibliography",
+    "Academic Tools",
+    "Other Internet Resources",
+    "Related Entries",
+    "Browse",
+    "About",
+    "Support SEP",
+    "Mirror Sites"
+   ]
+  },
+  {
+   "id": "sep:prisoner-dilemma",
+   "standing": "given",
+   "name": "Stanford Encyclopedia of Philosophy: Prisoner’s Dilemma",
+   "url": "https://plato.stanford.edu/entries/prisoner-dilemma/",
+   "pubinfo": "First published Thu Sep 4, 1997; substantive revision Fri Oct 24, 2025",
+   "retrieved": "2026-11-29",
+   "sha256": "fe4acdb63dd1a79a88070b0bfa81db12f2148740df35e624850e85593888edcf",
+   "bytes": 259770,
+   "toc": [
+    "1. Symmetric 2×2 PD With Ordinal Payoffs",
+    "2. Asymmetry",
+    "3. Cardinal Payoffs and Impure PDs",
+    "4. Multiple Moves and the Optional PD",
+    "5. Multiple Players, Tragedies of the Commons, Voting and Public Goods",
+    "6. Single Person Interpretations",
+    "7. The PD with Replicas and Causal Decision Theory",
+    "8. The Stag Hunt and the PD",
+    "9. Asynchronous Moves and Trust Games",
+    "10. Transparency",
+    "11. Finite Iteration",
+    "12. The Centipede and the Finite IPD",
+    "13. Infinite Iteration",
+    "14. Indefinite Iteration",
+    "14.1 Axelrod and Tit for Tat",
+    "14.2 Post-Axelrod",
+    "14.3 Trained Strategies",
+    "15. Iteration With Error",
+    "16. Evolution",
+    "16.1 Evolution and the Optional PD",
+    "17. Signaling",
+    "18. Spatial PDs",
+    "19. PDs and Social Networks",
+    "20. Zero-Determinant Strategies",
+    "21. Group Selection and the Haystack PD",
+    "Bibliography",
+    "Academic Tools",
+    "Other Internet Resources",
+    "Related Entries",
+    "Acknowledgments",
+    "Browse",
+    "About",
+    "Support SEP",
+    "Mirror Sites"
+   ]
+  },
+  {
+   "id": "sep:game-ethics",
+   "standing": "given",
+   "name": "Stanford Encyclopedia of Philosophy: Game Theory and Ethics",
+   "url": "https://plato.stanford.edu/entries/game-ethics/",
+   "pubinfo": "First published Mon Sep 27, 2021",
+   "retrieved": "2026-11-29",
+   "sha256": "447a4ba5471be99190af542e765299a0fb417eec3bf1bf2d09d0eaa6fb200ea4",
+   "bytes": 132867,
+   "toc": [
+    "1. History",
+    "2. The Function of Morality",
+    "3. Reconciling Morality and Prudential Rationality",
+    "3.1 The Inseparable Goods Strategy",
+    "3.2 The Social Sanctions Strategy",
+    "3.3 The Reformed Decision Theory Strategy",
+    "3.4 Limitations of the Reconciliation Project",
+    "4. Game Theory and Contractarianism",
+    "4.1 The Bargaining Problem",
+    "4.2 Evolutionary Approaches to the Social Contract",
+    "5. Analyzing Morally Significant Social Issues",
+    "5.1 Nuclear Conflict",
+    "5.2 Bad Norms",
+    "5.3 Climate Change and the Environment",
+    "6. Conclusion",
+    "Bibliography",
+    "Academic Tools",
+    "Other Internet Resources",
+    "Related Entries",
+    "Acknowledgments",
+    "Browse",
+    "About",
+    "Support SEP",
+    "Mirror Sites"
+   ]
+  },
+  {
    "id": "sep:contents",
    "standing": "given",
    "name": "Stanford Encyclopedia of Philosophy: table of contents",
@@ -4189,19 +4309,25 @@
    "id": "T3",
    "name": "Strategic reasoning: games and equilibrium",
    "direction": "practical",
-   "status": "GAP",
+   "status": "TESTED",
    "tested_by": null,
    "sep": [
     {
      "giver": "sep:logic-games",
      "heading": "2. Logical Games"
+    },
+    {
+     "giver": "sep:prisoner-dilemma",
+     "heading": "5. Multiple Players, Tragedies of the Commons, Voting and Public Goods"
     }
    ],
    "archons": [],
-   "wilber_quadrants": [],
+   "wilber_quadrants": [
+    "UR"
+   ],
    "standing": "candidate",
-   "note": null,
-   "evidence": "no organ found by name in khora, janus or penelope"
+   "note": "single-turn only: pure Nash equilibria of a common-pool appropriation game, and one-round dominance in a renewable commons; mixed equilibria and extensive form are not built",
+   "evidence": "janus native/organs/commons.test.mjs: every pure Nash equilibrium found by enumerating all profiles contains best-reply dynamics' rest point on 300 seeded games, 0 cycles; every equilibrium over-appropriates against the optimum in 217; taking the cap is weakly dominant in one round (enumerated)"
   },
   {
    "id": "T4",
@@ -4220,6 +4346,45 @@
    "standing": "candidate",
    "note": null,
    "evidence": "no organ found by name in khora, janus or penelope"
+  },
+  {
+   "id": "T5",
+   "name": "Evolution of institutions for collective action: a commons kept by rules its users make, watch and enforce, against the single-turn tragedy",
+   "direction": "practical",
+   "status": "TESTED",
+   "tested_by": null,
+   "sep": [
+    {
+     "giver": "sep:free-rider",
+     "heading": "4. Solving Free Rider Problems"
+    },
+    {
+     "giver": "sep:game-ethics",
+     "heading": "5.3 Climate Change and the Environment"
+    },
+    {
+     "giver": "sep:prisoner-dilemma",
+     "heading": "16. Evolution"
+    },
+    {
+     "giver": "sep:prisoner-dilemma",
+     "heading": "21. Group Selection and the Haystack PD"
+    }
+   ],
+   "archons": [
+    {
+     "handle": "Ostrom",
+     "files": [],
+     "standing": "candidate"
+    }
+   ],
+   "wilber_quadrants": [
+    "LL",
+    "LR"
+   ],
+   "standing": "candidate",
+   "note": "a MODEL of what follows from Ostrom's six conditions as SEP states them (Ostrom 2010); the mapping of each sentence to a mechanism is ours; not evidence about human groups; the 1990 design principles are received, not read; the Ostrom archon's khora use (provenance-cover.js) is a reinterpretation by khora's own dossier, so no file is claimed",
+   "evidence": "janus native/organs/commons.test.mjs (9 tests, golds and a tampered-season falsifier) and experiments/commons CM-1 (preregistered, stamped 2026-11-29T04:02:00Z, fresh seeds, one run): NONE 0/720 groups survive, ALL6 269/720; removing communication or capital leaves 0/720; no condition alone keeps any group; under group selection 5 of 6 conditions are selected over a revive null (importance is not); from no condition every world dies; FALSIFIED: importance (P4, P6) and smaller-groups-fare-better (P9, survival rose with n)"
   },
   {
    "id": "E3",
@@ -4465,6 +4630,7 @@
    "Mahavira",
    "Nagarjuna",
    "Osgood",
+   "Ostrom",
    "Panini",
    "Partee",
    "Peirce",
@@ -4483,11 +4649,11 @@
    "Zhengming"
   ],
   "rows_by_status": {
-   "TESTED": 18,
+   "TESTED": 20,
    "OWN-TEST": 5,
    "UNTESTED-ORGAN": 7,
    "PARTIAL": 1,
-   "GAP": 29
+   "GAP": 28
   },
   "rows_by_quadrant": {
    "UL": [
@@ -4510,7 +4676,8 @@
     "L3",
     "E1",
     "P1",
-    "P2"
+    "P2",
+    "T3"
    ],
    "LL": [
     "D4",
@@ -4524,7 +4691,8 @@
     "C1",
     "L1",
     "L2",
-    "E2"
+    "E2",
+    "T5"
    ],
    "LR": [
     "D5",
@@ -4534,7 +4702,8 @@
     "N4",
     "N5",
     "L3",
-    "E1"
+    "E1",
+    "T5"
    ]
   },
   "tested_rows_quadrants": [
@@ -4584,65 +4753,64 @@
    "L3"
   ],
   "archons_named_by_no_row": [
-   "Abhinavagupta",
-   "Alhazen",
-   "Apollo",
-   "Atta",
-   "Bharata",
-   "Boswell",
-   "Bourdieu",
-   "Brandeis",
-   "Brillat-Savarin",
-   "Buber",
-   "Chomsky",
-   "Dai",
-   "Deming",
-   "Dickens",
-   "Eastwood",
-   "Fisher",
-   "Goffman",
-   "Grassé",
-   "Greenberg",
-   "Hill",
-   "Hubel",
-   "Ise",
-   "Kahanamoku",
-   "Kierkegaard",
-   "Koopman",
-   "Kubrick",
-   "Levinas",
-   "Lull",
-   "Martial",
-   "Meerkat",
-   "Mendeleev",
-   "Meyer",
-   "Mozi",
-   "Murch",
-   "Nadim",
-   "Ostrom",
-   "Panizzi",
-   "Perkins",
-   "Rubin",
-   "Rutherford",
-   "Saltzer",
-   "Shklovsky",
    "Sima",
-   "Sockeye",
-   "Solon",
-   "Strunk & White",
-   "Sullivan",
-   "Synapse",
-   "Tadoma",
-   "Terkel",
+   "YadaYadaYada",
+   "Mozi",
+   "Dai",
+   "Nadim",
+   "Kahanamoku",
+   "Fisher",
+   "Bharata",
+   "Meerkat",
    "Terry Gross",
-   "Thea",
-   "Thrax",
-   "Tschichold",
-   "Ulysses",
+   "Eastwood",
+   "Kubrick",
+   "Murch",
+   "Abhinavagupta",
+   "Meyer",
+   "Shklovsky",
+   "Synapse",
+   "Atta",
+   "Grassé",
+   "Ise",
+   "Sockeye",
    "Vasana",
-   "Vonnegut",
    "Xushen",
-   "YadaYadaYada"
+   "Koopman",
+   "Rubin",
+   "Hubel",
+   "Alhazen",
+   "Thrax",
+   "Chomsky",
+   "Sullivan",
+   "Tadoma",
+   "Brillat-Savarin",
+   "Strunk & White",
+   "Vonnegut",
+   "Apollo",
+   "Thea",
+   "Brandeis",
+   "Martial",
+   "Deming",
+   "Hill",
+   "Rutherford",
+   "Boswell",
+   "Terkel",
+   "Panizzi",
+   "Lull",
+   "Mendeleev",
+   "Dickens",
+   "Perkins",
+   "Saltzer",
+   "Solon",
+   "Goffman",
+   "Ulysses",
+   "Levinas",
+   "Buber",
+   "Kierkegaard",
+   "Bourdieu",
+   "Tschichold",
+   "Greenberg"
   ]
  }
 }
