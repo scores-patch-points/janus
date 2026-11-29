@@ -92,5 +92,5 @@ test("every row that names a janus organ test is TESTED (or OWN-TEST, own fixtur
     const m = /janus (native\/organs\/[\w.-]+\.test\.mjs)/.exec(r.evidence ?? ""); if (!m) continue;
     assert.ok(r.status === "TESTED" || r.status === "OWN-TEST", r.id + " names a janus test, so it is TESTED, or OWN-TEST when the gold is the author's own fixtures"); assert.ok(fs.existsSync(path.join(HERE, "..", "..", m[1])), r.id + " names " + m[1]); named.push(r.id);
   }
-  assert.deepEqual(named.sort(), ["A1", "A2", "B2", "B3", "B4", "B5", "C2", "Dg1", "E1", "E2", "E3", "E4", "E5", "F1", "I1", "I3", "Lg1", "M6", "N3", "P1", "P2", "P3", "P4", "P5", "P6", "P7", "P8", "Ph1", "Q2", "T1", "T2", "T3", "T4", "T5", "V1", "X1", "X2"]);
+  assert.deepEqual(named.sort(), ["A1", "A2", "B2", "B3", "B4", "B5", "C2", "Dg1", "E1", "E2", "E3", "E4", "E5", "F1", "I1", "I3", "K1", "Lg1", "M6", "N3", "P1", "P2", "P3", "P4", "P5", "P6", "P7", "P8", "Ph1", "Q2", "T1", "T2", "T3", "T4", "T5", "V1", "X1", "X2"]);
 });
