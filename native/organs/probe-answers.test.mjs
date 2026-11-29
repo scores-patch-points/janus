@@ -13,7 +13,7 @@ test("a side reads only the claims inside its ground; the entry has the contract
   const hh = log([C("defeat", "Bell", "Greene", { where: "s0" }), C("defeat", "Jack", "Moore", { where: "t0" }), C("defeat", "Bell", "Hall", { where: "t0" })], G);
   const r = ans(hh, { a: { about: "Bell", where: "docA" }, b: { about: "Bell", where: "docB" } }, ["defeat"]), x = by(r);
   assert.equal(x["a:defeat"].body.value, "Greene", "docA says Bell defeated Greene"); assert.equal(x["b:defeat"].body.value, "Hall", "docB says Bell defeated Hall, and nothing from docA leaks in");
-  const e = x["a:defeat"]; assert.equal(e.cell, "INS·Figure"); assert.equal(e.kind, "probe-answer"); assert.equal(e.addr, "answer:abcd1234abcd1234:a:defeat"); assert.equal(e.body.pair, PAIR); assert.equal(e.of.length, 1); assert.match(e.body.addr, /^claim:/);
+  const e = x["a:defeat"]; assert.equal(e.cell, "SYN·Pattern"); assert.equal(e.kind, "probe-answer"); assert.equal(e.addr, "answer:abcd1234abcd1234:a:defeat"); assert.equal(e.body.pair, PAIR); assert.equal(e.of.length, 1); assert.match(e.body.addr, /^claim:/);
 });
 test("silence is an entry with a reason and no value; a negated claim is not a value", { skip }, () => {
   const hh = log([C("defeat", "Bell", "Greene", { where: "s0" }), { rel: "defeat", a: "Bell", b: "Moore", polarity: "-", where: "s0" }], G);

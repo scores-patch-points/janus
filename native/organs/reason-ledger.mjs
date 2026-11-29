@@ -2,7 +2,7 @@
 // Existence and Structure entries, Penelope writes DEF, EVA and REC). Through janus's ONE door (pharos-door.mjs), into the log `reason`:
 //   reason-paths  SYN·Figure  the path of least surprise for one statement under the cue prior and trails handed in: a composed whole, with its bits, the margin,
 //                             the cues it left unclaimed and the readings it composed (each reading's kind, organ, row, shape). Not a verdict on what was meant.
-//   reason-slot   SIG·Ground  one open difference: a cue the least paths tie on, its candidate readings with their shapes, in the field of alternatives (the
+//   reason-slot   SEG·Ground  one open difference: a cue the least paths tie on, its candidate readings with their shapes, in the field of alternatives (the
 //                             cell khora kernel/undecided.js lands a slot at; the body has the undecided record's fields, so Penelope can collapse it)
 // janus READS what Penelope writes, never writes it: her reason-credit entries (REC·Pattern) fold into the trails (reasoning-flow.js::trailsFromCredits), and
 // her reason-standing entries (EVA·Pattern) say which shapes the trails may count (the `admit` the flow is handed). Every status is an EO concept (eo.js).
@@ -14,7 +14,7 @@ import { trailsFromCredits } from "./reasoning-flow.js";
 export const LOG = "reason";
 export const KINDS = Object.freeze({
   "reason-paths": { cell: "SYN·Figure", why: "the path of least surprise for one statement under the cue prior and trails handed in: a composed whole with its bits; not a verdict on what was meant" },
-  "reason-slot": { cell: "SIG·Ground", why: "an open difference: a cue the least paths tie on, with its candidate readings, held in the field of alternatives for someone to decide" },
+  "reason-slot": { cell: "SEG·Ground", why: "an open difference: a cue the least paths tie on, with its candidate readings, held in the field of alternatives for someone to decide" },
 });
 for (const k of Object.values(KINDS)) if (!mayWrite("janus", { op: k.cell.split("·")[0] })) throw new Error(`reason-ledger: janus may not write ${k.cell} (rule 14)`);
 
