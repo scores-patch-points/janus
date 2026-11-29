@@ -14,12 +14,15 @@
 //   EVA  evaluate     tested against definitions                  -> survives (or fails) a test of every case the frame allows: validity, a promotion
 //   REC  learn rule   the frame restructured when evaluation breaks it -> a credit that changes what the next read counts as competent
 // Grain: Figure = one specific thing; Pattern = across a whole (every case, every member, a kind); Ground = the ambient space (the field of alternatives).
-// WHO WRITES WHICH CELL to the log is a separate rule (janus REFERENT-FIRST.md 6 and 14: janus writes Existence and Structure entries; DEF, EVA and REC
-// entries are Penelope's). A concept may CONTAIN any of the nine: the concept is content; the cell of the entry that carries it is the writer's.
+// WHO WRITES WHICH CELL to the log is a separate rule (the owner, 2026-11-29 — THE RULE: khora writes Existence, janus Structure, penelope Interpretation;
+// pharos docs/CUBE-LEDGER.md, enforced by pharos tools/domain-ledger.mjs). A concept may CONTAIN any of the nine: the concept is content; the cell of the entry that carries it is the writer's.
 
 export const OPS = Object.freeze(["NUL", "SIG", "INS", "SEG", "CON", "SYN", "DEF", "EVA", "REC"]);   // the helix order: each depends on the ones before it
 export const GRAINS = Object.freeze(["Ground", "Figure", "Pattern"]);
-export const WRITES = Object.freeze({ janus: Object.freeze(OPS.slice(0, 6)), penelope: Object.freeze(OPS.slice(6)) });   // rule 14, for entries only
+// THE RULE (the owner, 2026-11-29 — supersedes rule 14): three domains, three owners. khora writes Existence (NUL SIG INS), janus Structure (SEG CON SYN),
+// penelope Interpretation (DEF EVA REC). The policy is pharos docs/CUBE-LEDGER.md, enforced by pharos tools/domain-ledger.mjs (each repo declares its own
+// domain); this local slice is the closed operator set for mayWrite(), for entries only.
+export const WRITES = Object.freeze({ khora: Object.freeze(OPS.slice(0, 3)), janus: Object.freeze(OPS.slice(3, 6)), penelope: Object.freeze(OPS.slice(6)) });
 
 /** mark(op, grain) -> a frozen { cell: "OP·Grain", op, grain }. Throws on anything outside the nine and the three: a status is never a free word. */
 export function mark(op, grain) {
