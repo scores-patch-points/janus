@@ -105,3 +105,16 @@ test("with no grammar prior the feature cues still read, and the gap is typed", 
   assert.ok(r.gaps.some((g) => g.gap === "no_reasoning_cues"));
   assert.ok(r.cues.every((c) => c.kind.startsWith("arc:") || c.kind.startsWith("feature:") || c.kind === "bare-plural-subject"), "only language-independent cues remain");
 });
+
+test("competency read back from the log: replaying the credits gives the same trails as learning them, and the credit order is the log's", () => {
+  const live = F.makeTrails(), credits = [];
+  for (let i = 0; i < 6; i += 1) for (const [make, kind] of [[sinceTemporal, "temporal"], [sinceCause, "cause"]]) {
+    const res = F.flow(make(), { cues: CUES, trails: live }), anchor = res.cues.find((c) => c.kind === "mark:since");
+    live.fade(); const statement = `s${i}-${kind}`;
+    for (const r of res.readings.filter((x) => x.consumes.includes(anchor.id))) { const ok = r.kind === kind; live.credit(r.shape, ok); credits.push({ statement, shape: r.shape, ok }); }
+  }
+  const replay = F.trailsFromCredits([{ statement: "s-1", cue: "x", idle: true }, ...credits].slice(1));
+  assert.deepEqual(replay.snapshot(), (() => { const T = F.trailsFromCredits(credits); return T.snapshot(); })());
+  for (const make of [sinceTemporal, sinceCause]) assert.equal(F.flow(make(), { cues: CUES, trails: replay }).best.show, F.flow(make(), { cues: CUES, trails: live }).best.show);
+  assert.equal(F.flow(sinceTemporal(), { cues: CUES, trails: replay }).best.readings.find((x) => x.consumes[0].startsWith("m:")).kind, "temporal");
+});

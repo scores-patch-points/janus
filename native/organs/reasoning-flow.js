@@ -62,8 +62,25 @@ export function makeTrails({ evaporate = [1, 100] } = {}) {
       for (const r of result.readings) { const s = get(shape, r.shape); s.n += 1; if (confirmed.has(r.id)) { s.k += 1; for (const m of r.consumes) used.add(m); } }
       for (const m of result.cues) { const c = get(cue, m.kind); c.n += 1; if (!used.has(m.id)) c.k += 1; }
     },
+    /** creditIdle(kind, idle): one cue's outcome: it was left unexplained by the confirmed path (idle) or explained (not idle) */
+    creditIdle(k, idle) { const c = get(cue, k); c.n += 1; if (idle) c.k += 1; },
+    /** fade(): one step of evaporation (a replay calls it once per statement) */
+    fade() { for (const c of [...shape.values(), ...cue.values()]) { c.n *= 1 - en / ed; c.k *= 1 - en / ed; } },
+    /** credit(shape, ok): ONE reading's outcome, from use (an asker confirmed or denied it, or a record collapsed its slot); added after RF-1's stamp, additive */
+    credit(s, ok) { const c = get(shape, s); c.n += 1; if (ok) c.k += 1; },
     snapshot: () => ({ shapes: Object.fromEntries([...shape].map(([k, v]) => [k, { tried: +v.n.toFixed(3), confirmed: +v.k.toFixed(3) }])), cues: Object.fromEntries([...cue].map(([k, v]) => [k, { seen: +v.n.toFixed(3), idle: +v.k.toFixed(3) }])) }),
   };
+}
+
+/** trailsFromCredits(credits, opts) — competency READ BACK from the log: the credits (each { statement, shape, ok } or { statement, cue, idle }) in log order,
+ *  replayed into fresh trails, fading once each time the statement changes. The trails a session holds are then a fold of the shared record, never its own. */
+export function trailsFromCredits(credits, opts = {}) {
+  const T = makeTrails(opts); let last = null;
+  for (const c of credits ?? []) {
+    if (c.statement !== last) { if (last !== null) T.fade(); last = c.statement; }
+    if (typeof c.shape === "string") T.credit(c.shape, !!c.ok); else if (typeof c.cue === "string") T.creditIdle(c.cue, !!c.idle);
+  }
+  return T;
 }
 
 // ---------------------------------------------------------------- the statement as marks
