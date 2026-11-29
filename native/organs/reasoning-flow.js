@@ -21,7 +21,7 @@
 import { STATUS } from "./eo.js";
 export const ORGANS = Object.freeze({
   universal: ["Q2", "native/organs/generalized-quantifiers.js"], existential: ["Q2", "native/organs/generalized-quantifiers.js"], generalized_quantifier: ["Q2", "native/organs/generalized-quantifiers.js"],
-  negated_quantifier: ["Q2", "native/organs/generalized-quantifiers.js"], negation: ["P2", "native/organs/many-valued.js"], count: ["Q1", "khora native/organs/talk-reason.js"],
+  negated_quantifier: ["Q2", "native/organs/generalized-quantifiers.js"], negation: ["P2", "native/organs/many-valued.js"], count: ["Q1", "native/organs/phasepost-calculus.js"],
   comparison: ["D1", "khora native/organs/derivation.js"], superlative: ["D3", null], default: ["N3", "native/organs/default-logic.js"], generic: ["N3", "native/organs/default-logic.js"],
   condition: ["X2", "native/organs/proof-search.js"], condition_negative: ["X2", "native/organs/proof-search.js"], counterfactual: ["C2", "native/organs/causal-model.js"],
   hypothetical: ["C1", "native/organs/causal-model.js"], cause: ["C2", "native/organs/causal-model.js"], causation: ["C2", "native/organs/causal-model.js"], result: ["X1", "native/organs/explanation-dn.js"],
