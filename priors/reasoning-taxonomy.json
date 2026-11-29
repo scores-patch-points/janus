@@ -2946,7 +2946,7 @@
    "id": "D4",
    "name": "Identity and equivalence of names",
    "direction": "deductive",
-   "status": "UNTESTED-ORGAN",
+   "status": "TESTED",
    "tested_by": null,
    "sep": [],
    "archons": [
@@ -2971,7 +2971,7 @@
    ],
    "standing": "candidate",
    "note": "no SEP entry on identity was fetched: typed gap on the giver side",
-   "evidence": "aliases.js, cast.js: only incidental importers (reading-referents.test.mjs is adjacent)"
+   "evidence": "khora native/tests/reasoning-identity.test.mjs: alias classes = brute-force equivalence closure 199/199; one-way cast support hand-gold; findings (todo): declaredAliases reads s.start where spans give offset, stem tolerance unreachable, scope not enforced"
   },
   {
    "id": "D5",
@@ -3062,7 +3062,7 @@
    "id": "M1",
    "name": "Necessity, possibility and standpoint",
    "direction": "deductive",
-   "status": "UNTESTED-ORGAN",
+   "status": "PARTIAL",
    "tested_by": null,
    "sep": [
     {
@@ -3091,7 +3091,7 @@
    ],
    "standing": "candidate",
    "note": "perspective.js, holder-scope.js; modal inference itself has no test",
-   "evidence": "perspective.js, holder-scope.js: no test about them"
+   "evidence": "khora native/tests/reasoning-modal.test.mjs: holder-scope admissibility = possibility over R* 750/750, K/T/4 on the induced S4 frame; there is no necessity operator and no modal formula evaluation; the closure is imposed contrary to the header"
   },
   {
    "id": "M2",
@@ -3176,7 +3176,7 @@
    "id": "M4",
    "name": "Who knows or believes what (epistemic)",
    "direction": "deductive",
-   "status": "UNTESTED-ORGAN",
+   "status": "PARTIAL",
    "tested_by": null,
    "sep": [
     {
@@ -3214,7 +3214,7 @@
    ],
    "standing": "candidate",
    "note": "experiencer.js, speakers.js",
-   "evidence": "experiencer.js, speakers.js: only a skipped test imports them"
+   "evidence": "khora native/tests/reasoning-epistemic.test.mjs: commonGround/divergence = set algebra 150/150; findings: no factivity (knowing is not separated from believing), any-hop mentalModel, speakers.js has 2 English pronoun regexes silent on French"
   },
   {
    "id": "M5",
@@ -3327,7 +3327,7 @@
    "id": "R3",
    "name": "Dispute that needs a third source",
    "direction": "defeasible",
-   "status": "UNTESTED-ORGAN",
+   "status": "PARTIAL",
    "tested_by": null,
    "sep": [
     {
@@ -3363,7 +3363,7 @@
    ],
    "standing": "candidate",
    "note": "dispute, settleDispute",
-   "evidence": "hyperlexicon dispute: the tests that import hyperlexicon are about abstraction and voids"
+   "evidence": "khora native/tests/reasoning-dispute.test.mjs: dispute refusals and routing hand-gold; FINDING settleDispute accepts the disputer as settler (no third source is required); thirdSourceCandidates never ranks (comparator always 0)"
   },
   {
    "id": "N1",
@@ -3441,7 +3441,7 @@
    "id": "N3",
    "name": "Defaults with exceptions",
    "direction": "defeasible",
-   "status": "GAP",
+   "status": "TESTED",
    "tested_by": null,
    "sep": [
     {
@@ -3478,7 +3478,7 @@
    ],
    "standing": "candidate",
    "note": "no default-logic organ found",
-   "evidence": "no default-logic organ found"
+   "evidence": "janus native/organs/default-logic.test.mjs: Reiter extensions = candidate-set brute force = Antoniou process tree on 1500 seeded theories; Tweety, Nixon; skeptical inheritance with preemption; self-referential-Gamma falsifier caught 356/1500"
   },
   {
    "id": "N4",
@@ -3507,7 +3507,7 @@
    "id": "N5",
    "name": "Defeasible reasons and law",
    "direction": "defeasible",
-   "status": "UNTESTED-ORGAN",
+   "status": "PARTIAL",
    "tested_by": null,
    "sep": [
     {
@@ -3540,7 +3540,7 @@
    ],
    "standing": "candidate",
    "note": null,
-   "evidence": "testimony.js, witness-sentences.js: only incidental importers"
+   "evidence": "khora native/tests/reasoning-defeasible.test.mjs: foldTestimony = its header table 18/18, defeat non-monotonic; findings: rowFor drops 'contradicts'; there is no law layer (no rule priority, no reinstatement)"
   },
   {
    "id": "I1",
@@ -3613,7 +3613,7 @@
    "id": "I3",
    "name": "Partial-belief representations (imprecise, ranking)",
    "direction": "inductive",
-   "status": "GAP",
+   "status": "TESTED",
    "tested_by": null,
    "sep": [
     {
@@ -3629,7 +3629,7 @@
    "wilber_quadrants": [],
    "standing": "candidate",
    "note": "no archon and no organ found",
-   "evidence": "no archon and no organ found"
+   "evidence": "janus native/organs/imprecise-belief.test.mjs: credal bounds attained on the hull for 600 seeded sets; generalized Bayes exact on 625; dilation; Spohn laws over 410,080 event pairs; naive-ratio falsifier wrong 34/625"
   },
   {
    "id": "I4",
@@ -3674,7 +3674,7 @@
    "id": "A1",
    "name": "Missing premise: what would license this conclusion",
    "direction": "abductive",
-   "status": "GAP",
+   "status": "TESTED",
    "tested_by": null,
    "sep": [
     {
@@ -3707,13 +3707,13 @@
    ],
    "standing": "candidate",
    "note": "derivation run backwards",
-   "evidence": "derivation run backwards"
+   "evidence": "janus native/organs/abduction.test.mjs: minimal explanations by label propagation = brute force over every abducible subset on 3000/3000 seeded Horn theories; falsifiers caught (constraints ignored 335, minimality dropped 627)"
   },
   {
    "id": "A2",
    "name": "Best explanation against Bayesian confirmation",
    "direction": "abductive",
-   "status": "GAP",
+   "status": "TESTED",
    "tested_by": null,
    "sep": [
     {
@@ -3742,13 +3742,13 @@
    ],
    "standing": "candidate",
    "note": null,
-   "evidence": "no organ found by name in khora, janus or penelope"
+   "evidence": "janus native/organs/abduction.test.mjs: IBE against posterior, integer-population gold on 2889; equal priors agree 985/985, unequal priors differ 872/1904; prior-blind falsifier caught 408/949"
   },
   {
    "id": "C1",
    "name": "Counterfactual and hypothetical",
    "direction": "counterfactual",
-   "status": "UNTESTED-ORGAN",
+   "status": "PARTIAL",
    "tested_by": null,
    "sep": [
     {
@@ -3778,13 +3778,13 @@
    ],
    "standing": "candidate",
    "note": "universe.js declares a universe type; a fork of derive is a GAP",
-   "evidence": "universe.js: no test about it"
+   "evidence": "khora native/tests/reasoning-counterfactual.test.mjs: universe.js classifies a build's universe 50/50, with no Lewis-Stalnaker evaluation; structural counterfactuals are computed by janus native/organs/causal-model.js (C2), a different semantics"
   },
   {
    "id": "C2",
    "name": "Intervention and structural causation",
    "direction": "counterfactual",
-   "status": "GAP",
+   "status": "TESTED",
    "tested_by": null,
    "sep": [
     {
@@ -3800,13 +3800,13 @@
    "wilber_quadrants": [],
    "standing": "candidate",
    "note": "no archon owns causal intervention",
-   "evidence": "no archon owns causal intervention"
+   "evidence": "janus native/organs/causal-model.test.mjs: do/see/counterfactual = population and twin gold on 1500 seeded SCMs (do and see differ in 186); backdoor => adjustment = do 180/180; firing squad 3/4, 0, 1; see-for-do falsifier 100/552"
   },
   {
    "id": "Q1",
    "name": "Counting and arithmetic",
    "direction": "deductive",
-   "status": "UNTESTED-ORGAN",
+   "status": "PARTIAL",
    "tested_by": null,
    "sep": [],
    "archons": [
@@ -3823,7 +3823,7 @@
    ],
    "standing": "candidate",
    "note": "talk-reason.js totals; the Isthmus doc records English word patterns, which breaks the law of text",
-   "evidence": "talk-reason.js: no test about it; the Isthmus doc records English word patterns"
+   "evidence": "khora native/tests/reasoning-arithmetic.test.mjs: totals, shown, top = brute force on 300 trees; LAW OF TEXT finding: 6 English-surface devices, German and irregular counts never corrected, '2,5' read as 25"
   },
   {
    "id": "L1",
@@ -3860,7 +3860,7 @@
     "LL"
    ],
    "standing": "candidate",
-   "note": "deriveSay refuses with no_referent_bridge",
+   "note": "khora's reader: binding a pronoun or nickname to an admitted referent (khora CLAUDE.md, the referent rule); not a janus organ",
    "evidence": "affordance-reference.js has no importing test; deriveSay refuses with no_referent_bridge"
   },
   {
@@ -4117,7 +4117,7 @@
    "id": "P3",
    "name": "Relevance logic (entailment that needs the premises to matter)",
    "direction": "non-classical",
-   "status": "GAP",
+   "status": "TESTED",
    "tested_by": null,
    "sep": [
     {
@@ -4129,13 +4129,13 @@
    "wilber_quadrants": [],
    "standing": "candidate",
    "note": null,
-   "evidence": "no organ found by name in khora, janus or penelope"
+   "evidence": "janus native/organs/relevance-logic.test.mjs: tautological entailment = FDE on 2000 seeded pairs; M0 verifies 5632 R-axiom instances; variable sharing; paradoxes refuted; NEGATIVE: RM3 validates (p&~p)->(q|~q); material-matrix falsifier 78/500"
   },
   {
    "id": "P4",
    "name": "Intuitionistic reasoning (no excluded middle, proof as construction)",
    "direction": "non-classical",
-   "status": "GAP",
+   "status": "TESTED",
    "tested_by": null,
    "sep": [
     {
@@ -4147,13 +4147,13 @@
    "wilber_quadrants": [],
    "standing": "candidate",
    "note": null,
-   "evidence": "no organ found by name in khora, janus or penelope"
+   "evidence": "janus native/organs/intuitionistic.test.mjs: G4ip against Kripke countermodels on 1200 formulas, 0 soundness breaks; Glivenko on 1000; LEM/DNE/Peirce unprovable; broken-rule falsifier proves Peirce and is caught"
   },
   {
    "id": "P5",
    "name": "Substructural and linear reasoning (premises as resources)",
    "direction": "non-classical",
-   "status": "GAP",
+   "status": "TESTED",
    "tested_by": null,
    "sep": [
     {
@@ -4165,13 +4165,13 @@
    "wilber_quadrants": [],
    "standing": "candidate",
    "note": null,
-   "evidence": "no organ found by name in khora, janus or penelope"
+   "evidence": "janus native/organs/linear-logic.test.mjs: cut-free MALL; every MLL proof balanced; tensor resource count exact 49/740; contraction and weakening refused though classical; leaky-tensor falsifier 89 disagreements"
   },
   {
    "id": "P6",
    "name": "Dialetheism: true contradictions",
    "direction": "non-classical",
-   "status": "GAP",
+   "status": "TESTED",
    "tested_by": null,
    "sep": [
     {
@@ -4183,13 +4183,13 @@
    "wilber_quadrants": [],
    "standing": "candidate",
    "note": "the organ many-valued.js models a glut; whether any contradiction is true is not a test",
-   "evidence": "the organ many-valued.js models a glut; whether any contradiction is true is not a test"
+   "evidence": "janus native/organs/dialetheism.test.mjs: LP models/inconsistency/triviality = chain-evaluator gold on 600 theories (95 inconsistent but non-trivial); LPm = classical on consistent theories; whether a contradiction is TRUE is not decided"
   },
   {
    "id": "P7",
    "name": "Logical pluralism: more than one correct consequence relation",
    "direction": "non-classical",
-   "status": "GAP",
+   "status": "TESTED",
    "tested_by": null,
    "sep": [
     {
@@ -4201,13 +4201,13 @@
    "wilber_quadrants": [],
    "standing": "candidate",
    "note": null,
-   "evidence": "no organ found by name in khora, janus or penelope"
+   "evidence": "janus native/organs/logical-pluralism.test.mjs: 7 textbook arguments across 6 logics; 0 inclusion violations on 1200 seeded arguments, every strict gap witnessed; FINDING FDE = relevant on first-degree arguments"
   },
   {
    "id": "P8",
    "name": "Fuzzy and degree-valued reasoning (t-norms, Lukasiewicz, Goedel)",
    "direction": "non-classical",
-   "status": "GAP",
+   "status": "TESTED",
    "tested_by": null,
    "sep": [
     {
@@ -4219,13 +4219,13 @@
    "wilber_quadrants": [],
    "standing": "candidate",
    "note": null,
-   "evidence": "no organ found by name in khora, janus or penelope"
+   "evidence": "janus native/organs/fuzzy-logic.test.mjs: the known table across Lukasiewicz, Goedel, Product; Goedel validity = integer-rank gold on 1200; NEGATIVE: L_3 vs L_5 differ (7 L_3-only), finite chains are not complete; sign-flipped residuum falsifier"
   },
   {
    "id": "B3",
    "name": "Coherence of degrees of belief (the Dutch book argument)",
    "direction": "inductive",
-   "status": "GAP",
+   "status": "TESTED",
    "tested_by": null,
    "sep": [
     {
@@ -4241,13 +4241,13 @@
    "wilber_quadrants": [],
    "standing": "candidate",
    "note": null,
-   "evidence": "no organ found by name in khora, janus or penelope"
+   "evidence": "janus native/organs/dutch-book.test.mjs: exact-simplex coherence = integer book search on 1500 seeded assignments (406/406 incoherent booked, 0 books against coherent); axioms = LP on 300 full algebras"
   },
   {
    "id": "B4",
    "name": "Confirmation: when evidence supports a hypothesis",
    "direction": "inductive",
-   "status": "GAP",
+   "status": "TESTED",
    "tested_by": null,
    "sep": [
     {
@@ -4263,13 +4263,13 @@
    "wilber_quadrants": [],
    "standing": "candidate",
    "note": null,
-   "evidence": "no organ found by name in khora, janus or penelope"
+   "evidence": "janus native/organs/confirmation.test.mjs: five measures agree in sign with population counting on 3895 cases; order reverses only across hypotheses (0/2882 at fixed H: a NEGATIVE against the brief); tacking: r invariant 1654/1654"
   },
   {
    "id": "B5",
    "name": "Bayesian norms of belief: conditionalization",
    "direction": "inductive",
-   "status": "GAP",
+   "status": "TESTED",
    "tested_by": null,
    "sep": [
     {
@@ -4281,13 +4281,13 @@
    "wilber_quadrants": [],
    "standing": "candidate",
    "note": "bayes.js applies the rule once; a norm over sequences of belief states is not tested",
-   "evidence": "bayes.js applies the rule once; a norm over sequences of belief states is not tested"
+   "evidence": "janus native/organs/conditionalization.test.mjs: strict = recount (1503; commutative, idempotent); Jeffrey = rebuilt population and rigid (2000); weight-form non-commuting 1145, factor-form commuting 583/583"
   },
   {
    "id": "T2",
    "name": "Practical reason: what to do, beyond maximizing",
    "direction": "practical",
-   "status": "GAP",
+   "status": "TESTED",
    "tested_by": null,
    "sep": [
     {
@@ -4303,7 +4303,7 @@
    "wilber_quadrants": [],
    "standing": "candidate",
    "note": null,
-   "evidence": "no organ found by name in khora, janus or penelope"
+   "evidence": "janus native/organs/practical-reason.test.mjs: STRIPS BFS = iterative deepening on 1500 seeded problems; money pumps and incoherence = brute force; satisficing vs maximizing; Pareto = brute pairwise; delete-relaxed falsifier fails 38/765"
   },
   {
    "id": "T3",
@@ -4333,7 +4333,7 @@
    "id": "T4",
    "name": "The logic of action and agency",
    "direction": "practical",
-   "status": "GAP",
+   "status": "TESTED",
    "tested_by": null,
    "sep": [
     {
@@ -4345,7 +4345,7 @@
    "wilber_quadrants": [],
    "standing": "candidate",
    "note": null,
-   "evidence": "no organ found by name in khora, janus or penelope"
+   "evidence": "janus native/organs/action-logic.test.mjs: PDL relations = Thompson-automaton product gold on 1200 models; Segerberg axioms valid on 800; stit = per-history gold on 1500 frames; one-unrolling falsifier refuted"
   },
   {
    "id": "T5",
@@ -4387,10 +4387,25 @@
    "evidence": "janus native/organs/commons.test.mjs (9 tests, golds and a tampered-season falsifier) and experiments/commons CM-1 (preregistered, stamped 2026-11-29T04:02:00Z, fresh seeds, one run): NONE 0/720 groups survive, ALL6 269/720; removing communication or capital leaves 0/720; no condition alone keeps any group; under group selection 5 of 6 conditions are selected over a revive null (importance is not); from no condition every world dies; FALSIFIED: importance (P4, P6) and smaller-groups-fare-better (P9, survival rose with n)"
   },
   {
+   "id": "F1",
+   "name": "Which reasoning a statement needs, and how it nests: the path that makes the most sense (competency)",
+   "direction": "meta",
+   "status": "OWN-TEST",
+   "tested_by": null,
+   "sep": [],
+   "archons": [],
+   "wilber_quadrants": [
+    "UR"
+   ],
+   "standing": "candidate",
+   "note": "readings compete; surprise = bits of unexplained cues + bits of each reading given the organ's learned competency on that shape; the grammar prior (priors/reasoning-cues-eng.json, received) says only what a word can mean",
+   "evidence": "janus native/organs/reasoning-flow.test.mjs (exact search = brute force; old search falsifier wrong 921/1500) and penelope experiments/reasoning-flow RF-1 (preregistered, fresh vocabulary, one run): cold competency 107/120 = trained; learned beats shuffled 167 vs 131 and the first-sense table 167 vs 104 on 220 contested items; FALSIFIED: nesting 32/40 (high attachment of because)"
+  },
+  {
    "id": "E3",
    "name": "Evaluating an informal argument",
    "direction": "argumentative",
-   "status": "GAP",
+   "status": "TESTED",
    "tested_by": null,
    "sep": [
     {
@@ -4406,13 +4421,13 @@
    "wilber_quadrants": [],
    "standing": "candidate",
    "note": null,
-   "evidence": "no organ found by name in khora, janus or penelope"
+   "evidence": "janus native/organs/argument-schemes.test.mjs: 400 seeded scheme instance sets = brute-force grounded/preferred over every subset; classify = truth tables on 1000; no-propagation falsifier wrong 69/300"
   },
   {
    "id": "E4",
    "name": "Spotting fallacies",
    "direction": "argumentative",
-   "status": "GAP",
+   "status": "TESTED",
    "tested_by": null,
    "sep": [
     {
@@ -4424,13 +4439,13 @@
    "wilber_quadrants": [],
    "standing": "candidate",
    "note": null,
-   "evidence": "no organ found by name in khora, janus or penelope"
+   "evidence": "janus native/organs/fallacies.test.mjs: 3600 seeded instances flagged iff truth-table invalid; look-alikes clean; 256 syllogism forms = Venn; circular support = path search on 800; shape-only falsifier convicts 116/400 valid"
   },
   {
    "id": "E5",
    "name": "Dialogical reasoning: proof as a game between a proponent and an opponent",
    "direction": "argumentative",
-   "status": "GAP",
+   "status": "TESTED",
    "tested_by": null,
    "sep": [
     {
@@ -4442,13 +4457,13 @@
    "wilber_quadrants": [],
    "standing": "candidate",
    "note": null,
-   "evidence": "no organ found by name in khora, janus or penelope"
+   "evidence": "janus native/organs/dialogue-game.test.mjs: grounded game = grounded extension on every claim of 1500 seeded frameworks; credulous game = preferred membership; FINDING line-rules-only game too generous in 87; repeat-permitting falsifier wrong 1461"
   },
   {
    "id": "X1",
    "name": "Scientific explanation (deductive-nomological and its rivals)",
    "direction": "explanatory",
-   "status": "GAP",
+   "status": "TESTED",
    "tested_by": null,
    "sep": [
     {
@@ -4460,13 +4475,13 @@
    "wilber_quadrants": [],
    "standing": "candidate",
    "note": null,
-   "evidence": "no organ found by name in khora, janus or penelope"
+   "evidence": "janus native/organs/explanation-dn.test.mjs: resolution = truth tables on 4000 clause sets and every DN verdict of 1500 explanantia (71 explain, 802 irrelevant premise, 13 asymmetric); flagpole and pills; unit-propagation falsifier caught"
   },
   {
    "id": "X2",
    "name": "Mechanical proof search (natural deduction, resolution)",
    "direction": "deductive",
-   "status": "GAP",
+   "status": "TESTED",
    "tested_by": null,
    "sep": [
     {
@@ -4482,13 +4497,13 @@
    "wilber_quadrants": [],
    "standing": "candidate",
    "note": null,
-   "evidence": "no organ found by name in khora, janus or penelope"
+   "evidence": "janus native/organs/proof-search.test.mjs: resolution refutes exactly the 455 unsatisfiable of 1500 seeded CNFs; Fitch finder 147/147 valid sequents at depth 10 (6 missed at depth 6), 0 of 353 invalid; tampered proofs rejected"
   },
   {
    "id": "V1",
    "name": "Vague predicates and the sorites",
    "direction": "non-classical",
-   "status": "GAP",
+   "status": "TESTED",
    "tested_by": null,
    "sep": [
     {
@@ -4504,13 +4519,13 @@
    "wilber_quadrants": [],
    "standing": "candidate",
    "note": null,
-   "evidence": "no organ found by name in khora, janus or penelope"
+   "evidence": "janus native/organs/vagueness.test.mjs: supervaluation = closed-form counts on 800 seeded series and a bit-parallel gold on 2000 formulas; sorites classically valid; Lukasiewicz conditional 1-1/n; subvaluation and Goedel falsifiers"
   },
   {
    "id": "M6",
    "name": "Non-deductive methods in mathematics",
    "direction": "inductive",
-   "status": "GAP",
+   "status": "TESTED",
    "tested_by": null,
    "sep": [
     {
@@ -4522,13 +4537,13 @@
    "wilber_quadrants": [],
    "standing": "candidate",
    "note": null,
-   "evidence": "no organ found by name in khora, janus or penelope"
+   "evidence": "janus native/organs/nondeductive-math.test.mjs: trial division = sieve to 200000; small-N evidence misleads (n^2+n+41 at 40, Mersenne at 11, Fermat at 641, Goldbach-odd at 5777); Goldbach to 20000 with proof:false"
   },
   {
    "id": "Lg1",
    "name": "Legal precedent and analogy",
    "direction": "inductive",
-   "status": "GAP",
+   "status": "TESTED",
    "tested_by": null,
    "sep": [
     {
@@ -4540,13 +4555,13 @@
    "wilber_quadrants": [],
    "standing": "candidate",
    "note": null,
-   "evidence": "no organ found by name in khora, janus or penelope"
+   "evidence": "janus native/organs/precedent.test.mjs: consistency and forcing = full reason-priority gold on 1500 and 1200 seeded case bases; a fortiori iff forced when the other side has a factor (109 forced only for lack of one)"
   },
   {
    "id": "Ph1",
    "name": "Inference to a history or tree (phylogenetic)",
    "direction": "abductive",
-   "status": "GAP",
+   "status": "TESTED",
    "tested_by": null,
    "sep": [
     {
@@ -4558,13 +4573,13 @@
    "wilber_quadrants": [],
    "standing": "candidate",
    "note": null,
-   "evidence": "no organ found by name in khora, janus or penelope"
+   "evidence": "janus native/organs/phylogeny.test.mjs: Fitch = Sankoff on 4000 characters; (2n-3)!! trees for n<=6; generating tree unique-MP measured (19/24 at n=5, p=1/10, 48 chars; 0/8 at n=6, p=1/2); broken-Fitch falsifier 349/500"
   },
   {
    "id": "Dg1",
    "name": "Diagrammatic reasoning",
    "direction": "deductive",
-   "status": "GAP",
+   "status": "TESTED",
    "tested_by": null,
    "sep": [
     {
@@ -4576,13 +4591,13 @@
    "wilber_quadrants": [],
    "standing": "candidate",
    "note": null,
-   "evidence": "no organ found by name in khora, janus or penelope"
+   "evidence": "janus native/organs/venn-diagrams.test.mjs: Venn-I = brute force over 256 models on all 512 syllogism decisions (15 valid, 24 with import); 3000 seeded arguments; no-erasure falsifier loses 10/15"
   },
   {
    "id": "Q2",
    "name": "Generalized quantifiers (most, few, at least n)",
    "direction": "deductive",
-   "status": "GAP",
+   "status": "TESTED",
    "tested_by": null,
    "sep": [
     {
@@ -4594,7 +4609,7 @@
    "wilber_quadrants": [],
    "standing": "candidate",
    "note": null,
-   "evidence": "no organ found by name in khora, janus or penelope"
+   "evidence": "janus native/organs/generalized-quantifiers.test.mjs: 19 quantifiers x 8 properties by brute force over every model of size <=4; number triangle at n=5; MOST right-up, not left-monotone; control quantifiers fail their property with witnesses"
   }
  ],
  "coverage": {
@@ -4649,11 +4664,10 @@
    "Zhengming"
   ],
   "rows_by_status": {
-   "TESTED": 20,
-   "OWN-TEST": 5,
-   "UNTESTED-ORGAN": 7,
-   "PARTIAL": 1,
-   "GAP": 28
+   "TESTED": 48,
+   "OWN-TEST": 6,
+   "PARTIAL": 7,
+   "GAP": 1
   },
   "rows_by_quadrant": {
    "UL": [
@@ -4677,7 +4691,8 @@
     "E1",
     "P1",
     "P2",
-    "T3"
+    "T3",
+    "F1"
    ],
    "LL": [
     "D4",
@@ -4730,6 +4745,7 @@
    "T2",
    "T3",
    "T4",
+   "F1",
    "E3",
    "E4",
    "E5",
@@ -4750,7 +4766,8 @@
    "Q1",
    "L1",
    "L2",
-   "L3"
+   "L3",
+   "F1"
   ],
   "archons_named_by_no_row": [
    "Sima",

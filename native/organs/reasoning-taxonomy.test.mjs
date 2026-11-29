@@ -75,10 +75,10 @@ test("every row that claims TESTED or OWN-TEST names its evidence", () => {
   for (const r of P.rows.filter((x) => x.status === "TESTED" || x.status === "OWN-TEST")) assert.ok(r.evidence && r.evidence.length > 10, r.id);
 });
 
-test("FINDING pinned (revised 2026-11-29 after the commons): the upper-left (belief, experience) has exactly one tested row, E2 dynamic epistemic update; the lower-left has E2, M2, M5 and T5", () => {
+test("FINDING pinned (revised 2026-11-29 after the commons): the upper-left (belief, experience) has exactly one tested row, E2 dynamic epistemic update; the lower-left has D4, E2, M2, M5, N3 and T5", () => {
   const inQ = (q) => P.rows.filter((r) => r.status === "TESTED" && r.wilber_quadrants.includes(q)).map((r) => r.id).sort();
   assert.deepEqual(inQ("UL"), ["E2"]);
-  assert.deepEqual(inQ("LL"), ["E2", "M2", "M5", "T5"]);   // T5 (the commons, 2026-11-29) is the first tested row placed in the lower-left by collective rules
+  assert.deepEqual(inQ("LL"), ["D4", "E2", "M2", "M5", "N3", "T5"]);   // 2026-11-29: T5 (the commons), N3 (defaults) and D4 (names, khora) joined; the upper-left is still E2 alone
 });
 
 test("a corrected row stays corrected: I1 (Bayes' rule) is tested by bayes.js, and no archon owns it, because prior-query.js says it is not a calibrated probability", () => {
@@ -86,11 +86,11 @@ test("a corrected row stays corrected: I1 (Bayes' rule) is tested by bayes.js, a
   assert.equal(i1.status, "TESTED"); assert.match(i1.evidence, /bayes\.test\.mjs/); assert.match(i1.evidence, /no archon owns Bayes/); assert.deepEqual(i1.archons, []);
 });
 
-test("every TESTED row built this session names a janus organ test that exists on disk", () => {
+test("every row that names a janus organ test is TESTED (or OWN-TEST, own fixtures) and the test exists on disk", () => {
   const named = [];
   for (const r of P.rows) {
     const m = /janus (native\/organs\/[\w.-]+\.test\.mjs)/.exec(r.evidence ?? ""); if (!m) continue;
-    assert.equal(r.status, "TESTED", r.id); assert.ok(fs.existsSync(path.join(HERE, "..", "..", m[1])), r.id + " names " + m[1]); named.push(r.id);
+    assert.ok(r.status === "TESTED" || r.status === "OWN-TEST", r.id + " names a janus test, so it is TESTED, or OWN-TEST when the gold is the author's own fixtures"); assert.ok(fs.existsSync(path.join(HERE, "..", "..", m[1])), r.id + " names " + m[1]); named.push(r.id);
   }
-  assert.deepEqual(named.sort(), ["B2", "E1", "E2", "I1", "P1", "P2", "T1", "T3", "T5"]);
+  assert.deepEqual(named.sort(), ["A1", "A2", "B2", "B3", "B4", "B5", "C2", "Dg1", "E1", "E2", "E3", "E4", "E5", "F1", "I1", "I3", "Lg1", "M6", "N3", "P1", "P2", "P3", "P4", "P5", "P6", "P7", "P8", "Ph1", "Q2", "T1", "T2", "T3", "T4", "T5", "V1", "X1", "X2"]);
 });
