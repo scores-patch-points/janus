@@ -52,10 +52,10 @@ test("pinned cases: a chain is reinstated, a mutual attack is skeptically empty 
   assert.deepEqual(grounded(nixon), []);
   assert.deepEqual(preferred(nixon), [["quaker"], ["republican"]]);
   assert.deepEqual(stable(nixon), [["quaker"], ["republican"]]);
-  assert.equal(status(nixon, "quaker"), "credulously-accepted");
+  assert.equal(status(nixon, "quaker").cell, "SEG·Pattern");
   const selfie = { args: ["s", "t"], attacks: [["s", "s"], ["s", "t"]] };
   assert.deepEqual(grounded(selfie), [], "a self-attacking argument defeats nothing it would otherwise defeat");
-  assert.equal(status(selfie, "s"), "rejected");
+  assert.equal(status(selfie, "s").cell, "NUL·Figure");
   assert.deepEqual(stable(selfie), [], "the odd self-attack leaves no stable extension");
 });
 

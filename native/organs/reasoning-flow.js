@@ -15,9 +15,10 @@
 //             tried and failed; a cue no confirmed reading used deposits as idle). A shape is the reading's kind plus the grammatical context the reader
 //             saw (the clauses' tense and aspect, the conditional consequent, the subject's person): never a word list.
 // The search is exact (every compatible set of readings), and the result carries the runners-up and the margin in bits: the contested band.
-// Formalising a reading's clauses into its organ's input is the next step and is said, not hidden (`content_not_formalised`).
+// Every status is an EO concept (eo.js): the operator that happened and its grain. Formalising a reading's clauses into its organ's input is the next step and is said, not hidden (`content_not_formalised`).
 
 /** what each reading kind is done by: taxonomy rows and the janus organ (a path naming khora for a row janus does not hold) */
+import { STATUS } from "./eo.js";
 export const ORGANS = Object.freeze({
   universal: ["Q2", "native/organs/generalized-quantifiers.js"], existential: ["Q2", "native/organs/generalized-quantifiers.js"], generalized_quantifier: ["Q2", "native/organs/generalized-quantifiers.js"],
   negated_quantifier: ["Q2", "native/organs/generalized-quantifiers.js"], negation: ["P2", "native/organs/many-valued.js"], count: ["Q1", "khora native/organs/talk-reason.js"],
@@ -162,27 +163,30 @@ function readingsOf(S, cues) {
 
 // ---------------------------------------------------------------- the search: every compatible set of readings, scored in bits
 /**
- * flow(record, { cues, trails, question, keep }) -> { best, alternatives, margin, contested, unexplained, cues, readings, gaps }
- *   best = { surprise, readings, tree, show }; alternatives = the next `keep` paths; margin = bits between the best and the first runner-up (0 = a tie)
+ * flow(record, { cues, trails, question, keep, admit }) -> { least, ties, alternatives, margin, tied, unclaimed, cues, readings, gaps }
+ *   least = { status SYN·Figure (a composed path), surprise, readings, tree, show }: the path of least surprise UNDER the cue prior and trails handed in (a
+ *   computed relation, not a verdict: which reading was MEANT is Penelope's EVA); tied = cues on which the least paths differ (status SIG·Figure: a difference
+ *   registered, left open); unclaimed = cues no reading of that path claims (NUL·Figure); margin = bits to the first path beyond the tie.
+ *   admit(shape) -> boolean: which reading shapes' learned trails may count (the standing a caller hands in; a shape not admitted costs the cold bit)
  */
-export function flow(record, { cues = null, trails = makeTrails(), question = null, keep = 4 } = {}) {
-  if (!record?.meaning) return { best: null, alternatives: [], margin: null, contested: [], unexplained: [], cues: [], readings: [], gaps: [{ gap: "no_meaning" }] };
+export function flow(record, { cues = null, trails = makeTrails(), question = null, keep = 4, admit = null } = {}) {
+  if (!record?.meaning) return { least: null, ties: 0, alternatives: [], margin: null, tied: [], unclaimed: [], cues: [], readings: [], gaps: [{ gap: "no_meaning" }] };
   const S = structureOf(record), C = cuesOf(S, cues, question), R = readingsOf(S, C), gaps = [];
   if (!cues) gaps.push({ gap: "no_reasoning_cues", language: record.language });
-  const { paths: uniq, capped } = searchPaths(C, R, (c) => trails.bitsIdle(c.kind), (r) => trails.bitsReading(r.shape));
+  const { paths: uniq, capped } = searchPaths(C, R, (c) => trails.bitsIdle(c.kind), (r) => (admit && !admit(r.shape) ? 1 : trails.bitsReading(r.shape)));
   if (capped) gaps.push({ gap: "search_capped" });
   const cover = new Map(C.map((c) => [c.id, R.filter((r) => r.consumes.includes(c.id))]));
   const eps = 1e-9, top = uniq[0], tied = uniq.filter((p) => p.surprise <= top.surprise + eps), runner = uniq.find((p) => p.surprise > top.surprise + eps);
   const inAll = (id) => tied.every((p) => p.readings.some((r) => r.id === id));
   const contested = [...new Set(tied.flatMap((p) => p.readings.map((r) => r.id)))].filter((id) => !inAll(id));
-  const best = tied.find((p) => p.readings.every((r) => inAll(r.id))) ?? top;
-  const used = new Set(best.readings.flatMap((r) => r.consumes)), unexplained = C.filter((c) => !used.has(c.id)).map((c) => ({ id: c.id, kind: c.kind }));
-  const contestedCues = C.filter((c) => tied.some((p) => !p.readings.some((r) => r.consumes.includes(c.id))) && tied.some((p) => p.readings.some((r) => r.consumes.includes(c.id))) || cover.get(c.id).filter((r) => contested.includes(r.id)).length > 0)
-    .map((c) => ({ cue: c.id, kind: c.kind, readings: [...new Set(tied.map((p) => p.readings.find((r) => r.consumes.includes(c.id))?.kind ?? "idle"))] }));
-  const tree = treeOf(S, best.readings);
-  if (best.readings.length) gaps.push({ gap: "content_not_formalised", note: "the path names the reasoning and its nesting; each clause is not yet put into its organ's input" });
-  return { best: { surprise: best.surprise, readings: best.readings, tree, show: show(tree) }, tiedPaths: tied.length, alternatives: uniq.slice(1, 1 + keep).map((p) => ({ surprise: p.surprise, readings: p.readings.map((r) => r.id) })),
-    margin: runner ? runner.surprise - top.surprise : null, contested: contestedCues, unexplained, cues: C, readings: R, gaps };
+  const least = tied.find((p) => p.readings.every((r) => inAll(r.id))) ?? top;
+  const used = new Set(least.readings.flatMap((r) => r.consumes)), unclaimed = C.filter((c) => !used.has(c.id)).map((c) => ({ id: c.id, kind: c.kind, status: STATUS.untaken }));
+  const tiedCues = C.filter((c) => tied.some((p) => !p.readings.some((r) => r.consumes.includes(c.id))) && tied.some((p) => p.readings.some((r) => r.consumes.includes(c.id))) || cover.get(c.id).filter((r) => contested.includes(r.id)).length > 0)
+    .map((c) => ({ cue: c.id, kind: c.kind, status: STATUS.tie, readings: [...new Set(tied.map((p) => p.readings.find((r) => r.consumes.includes(c.id))?.kind ?? "idle"))] }));
+  const tree = treeOf(S, least.readings);
+  if (least.readings.length) gaps.push({ gap: "content_not_formalised", note: "the path names the reasoning and its nesting; each clause is not yet put into its organ's input" });
+  return { least: { status: STATUS.composed, surprise: least.surprise, readings: least.readings, tree, show: show(tree) }, ties: tied.length, alternatives: uniq.slice(1, 1 + keep).map((p) => ({ surprise: p.surprise, readings: p.readings.map((r) => r.id) })),
+    margin: runner ? runner.surprise - top.surprise : null, tied: tiedCues, unclaimed, cues: C, readings: R, gaps };
 }
 
 

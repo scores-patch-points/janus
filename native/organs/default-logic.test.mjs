@@ -103,15 +103,15 @@ test("FALSIFIER (default logic): testing justifications against the set being bu
 
 test("Gold D (inheritance): Tweety does not fly by specificity, Nixon is neither, and the textbook verdicts survive extending the chains", () => {
   const R = DL.inheritanceReasoner(DL.NETWORKS.tweety);
-  assert.equal(R.inherits("tweety", "flies").verdict, "negative"); assert.deepEqual(R.inherits("tweety", "flies").path, ["tweety", "penguin", "flies"]);
-  assert.equal(R.inherits("tweety", "bird").verdict, "positive"); assert.equal(R.inherits("bird", "flies").verdict, "positive");
-  assert.equal(DL.inherits(DL.NETWORKS.nixon, "nixon", "pacifist").verdict, "neither");
+  assert.equal(R.inherits("tweety", "flies").sign, "-"); assert.deepEqual(R.inherits("tweety", "flies").path, ["tweety", "penguin", "flies"]);
+  assert.equal(R.inherits("tweety", "bird").sign, "+"); assert.equal(R.inherits("bird", "flies").sign, "+");
+  assert.equal(DL.inherits(DL.NETWORKS.nixon, "nixon", "pacifist").status.cell, "NUL·Figure");
   // a longer specific chain: tweety -> emperor -> penguin -> seabird -> bird -> flies, penguin -/-> flies
   const long = { links: [["tweety", "emperor"], ["emperor", "penguin"], ["penguin", "seabird"], ["seabird", "bird"], ["bird", "flies"]].map(([from, to]) => ({ from, to, pos: true })).concat([{ from: "penguin", to: "flies", pos: false }]) };
-  assert.equal(DL.inherits(long, "tweety", "flies").verdict, "negative");
+  assert.equal(DL.inherits(long, "tweety", "flies").sign, "-");
   // the off-path case: the more specific node is a sibling, not on the path; tweety -> penguin -> bird, tweety -> bird, bird -> flies, penguin -/-> flies
   const off = { links: [{ from: "tweety", to: "penguin", pos: true }, { from: "penguin", to: "bird", pos: true }, { from: "tweety", to: "bird", pos: true }, { from: "bird", to: "flies", pos: true }, { from: "penguin", to: "flies", pos: false }] };
-  assert.equal(DL.inherits(off, "tweety", "flies").verdict, "negative");
+  assert.equal(DL.inherits(off, "tweety", "flies").sign, "-");
 });
 
 function randomNet(r, { positiveOnly = false } = {}) {
@@ -125,7 +125,7 @@ test("Gold D on 600 seeded acyclic networks: never both verdicts; on positive-on
     const positiveOnly = t % 3 === 0, net = randomNet(r, { positiveOnly }), R = DL.inheritanceReasoner(net);
     const reach = (a, b) => { const seen = new Set([a]), st = [a]; while (st.length) { const u = st.pop(); for (const l of net.links) if (l.from === u && !seen.has(l.to)) { seen.add(l.to); st.push(l.to); } } return a !== b && seen.has(b); };
     for (let a = 0; a < net.n; a += 1) for (let b = a + 1; b < net.n; b += 1) {
-      const x = "n" + a, z = "n" + b, v = R.inherits(x, z).verdict; tally[v] += 1;
+      const x = "n" + a, z = "n" + b, w = R.inherits(x, z), v = w.sign === "+" ? "positive" : w.sign === "-" ? "negative" : "neither"; tally[v] += 1; if (v === "neither") assert.equal(w.status.cell, "NUL·Figure"); else assert.equal(w.status.cell, "CON·Figure");
       const posPath = (() => { for (const pos of [true, false]) { const paths = []; const go = (p) => { const last = p[p.length - 1]; for (const l of net.links) if (l.from === last && l.pos) go([...p, l.to]); paths.push(p); }; go([x]); if (paths.some((p) => net.links.some((l) => l.from === p[p.length - 1] && l.to === z && l.pos === pos) && R.supports([...p, z], pos))) return pos; } return null; })();
       // never both: if some supported path is positive, no supported path is negative
       const supported = (pos) => { const paths = []; const go = (p) => { const last = p[p.length - 1]; for (const l of net.links) if (l.from === last && l.pos) go([...p, l.to]); paths.push(p); }; go([x]); return paths.some((p) => net.links.some((l) => l.from === p[p.length - 1] && l.to === z && l.pos === pos) && R.supports([...p, z], pos)); };
@@ -139,8 +139,8 @@ test("Gold D on 600 seeded acyclic networks: never both verdicts; on positive-on
 });
 
 test("FALSIFIER (inheritance): without preemption Tweety becomes 'neither', which the textbook gold rejects", () => {
-  assert.equal(DL.inherits(DL.NETWORKS.tweety, "tweety", "flies", { preemption: false }).verdict, "neither");
-  assert.notEqual(DL.inherits(DL.NETWORKS.tweety, "tweety", "flies", { preemption: false }).verdict, "negative");
+  assert.equal(DL.inherits(DL.NETWORKS.tweety, "tweety", "flies", { preemption: false }).status.cell, "NUL·Figure");
+  assert.notEqual(DL.inherits(DL.NETWORKS.tweety, "tweety", "flies", { preemption: false }).sign, "-");
 });
 
 test("refusals: a malformed theory, too many defaults, a cyclic network", () => {

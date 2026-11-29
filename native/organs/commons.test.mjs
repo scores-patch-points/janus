@@ -13,7 +13,7 @@ test("SINGLE TURN: every pure Nash equilibrium (all profiles enumerated) contain
   const r = C.lcg(41); let games = 0, withBR = 0, tragedy = 0, strict = 0, cycles = 0;
   for (let k = 0; k < 300; k += 1) {
     const G = { n: r01(r, 2, 4), e: r01(r, 3, 7), a: r01(r, 4, 12), b: 1 };
-    const ne = C.stageNash(G), opt = C.stageOptimum(G), br = C.bestReplyDynamics(G); games += 1;
+    const ne = C.stageNash(G), opt = C.stageOptimum(G), br = C.maximalReplyDynamics(G); games += 1;
     if (br === null) cycles += 1; else { assert.ok(ne.some((p) => p.join() === br.join()), `best-reply rest point ${br} is a Nash equilibrium of ${JSON.stringify(G)}`); withBR += 1; }
     const optMax = Math.max(...opt.totals);
     for (const p of ne) { const X = p.reduce((s, x) => s + x, 0); assert.ok(X >= Math.min(...opt.totals), `an equilibrium total ${X} below the optimum ${opt.totals} in ${JSON.stringify(G)}`); }

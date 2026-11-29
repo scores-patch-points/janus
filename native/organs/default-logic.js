@@ -17,6 +17,7 @@
 // x ~ v with v -/-> z is preempted by some m with m -> z where m = x or a supported path runs x ~ m ~ v (m is more specific than v).
 // WHAT THIS IS NOT: not first-order default logic (no variables, no disjunctive W); not a reading of "typically" in a text (defaults and links are the
 // caller's, structured); not a claim about which nonmonotonic system is right (SEP surveys the disputes; this computes what each definition gives).
+import { STATUS } from "./eo.js";
 export const MAX_DEFAULTS = 14;   // declared bound: extensions() tests 2^|D| candidate generating sets
 
 export const lit = (atom, pos = true) => Object.freeze({ atom, pos });
@@ -123,8 +124,8 @@ export function inheritanceReasoner(net, { preemption = true } = {}) {
   /** inherits(x, z): "positive" | "negative" | "neither", with a witnessing path. */
   function inherits(x, z) {
     const cand = [[x], ...positivePaths(x)];
-    for (const pos of [true, false]) for (const p of cand) if (p[p.length - 1] !== z && link(p[p.length - 1], z, pos) && supports([...p, z], pos)) return { verdict: pos ? "positive" : "negative", path: [...p, z] };
-    return { verdict: "neither", path: null };
+    for (const pos of [true, false]) for (const p of cand) if (p[p.length - 1] !== z && link(p[p.length - 1], z, pos) && supports([...p, z], pos)) return { status: STATUS.bond, sign: pos ? "+" : "-", path: [...p, z] };
+    return { status: STATUS.untaken, sign: null, path: null };
   }
   return { supports, inherits };
 }

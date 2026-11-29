@@ -74,11 +74,11 @@ export function stageNash(G) {
   rec(0); return out;
 }
 /** the best reply of player i to the others (lowest on a tie) */
-export function bestReply(G, xs, i) { let best = 0, bp = -Infinity; for (let d = 0; d <= G.e; d += 1) { const ys = [...xs]; ys[i] = d; const p = stagePayoffs(G, ys)[i]; if (p > bp) { bp = p; best = d; } } return best; }
+export function maximalReply(G, xs, i) { let best = 0, bp = -Infinity; for (let d = 0; d <= G.e; d += 1) { const ys = [...xs]; ys[i] = d; const p = stagePayoffs(G, ys)[i]; if (p > bp) { bp = p; best = d; } } return best; }
 /** sequential best-reply dynamics from everyone at zero: a profile where nobody moves, or null if it cycles (a SECOND method for an equilibrium) */
-export function bestReplyDynamics(G) {
+export function maximalReplyDynamics(G) {
   let xs = new Array(G.n).fill(0); const seen = new Set();
-  for (;;) { const k = xs.join(","); if (seen.has(k)) return null; seen.add(k); let moved = false; for (let i = 0; i < G.n; i += 1) { const b = bestReply(G, xs, i); if (b !== xs[i]) { xs = [...xs]; xs[i] = b; moved = true; } } if (!moved) return xs; }
+  for (;;) { const k = xs.join(","); if (seen.has(k)) return null; seen.add(k); let moved = false; for (let i = 0; i < G.n; i += 1) { const b = maximalReply(G, xs, i); if (b !== xs[i]) { xs = [...xs]; xs[i] = b; moved = true; } } if (!moved) return xs; }
 }
 /** the totals X that maximise the group's payoff n e + X (a - 1 - b X), by scanning every total */
 export function stageOptimum({ n, e, a, b }) { let best = -Infinity, at = []; for (let X = 0; X <= n * e; X += 1) { const w = X * (a - 1 - b * X); if (w > best) { best = w; at = [X]; } else if (w === best) at.push(X); } return { totals: at, surplus: best }; }

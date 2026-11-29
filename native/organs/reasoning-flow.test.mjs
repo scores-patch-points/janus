@@ -1,6 +1,6 @@
 // native/organs/reasoning-flow.test.mjs — the flow organ against golds it does not use, and controls that must fire.
 // Golds: the exact search against brute force over EVERY subset of readings; the bug it had (an idle cue claimed again) as a falsifier; the trails' Laplace
-// arithmetic; and on hand-built meaning records: cold competency (a reading that explains two cues beats leaving them), a single-cue tie reported contested,
+// arithmetic; and on hand-built meaning records: cold competency (a reading that explains two cues beats leaving them), a single-cue tie reported tied (SIG·Figure),
 // and learning that breaks the tie toward the confirmed reading where a shuffled confirmation does not. EXPLORATORY. Run: node --test native/organs/reasoning-flow.test.mjs
 import { test } from "node:test";
 import assert from "node:assert/strict";
@@ -78,21 +78,21 @@ const counterfactual = () => rec([N("t", "town", "NOUN"), N("f", "flood", "VERB"
 
 test("COLD competency: a reading that explains several cues beats leaving them (the counterfactual takes if, the arc and would together)", () => {
   const r = F.flow(counterfactual(), { cues: CUES });
-  assert.ok(r.best.readings.some((x) => x.kind === "counterfactual"), r.best.show); assert.equal(r.unexplained.length, 0);
-  assert.ok(r.margin > 0, "the counterfactual path is strictly better than the next");
-  assert.match(r.best.show, /counterfactual\(/, "the counterfactual takes the if-clause as its argument: the nesting is found");
+  assert.ok(r.least.readings.some((x) => x.kind === "counterfactual"), r.least.show); assert.equal(r.unclaimed.length, 0); assert.equal(r.least.status.cell, "SYN·Figure");
+  assert.ok(r.margin > 0, "the counterfactual path costs strictly fewer bits than the next");
+  assert.match(r.least.show, /counterfactual\(/, "the counterfactual takes the if-clause as its argument: the nesting is found");
 });
 
 test("COLD tie: a subordinator with two senses is CONTESTED, both reported, none picked by a table", () => {
   const r = F.flow(sinceTemporal(), { cues: CUES });
-  const c = r.contested.find((x) => x.kind === "mark:since"); assert.ok(c, JSON.stringify(r.contested));
-  assert.deepEqual([...c.readings].sort(), ["cause", "temporal"]); assert.equal(r.tiedPaths, 2);
+  const c = r.tied.find((x) => x.kind === "mark:since"); assert.ok(c, JSON.stringify(r.tied));
+  assert.deepEqual([...c.readings].sort(), ["cause", "temporal"]); assert.equal(r.ties, 2);
 });
 
 test("LEARNING breaks the tie by context, and a SHUFFLED confirmation does not: since is temporal under a perfect, causal under a present copula", () => {
   const confirm = (res, kind) => new Set(res.readings.filter((x) => x.kind === kind && x.consumes[0].startsWith("m:")).map((x) => x.id));
   const train = (T, pairs) => { for (let i = 0; i < 20; i += 1) for (const [make, kind] of pairs) { const res = F.flow(make(), { cues: CUES, trails: T }); T.learn(res, confirm(res, kind)); } };
-  const winner = (T, make) => { const r = F.flow(make(), { cues: CUES, trails: T }); return r.contested.some((x) => x.kind === "mark:since") ? "contested" : r.best.readings.find((x) => x.consumes[0].startsWith("m:"))?.kind ?? "idle"; };
+  const winner = (T, make) => { const r = F.flow(make(), { cues: CUES, trails: T }); return r.tied.some((x) => x.kind === "mark:since") ? "contested" : r.least.readings.find((x) => x.consumes[0].startsWith("m:"))?.kind ?? "idle"; };
   const real = F.makeTrails(); train(real, [[sinceTemporal, "temporal"], [sinceCause, "cause"]]);
   assert.equal(winner(real, sinceTemporal), "temporal"); assert.equal(winner(real, sinceCause), "cause");
   const shuffled = F.makeTrails(); train(shuffled, [[sinceTemporal, "cause"], [sinceCause, "temporal"]]);
@@ -115,6 +115,6 @@ test("competency read back from the log: replaying the credits gives the same tr
   }
   const replay = F.trailsFromCredits([{ statement: "s-1", cue: "x", idle: true }, ...credits].slice(1));
   assert.deepEqual(replay.snapshot(), (() => { const T = F.trailsFromCredits(credits); return T.snapshot(); })());
-  for (const make of [sinceTemporal, sinceCause]) assert.equal(F.flow(make(), { cues: CUES, trails: replay }).best.show, F.flow(make(), { cues: CUES, trails: live }).best.show);
-  assert.equal(F.flow(sinceTemporal(), { cues: CUES, trails: replay }).best.readings.find((x) => x.consumes[0].startsWith("m:")).kind, "temporal");
+  for (const make of [sinceTemporal, sinceCause]) assert.equal(F.flow(make(), { cues: CUES, trails: replay }).least.show, F.flow(make(), { cues: CUES, trails: live }).least.show);
+  assert.equal(F.flow(sinceTemporal(), { cues: CUES, trails: replay }).least.readings.find((x) => x.consumes[0].startsWith("m:")).kind, "temporal");
 });

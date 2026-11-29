@@ -8,6 +8,7 @@
 //   stable(af)     conflict-free sets that attack every argument outside them.
 //   preferred(af)  the maximal admissible sets.
 // The size is bounded (MAX_ARGS) because stable and preferred enumerate subsets; the bound is declared, and exceeding it throws.
+import { STATUS } from "./eo.js";
 export const MAX_ARGS = 14;
 
 const check = (af) => {
@@ -47,10 +48,12 @@ export function preferred(af) {
   const subset = (A, B) => [...A].every((x) => B.has(x));
   return adm.filter((S) => !adm.some((T) => T !== S && T.size > S.size && subset(S, T))).map((S) => [...S].sort()).sort();
 }
-/** The skeptical and credulous status of one argument: in the grounded extension, in some preferred one, or in none. */
+/** The status of one argument as an EO concept (eo.js): SYN·Pattern when every admissible composition takes it in (the grounded extension, the whole the
+ *  attack network composes unconditionally); SEG·Pattern when only some admissible cut takes it (some preferred extension, not every); NUL·Figure when no whole
+ *  takes it in. The names of the cells are the cube's, read from pharos. */
 export function status(af, a) {
   const g = grounded(af), p = preferred(af);
-  if (g.includes(a)) return "skeptically-accepted";
-  if (p.some((S) => S.includes(a))) return "credulously-accepted";
-  return "rejected";
+  if (g.includes(a)) return STATUS.composedAll;
+  if (p.some((S) => S.includes(a))) return STATUS.someCut;
+  return STATUS.untaken;
 }

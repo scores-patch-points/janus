@@ -65,7 +65,7 @@ test("the search space: (2n-3)!! distinct rooted trees and (2n-5)!! unrooted top
 
 test("textbook case: four taxa whose shared derived states group (0,1) against (2,3); MP recovers that split uniquely", () => {
   const matrix = [[0, 0, 1, 1], [0, 0, 1, 1], [1, 1, 0, 0], [0, 1, 0, 0]], mp = maximumParsimony(matrix, 4);
-  assert.equal(mp.unrooted.length, 1); assert.equal(mp.best, 4);
+  assert.equal(mp.unrooted.length, 1); assert.equal(mp.minScore, 4);
   assert.ok(sameUnrooted(mp.trees[0], [[0, 1], [2, 3]], 4)); assert.equal(sameUnrooted([[0, 2], [1, 3]], [[0, 1], [2, 3]], 4), false);
   assert.equal(parsimonyScore([[0, 2], [1, 3]], matrix), 7);
 });
@@ -77,8 +77,8 @@ test("MEASURED (EXPLORATORY): how often the generating tree is the unique most p
     for (let i = 0; i < trials; i += 1) {
       const t = randomTree(r, n), matrix = evolve(r, t, n, 4, m, p), mp = maximumParsimony(matrix, n), key = unrootedKey(t, n);
       // gold for the optimum: the Sankoff total of each optimal tree is the best, the generating tree's is no lower; on a condition's first trial, the least Sankoff total over EVERY tree
-      const sk = (u) => matrix.reduce((s, ch) => s + sankoff(u, ch, 4).best, 0); assert.equal(sk(mp.trees[0]), mp.best); assert.ok(sk(t) >= mp.best);
-      if (i === 0) assert.equal(Math.min(...allRootedTrees(n).map(sk)), mp.best);
+      const sk = (u) => matrix.reduce((s, ch) => s + sankoff(u, ch, 4).best, 0); assert.equal(sk(mp.trees[0]), mp.minScore); assert.ok(sk(t) >= mp.minScore);
+      if (i === 0) assert.equal(Math.min(...allRootedTrees(n).map(sk)), mp.minScore);
       if (mp.unrooted.length === 1 && mp.unrooted[0] === key) uniq += 1; else if (mp.unrooted.includes(key)) among += 1;
     }
     recovered += uniq; tiedIn += among; missed += trials - uniq - among; rows.push(`n=${n} p=${p[0]}/${p[1]} chars=${m}: unique ${uniq}/${trials}, tied-in ${among}/${trials}`);

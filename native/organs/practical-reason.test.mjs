@@ -8,7 +8,7 @@
 // EXPLORATORY: seeded fixtures, nothing held out. Run: node --test native/organs/practical-reason.test.mjs
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { plan, necessaryMeans, applicable, apply, satisfies, preferenceCycles, moneyPump, satisfice, maximize, compareChoice, pareto, MAX_ATOMS, MAX_OPTIONS } from "./practical-reason.js";
+import { plan, necessaryMeans, applicable, apply, satisfies, preferenceCycles, moneyPump, satisfice, maximize, compareStopping, pareto, MAX_ATOMS, MAX_OPTIONS } from "./practical-reason.js";
 import { frac } from "./bayes.js";
 
 const lcg = (seed) => { let s = seed >>> 0; return () => ((s = (s * 1664525 + 1013904223) >>> 0) / 4294967296); };
@@ -160,14 +160,14 @@ test("(c) satisfice = first meeting the aspiration, maximize = all of greatest v
     let L = asp[1]; for (const o of options) L = (L / gcd(L, o.value[1])) * o.value[1];
     const I = options.map((o) => o.value[0] * (L / o.value[1])), A = asp[0] * (L / asp[1]), top = I.reduce((a, b) => (b > a ? b : a));
     const k = I.findIndex((v) => v >= A), best = options.filter((_, j) => I[j] === top).map((o) => o.id);
-    const c = compareChoice(options, asp);
-    assert.deepEqual(maximize(options).best, best);
+    const c = compareStopping(options, asp);
+    assert.deepEqual(maximize(options).maximal, best);
     if (k < 0) { assert.equal(satisfice(options, asp).refusal, "none_meets_aspiration"); refused += 1; continue; }
-    assert.equal(c.satisficed.choice, options[k].id);
+    assert.equal(c.satisficed.first, options[k].id);
     assert.equal(c.differ, !best.includes(options[k].id));
     assert.equal(c.shortfall[0] * L, (top - I[k]) * c.shortfall[1], "the shortfall is max - satisficed, exactly");
     if (c.differ) differ += 1; else agree += 1;
-    assert.equal(satisfice(options, maximize(options).value).choice, options[I.indexOf(top)].id, "with the aspiration at the maximum, satisficing finds the first maximal option");
+    assert.equal(satisfice(options, maximize(options).value).first, options[I.indexOf(top)].id, "with the aspiration at the maximum, satisficing finds the first maximal option");
   }
   console.log(`  (c) satisficing parted from maximizing in ${differ}, agreed in ${agree}, refused in ${refused}`);
   assert.ok(differ > 0 && agree > 0 && refused > 0);

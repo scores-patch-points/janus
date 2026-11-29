@@ -12,7 +12,7 @@ const HERE = path.dirname(fileURLToPath(import.meta.url));
 const TAX = JSON.parse(fs.readFileSync(path.join(HERE, "..", "..", "priors", "reasoning-taxonomy.json"), "utf8"));
 
 test("every head has exactly two methods, listed in the structural default order (alphabetical by id), each with a declared account of what its cost counts", () => {
-  assert.deepEqual(headIds().sort(), ["announce", "choice", "entails-fde", "grounded", "posterior"]);
+  assert.deepEqual(headIds().sort(), ["announce", "entails-fde", "eu-maximal", "grounded", "posterior"]);
   for (const id of headIds()) { const ms = methodIds(id); assert.equal(ms.length, 2, id); assert.deepEqual(ms, [...ms].sort(), id + " is in alphabetical default order"); for (const m of HEADS[id].methods) assert.ok(m.says && m.says.length > 10, id + "/" + m.id); }
 });
 test("each head's worked example is answered by BOTH of its methods", () => {
@@ -28,7 +28,7 @@ test("FALSIFIER: the two methods of a head give the same answer on 8,000 seeded 
     }
   }
   assert.ok(total > 6000, "both methods actually ran together on most problems: " + total);
-  for (const id of ["grounded", "entails-fde", "announce", "choice", "posterior"]) assert.ok(kinds[id].size > 1, id + " produced more than one distinct answer, so agreement is not a constant");
+  for (const id of ["grounded", "entails-fde", "announce", "eu-maximal", "posterior"]) assert.ok(kinds[id].size > 1, id + " produced more than one distinct answer, so agreement is not a constant");
 });
 test("an attempt past its budget is NOT run and spends the whole budget; one within budget spends exactly its declared cost", () => {
   const big = GEN.grounded(lcg(72), 14), n = 14; big.af = { args: Array.from({ length: n }, (_, i) => "a" + i), attacks: [["a0", "a1"]] };

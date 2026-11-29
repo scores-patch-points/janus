@@ -14,7 +14,7 @@
 //   (b) STRUCTURAL    preferenceCycles(pref) and moneyPump(pref, holding): a strict preference is [[better, worse], ...]. A cycle in it is an intransitive
 //                     (structurally incoherent) preference; from a held option on a cycle, a shortest sequence of trades, each to a strictly preferred
 //                     option for one unit of fee, returns the agent to what it held, poorer by the number of trades (the money pump).
-//   (c) MAXIMIZING    satisfice / maximize / compareChoice: the first option (in the declared search order) whose value meets a declared aspiration,
+//   (c) MAXIMIZING    satisfice / maximize / compareStopping: the first option (in the declared search order) whose value meets a declared aspiration,
 //                     against every option of greatest value; reports where they differ and the exact shortfall. pareto(options): the options no other
 //                     option weakly beats on every criterion and strictly beats on one.
 //
@@ -123,18 +123,18 @@ function checkOptions(options) {
 export function satisfice(options, aspiration) {
   checkOptions(options);
   const k = options.findIndex((o) => cmp(o.value, aspiration) >= 0);
-  return k < 0 ? { refusal: "none_meets_aspiration", searched: options.length } : { choice: options[k].id, value: options[k].value, searched: k + 1 };
+  return k < 0 ? { refusal: "none_meets_aspiration", searched: options.length } : { first: options[k].id, value: options[k].value, searched: k + 1 };
 }
 export function maximize(options) {
   checkOptions(options);
   let top = options[0].value; for (const o of options) if (cmp(o.value, top) > 0) top = o.value;
-  return { best: options.filter((o) => cmp(o.value, top) === 0).map((o) => o.id), value: top, searched: options.length };
+  return { maximal: options.filter((o) => cmp(o.value, top) === 0).map((o) => o.id), value: top, searched: options.length };
 }
 /** Where satisficing and maximizing part: differ is true when the satisficed option is not among the maximal; shortfall = max - satisficed value. */
-export function compareChoice(options, aspiration) {
+export function compareStopping(options, aspiration) {
   const s = satisfice(options, aspiration), m = maximize(options);
   if (s.refusal) return { satisficed: s, maximized: m, differ: true, shortfall: null };
-  return { satisficed: s, maximized: m, differ: !m.best.includes(s.choice), shortfall: sub(m.value, s.value), searchSaved: m.searched - s.searched };
+  return { satisficed: s, maximized: m, differ: !m.maximal.includes(s.first), shortfall: sub(m.value, s.value), searchSaved: m.searched - s.searched };
 }
 /** Pareto front over vectors of fractions { id, values: [fraction...] }: sort by the first criterion, then keep an option unless a kept one dominates it. */
 export function pareto(options) {

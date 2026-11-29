@@ -75,13 +75,13 @@ const expert = (id, who, claim, positive, answers = {}) => ({ id, scheme: "EXPER
 test("hand-computed: dueling experts split credulously; a failed exception undercuts one; an open assumption undercuts, an open exception does not", () => {
   const duel = evaluate([expert("e1", "x", "safe", true), expert("e2", "y", "safe", false)]);
   assert.deepEqual(duel.af.attacks, [["e1", "e2"], ["e2", "e1"]]); assert.deepEqual(duel.grounded, []); assert.deepEqual(duel.preferred, [["e1"], ["e2"]]);
-  assert.deepEqual(duel.claims.safe, { positive: "credulously-accepted", negative: "credulously-accepted" });
+  assert.deepEqual([duel.claims.safe.positive.cell, duel.claims.safe.negative.cell], ["SEG·Pattern", "SEG·Pattern"]);
   const undercut = evaluate([expert("e1", "x", "safe", true), expert("e2", "y", "safe", false, { CONSISTENCY: "fails" })]);
   assert.deepEqual(undercut.grounded, ["e1", "e2#CONSISTENCY"], "the undercutter defeats e2, which reinstates e1");
-  assert.equal(undercut.instances.e1, "skeptically-accepted"); assert.equal(undercut.instances.e2, "rejected");
-  const openAssumption = evaluate([expert("e1", "x", "safe", true, { FIELD: "open" })]); assert.equal(openAssumption.instances.e1, "rejected");
-  const openException = evaluate([expert("e1", "x", "safe", true, { TRUSTWORTHINESS: "open" })]); assert.equal(openException.instances.e1, "skeptically-accepted");
-  const overridden = evaluate([expert("e1", "x", "safe", true, { TRUSTWORTHINESS: "open" })], { burdens: { EXPERT_OPINION: { TRUSTWORTHINESS: "proponent" } } }); assert.equal(overridden.instances.e1, "rejected", "a caller may shift the burden, declared");
+  assert.equal(undercut.instances.e1.cell, "SYN·Pattern"); assert.equal(undercut.instances.e2.cell, "NUL·Figure");
+  const openAssumption = evaluate([expert("e1", "x", "safe", true, { FIELD: "open" })]); assert.equal(openAssumption.instances.e1.cell, "NUL·Figure");
+  const openException = evaluate([expert("e1", "x", "safe", true, { TRUSTWORTHINESS: "open" })]); assert.equal(openException.instances.e1.cell, "SYN·Pattern");
+  const overridden = evaluate([expert("e1", "x", "safe", true, { TRUSTWORTHINESS: "open" })], { burdens: { EXPERT_OPINION: { TRUSTWORTHINESS: "proponent" } } }); assert.equal(overridden.instances.e1.cell, "NUL·Figure", "a caller may shift the burden, declared");
   const preferredOne = evaluate([expert("e1", "x", "safe", true), expert("e2", "y", "safe", false)], { prefer: [["e1", "e2"]] });
   assert.deepEqual(preferredOne.af.attacks, [["e1", "e2"]]); assert.deepEqual(preferredOne.grounded, ["e1"]);
   assert.ok(BURDEN_REASON.includes("Carneades")); assert.equal(undercuts("opponent", "open"), false); assert.equal(undercuts("proponent", "open"), true); assert.throws(() => undercuts("opponent", "maybe"), TypeError);
@@ -90,8 +90,8 @@ test("hand-computed chain: practical reasoning built on a causal argument falls 
   const cause = { id: "c", scheme: "CAUSE_TO_EFFECT", bindings: { cause: "smoking", effect: "harm" }, conclusion: { claim: "harm" }, answers: { GENERALIZATION_STRENGTH: "holds", CAUSE_OCCURS: "holds", INTERFERING_CAUSE: "fails" } };
   const act = { id: "q", scheme: "PRACTICAL_REASONING", bindings: { agent: "me", goal: "health", action: "quit" }, conclusion: { claim: "quit" }, uses: ["c"], answers: { ALTERNATIVE_MEANS: "holds", CONFLICTING_GOALS: "holds", SIDE_EFFECTS: "holds", FEASIBILITY: "holds" } };
   const e = evaluate([cause, act]);
-  assert.deepEqual(e.af.attacks, [["c#INTERFERING_CAUSE", "c"], ["c#INTERFERING_CAUSE", "q"]]); assert.equal(e.instances.q, "rejected");
-  const ok = evaluate([{ ...cause, answers: { ...cause.answers, INTERFERING_CAUSE: "holds" } }, act]); assert.equal(ok.instances.q, "skeptically-accepted");
+  assert.deepEqual(e.af.attacks, [["c#INTERFERING_CAUSE", "c"], ["c#INTERFERING_CAUSE", "q"]]); assert.equal(e.instances.q.cell, "NUL·Figure");
+  const ok = evaluate([{ ...cause, answers: { ...cause.answers, INTERFERING_CAUSE: "holds" } }, act]); assert.equal(ok.instances.q.cell, "SYN·Pattern");
   assert.throws(() => framework([{ ...cause, uses: ["c"] }]), TypeError, "an argument cannot be its own sub-argument");
   assert.throws(() => framework([{ ...cause, conclusion: { claim: "smoking" } }]), TypeError, "the conclusion must fill the scheme's conclusion slot");
   assert.throws(() => framework([{ ...cause, scheme: "AD_HOMINEM" }]), TypeError, "an undeclared scheme is a typed gap");

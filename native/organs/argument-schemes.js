@@ -24,6 +24,8 @@
 // What it is NOT: reading a scheme out of prose (which sentence is the expert's assertion, what the claim is) is khora's reader and a typed gap
 // here; whether a critical question is met is the caller's declared answer; strength of an inductive or abductive argument is not scored.
 import { grounded, preferred, stable, status } from "./formal-argumentation.js";
+import { mark, rank as eoRank } from "./eo.js";
+const UNARGUED = mark("NUL", "Ground");
 import { entails } from "./many-valued.js";
 
 export const BURDEN_REASON = "Carneades (Gordon, Prakken & Walton 2007): an assumption must be shown by the proponent, so it undercuts while open; an exception must be shown by the opponent, so it undercuts only once shown. Which questions are which is declared per scheme here, after Walton, Reed & Macagno (2008), and a caller may override it.";
@@ -98,10 +100,10 @@ export function evaluate(instances, options = {}) {
   const g = grounded(af), pr = preferred(af), st = stable(af);
   const inst = Object.fromEntries(instances.map((a) => [a.id, status(af, a.id)]));
   const claims = {};
-  const rank = { "skeptically-accepted": 2, "credulously-accepted": 1, rejected: 0 }, name = ["rejected", "credulously-accepted", "skeptically-accepted"];
   for (const a of instances) {
-    const c = (claims[a.conclusion.claim] ||= { positive: "unargued", negative: "unargued" }), side = a.conclusion.positive !== false ? "positive" : "negative";
-    const cur = c[side] === "unargued" ? -1 : rank[c[side]]; if (rank[inst[a.id]] > cur) c[side] = name[rank[inst[a.id]]];
+    // a side no argument was ever offered for is NUL·Ground (nothing in the field); otherwise the furthest status along the helix any argument for it reached
+    const c = (claims[a.conclusion.claim] ||= { positive: UNARGUED, negative: UNARGUED }), side = a.conclusion.positive !== false ? "positive" : "negative";
+    if (c[side] === UNARGUED || eoRank(inst[a.id]) > eoRank(c[side])) c[side] = inst[a.id];
   }
   return { ...built, grounded: g, preferred: pr, stable: st, instances: inst, claims };
 }

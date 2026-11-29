@@ -11,7 +11,7 @@
 import { grounded } from "./formal-argumentation.js";
 import { entails, valueName, atomsOf, leq as vleq, meet as vmeet } from "./many-valued.js";
 import { posterior, frac, show as showFrac } from "./bayes.js";
-import { choose } from "./decision.js";
+import { expectedUtilities } from "./decision.js";
 import { holds } from "./public-announcement.js";
 
 const gcd = (a, b) => { a = a < 0n ? -a : a; b = b < 0n ? -b : b; while (b) [a, b] = [b, a % b]; return a; };
@@ -87,8 +87,8 @@ export const HEADS = Object.freeze({
     { id: "counting", says: "the size of the explicit population (the product of the three denominators)", cost: (p) => Number(BigInt(p.prior[1]) * BigInt(p.like[1]) * BigInt(p.likeNot[1])), run: (p) => posteriorByCounting(p) },
     { id: "ratio", says: "a constant: eight exact fraction operations", cost: () => 8, run: (p) => posteriorByRatio(p) },
   ], example: { problem: { prior: [1, 2], like: [3, 4], likeNot: [1, 4] }, answer: "3/4" } },
-  choice: { rows: ["T1"], size: (p) => p.states.length * p.actions.length, methods: [
-    { id: "fractions", says: "three operations per (action, state) pair", cost: (p) => 3 * p.states.length * p.actions.length, run: (p) => choose(p).best },
+  "eu-maximal": { rows: ["T1"], size: (p) => p.states.length * p.actions.length, methods: [
+    { id: "fractions", says: "three operations per (action, state) pair", cost: (p) => 3 * p.states.length * p.actions.length, run: (p) => expectedUtilities(p).maximal },
     { id: "integer-scaled", says: "three operations per pair plus one pass for the common denominator", cost: (p) => 3 * p.states.length * p.actions.length + p.states.length, run: (p) => choiceByIntegers(p) },
   ], example: { problem: { states: [{ id: "s", p: frac(1) }], actions: [{ id: "a", u: { s: frac(2) } }, { id: "b", u: { s: frac(1) } }] }, answer: ["a"] } },
   announce: { rows: ["E2"], size: (p) => fsize(p.f), methods: [

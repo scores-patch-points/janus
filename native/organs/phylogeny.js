@@ -54,5 +54,5 @@ export function maximumParsimony(matrix, n) {
   let best = Infinity, trees = [];
   const all = allRootedTrees(n);
   for (const t of all) { const s = parsimonyScore(t, matrix); if (s < best) { best = s; trees = [t]; } else if (s === best) trees.push(t); }
-  return { best, trees, unrooted: [...new Set(trees.map((t) => unrootedKey(t, n)))], scored: all.length };
+  return { minScore: best, trees, unrooted: [...new Set(trees.map((t) => unrootedKey(t, n)))], scored: all.length };
 }
