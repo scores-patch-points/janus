@@ -87,6 +87,8 @@ export function openHyperlexiconBin(dir) {
   /** The counter groups of a type: [{lang, uses, documents, birth, corroboration}]. */
   const groupsOf = (t) => { const out = []; for (let k = Number(tcOff[t]); k < Number(tcOff[t + 1]); k++) out.push({ lang: cLangs[tcLang[k]], uses: tcUses[k], documents: tcDocs[k], birth: tcBirth[k], corroboration: tcCorrob[k] === NONE ? null : tcCorrob[k] }); return out; };
 
+  // the surface written at row r (rows are grouped by surface index via grp)
+  const surfOfRow = (r) => { let lo = 0, hi = grp.length - 1; while (lo < hi) { const m = (lo + hi + 1) >>> 1; if (grp[m] <= r) lo = m; else hi = m - 1; } return surf.str(lo); };
   const head = manifest.from_v1_head;
   const gap = (g, scope) => ({ head, null: "unknown", gap: g, scope });
   const refuse = (g, detail) => ({ refused: true, gap: g, detail });
@@ -137,6 +139,13 @@ export function openHyperlexiconBin(dir) {
         for (let k = lowerBound(linkFrom); k < linkFrom.length && linkFrom[k] === n; k++) links.push({ kind: kinds[linkKind[k]], to: nodeName(linkTo[k]), lang: langs[linkLang[k]] || null, giver: givers[linkGiver[k]] });
         return { head, node: ask.id, relations: out, links, standing: "given · ungrounded · undecided" };
       }
+      case "surfaces": {
+        if (typeof ask.id !== "string") return refuse("no_id");
+        const n = nodeIx(ask.id); if (n < 0) return { head, null: "unknown", gap: "not_a_giver_node", node: ask.id };
+        const lang = typeof ask.lang === "string" ? ask.lang : null, out = [];
+        for (let r = 0; r < nNode.length; r++) if (nNode[r] === n && (!lang || langs[nLang[r]] === lang)) out.push({ surface: surfOfRow(r), lang: langs[nLang[r]], kind: kinds[nKind[r]], giver: givers[nGiver[r]] });
+        return { head, node: ask.id, lang, surfaces: out, standing: "given · ungrounded · undecided" };
+      }
       case "node": {
         if (typeof ask.id !== "string") return refuse("no_id");
         return nodeIx(ask.id) < 0 ? { head, null: "unknown", gap: "not_a_giver_node", node: ask.id } : gap("no_node_record", "this store keeps a node's names and relations, not its glosses; ask `names` or `relations`");
@@ -153,5 +162,5 @@ export function openHyperlexiconBin(dir) {
       default: return refuse("unknown_op", "asks are: names, context, relations, node (postings asks answer a typed gap)");
     }
   }
-  return { head, manifest, answer, asks: ["names", "context", "relations", "node", "gloss", "uses", "company", "along", "absence", "nodes", "reopen", "after", "dotted"] };
+  return { head, manifest, answer, asks: ["names", "context", "relations", "surfaces", "node", "gloss", "uses", "company", "along", "absence", "nodes", "reopen", "after", "dotted"] };
 }
