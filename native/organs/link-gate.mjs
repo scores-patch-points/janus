@@ -3,7 +3,7 @@
 // khora still labels rows and binds pronouns in-memory for its own read, and hands the link DATA here — janus owns the ENTRIES.
 //
 //   weaveIdentityLinks({ P, pharosDir, log, doc, edges })   identity edges (SYN·Pattern), never merges (same-head stays in the read)
-//   weaveKarakaEdges({ P, pharosDir, log, doc, edges })      karaka edges (SYN·Pattern), deduped by head|role|arg
+//   weaveKarakaEdges({ P, pharosDir, log, doc, edges })      karaka edges (SYN·Pattern), each written once per log in a process
 //   weaveBindings({ P, pharosDir, log, doc, bindings })      pronoun bindings (CON·Figure), the identity edges with their agreement
 //
 // P, pharosDir and log are INJECTED by the caller (janus never imports khora's reader or pharos's lib; the P module object comes
@@ -35,6 +35,11 @@ const weaveBatch = (P, h, batch) => {
   if (typeof P.weaveMany === "function") P.weaveMany(h, batch);
   else for (const x of batch) P.weave(h, x);
 };
+// weave() writes an identical entry once; the bulk path keeps that, as khora's gate did before these writes moved here: an entry repeated within a call is written once
+// (a confident binding is also among the guesses), and a kāraka edge, keyed by the edge and not by the document, once per log in this process.
+const keyOf = (P, x) => (typeof P.canonical === "function" ? P.canonical([x.cell, x.kind, x.addr, x.body]) : JSON.stringify([x.cell, x.kind, x.addr, x.body]));
+const once = (P, batch) => { const m = new Map(); for (const x of batch) { const k = keyOf(P, x); if (!m.has(k)) m.set(k, x); } return [...m.values()]; };
+const WOVEN_EDGES = new Set();
 
 /** weaveIdentityLinks: identity edges (same-head excluded, as khora's gate did). Returns how many were woven. */
 export function weaveIdentityLinks({ P, pharosDir, log, doc, edges = [] } = {}) {
@@ -60,8 +65,10 @@ export function weaveKarakaEdges({ P, pharosDir, log, doc, edges = [] } = {}) {
     if (!e?.head || !e?.role) continue;
     batch.push({ cell: "SYN·Pattern", kind: "karaka", addr: `edge:${e.head}:${e.role}:${e.arg}`, body: e });
   }
-  weaveBatch(P, h, batch);
-  return batch.length;
+  const fresh = once(P, batch).filter((x) => !WOVEN_EDGES.has(`${pharosDir ?? ""}|${log ?? ""}|${keyOf(P, x)}`));
+  weaveBatch(P, h, fresh);
+  for (const x of fresh) WOVEN_EDGES.add(`${pharosDir ?? ""}|${log ?? ""}|${keyOf(P, x)}`);   // remembered only after the write held
+  return fresh.length;
 }
 
 /** weaveBindings: pronoun bindings (presence + guesses, as khora's gate did). Returns how many were woven. */
@@ -74,6 +81,7 @@ export function weaveBindings({ P, pharosDir, log, doc, bindings = [] } = {}) {
     if (!b) continue;
     batch.push({ cell: "CON·Figure", kind: "binding", addr: `bind:${doc}:${b.at?.[0] ?? ""}`, body: { pronoun: b.pronoun, ref: b.ref, agreement: b.agreement ?? {}, at: b.at ?? null } });
   }
-  weaveBatch(P, h, batch);
-  return batch.length;
+  const unique = once(P, batch);
+  weaveBatch(P, h, unique);
+  return unique.length;
 }
