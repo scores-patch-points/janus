@@ -1,0 +1,32 @@
+// aliases.test.mjs — a claim is referents and roles; the words come off and go back on.
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { mkdtempSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join as at } from "node:path";
+import { split, join, claimKey, aliasesOff, write } from "./aliases.mjs";
+const P = await import(process.env.PHAROS_LIB ?? "../../../pharos/lib/pharos.mjs");
+
+const M = (verb, doer, thing) => ({
+  nodes: [{ key: "n3", lemma: verb, upos: "VERB", markers: [], feats: [{ name: "Tense", value: "Past", cell: "REC·Pattern" }] }, { key: "n2", lemma: doer, upos: "NOUN", markers: ["n0"], referent: "ref-a" }, { key: "n4", lemma: thing, upos: "NOUN", markers: [] }],
+  markers: [{ key: "n0", lemma: "the", upos: "DET", attachedTo: "n2", rel: "det" }],
+  arcs: [{ from: null, to: "n3", rel: "root", panini: "kriyā" }, { from: "n3", to: "n2", rel: "nsubj", karaka: "kartṛ", karakaVia: "relation:nsubj" }, { from: "n3", to: "n4", rel: "obj", karaka: "karman", karakaVia: `learned-role:V|${verb}|obj` }],
+});
+const A = M("purchase", "physician", "automobile");
+
+test("the claim holds no word, not even inside a role's provenance, and every node and marker has a referent", () => {
+  const { claim } = split(A, "text-1#0"), s = JSON.stringify(claim);
+  for (const w of ["purchase", "physician", "automobile", "\"the\"", "learned-role"]) assert.ok(!s.includes(w), w);
+  for (const n of [...claim.nodes, ...claim.markers]) assert.ok(n.referent);
+  assert.notEqual(claim.nodes.find((n) => n.key === "n2").referent, "ref-a", "the claim holds the mention's own address; a link is a saying, not part of the claim");
+});
+test("aliases off: change every word and the claim does not change", () => { assert.equal(aliasesOff(A, "text-1#0"), true); assert.equal(claimKey(split(A, "x").claim), claimKey(split(M("buy", "doctor", "car"), "x").claim)); });
+test("join gives the meaning back exactly; a claim alone cannot be read", () => { const s = split(A, "t"); assert.deepEqual(join(s.claim, s.aliases), A); assert.throws(() => join(s.claim, []), /cannot be read/); });
+test("the same words said somewhere else are not the same referents; a referent is never made from spelling", () => {
+  assert.notEqual(claimKey(split(A, "text-1#0").claim), claimKey(split(A, "text-2#0").claim)); assert.throws(() => split(A, ""), /address/);
+});
+
+test("a link janus had written on a node is a saying by janus, apart from the claim", () => {
+  const h = P.open("reading", { dir: mkdtempSync(at(tmpdir(), "alias-")), writer: "janus" }); write(P, h, { at: "t#0", meaning: A, source: "x" });
+  const said = P.entries(h).filter((e) => e.kind === "same_referent"); assert.equal(said.length, 1); assert.deepEqual([said[0].body.b, said[0].body.by], ["ref-a", "janus"]);
+});
