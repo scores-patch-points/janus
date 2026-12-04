@@ -112,7 +112,7 @@ export function resegment(h, o, { records, refer, stands = (a, b) => a === b }) 
     if (found.length !== [...have.values()].filter((e) => e.body.record === i).length) throw new Error(`record ${i} cuts into another number of clauses than before`);
     found.forEach((c, j) => {
       cut++; const prior = have.get(`clause:${o.id}:${i}:${j}`), next = entryFor(o, rec, i, c, j, joins, prior);
-      const same = prior.body.key === keyDigest(next.body.key) && prior.body.polarity === next.body.polarity && prior.body.asserted === next.body.asserted && referentIds(prior.body.meaning) === referentIds(next.body.meaning) && joins.every((x) => prior.of.some((y) => stands(y, x)));
+      const same = (prior.body.filed ?? prior.body.key) === (prior.body.filed ? keyDigest(next.body.key) : next.body.key) && prior.body.polarity === next.body.polarity && prior.body.asserted === next.body.asserted && referentIds(prior.body.meaning) === referentIds(next.body.meaning) && joins.every((x) => prior.of.some((y) => stands(y, x)));
       if (same) { held++; return; }
       wrote.push(put(h, o, next, prior));
     });

@@ -67,20 +67,20 @@ export function sameReferent(P, h, { a, b, by, polarity = "affirm", of = [], pre
   return P.weave(h, { cell: ALIAS_KINDS.same_referent, kind: "same_referent", addr: `same:${[a, b].sort().join("~")}:${by}`, of, body: { a, b, by, polarity, ...(premises ? { premises } : {}) } });
 }
 
-// THE KEY A CLAUSE IS FILED UNDER is a fingerprint of its spelled key, so nothing in the log spells the claim outside the aliases. DECLARED, NOT SOLVED: who
-// counts as having said the same thing is therefore still decided by the same words; deciding it by referents held one is Penelope's (referent-beliefs.mjs)
-// and not yet what her beliefs use. A log written before this keeps its spelled keys and does not match new ones.
+// TWO KEYS. In the log a clause is FILED under a fingerprint of its spelled key: it only helps a view of one document find clauses worth looking at (a
+// nomination). What a reader gets as the clause's KEY is made of its own referents and roles, so no two sayings are one claim by their words: that they are
+// one is decided by whoever holds their referents one (penelope referent-beliefs.mjs). A log written before the split keeps its spelled keys.
 export const keyDigest = (spelled) => createHash("sha256").update(`spelled\u0000${spelled}`).digest("hex");
 
-/** worded(entries) -> the same entries with every split clause's meaning joined back to its words, for a reader that still needs words. A clause written
- *  whole (before the split) passes through. A split clause whose words are not in the entries is refused, never read bare as if it were a sentence. */
+/** worded(entries) -> the same entries with every split clause's meaning joined back to its words, its key made of referents and roles (`filed` keeps the
+ *  fingerprint, `claim` the bare structure). A clause written whole passes through. A split clause whose words are not in the entries is refused. */
 export function worded(entries) {
   const words = new Map(entries.filter((e) => e.kind === "aliases" && e.body.clause).map((e) => [e.body.clause, e.body]));
   return entries.map((e) => {
     if (e.kind !== "clause" || !e.body.split) return e;
     const w = words.get(e.id); if (!w) throw new Error(`clause ${e.addr}: its words are not in these entries (no_aliases_for_clause)`);
-    const { split: _s, meaning, ...rest } = e.body;
-    return { ...e, body: { ...rest, meaning: join(meaning, w.aliases) } };
+    const { split: _s, meaning, key: filed, ...rest } = e.body;
+    return { ...e, body: { ...rest, key: `ref:${claimKey(meaning)}`, filed, claim: meaning, meaning: join(meaning, w.aliases) } };
   });
 }
 
@@ -96,5 +96,5 @@ export function writeClause(P, h, { meaning, key, ...body }, entry, { prior = nu
   const now = links(s.aliases), was = prior ? links(split(prior.body.meaning, entry.addr).aliases) : new Map();
   for (const [a, b] of was) if (now.get(a) !== b) sameReferent(P, h, { a, b, by: "janus", polarity: "deny", of: [id] });
   for (const [a, b] of now) if (was.get(a) !== b) sameReferent(P, h, { a, b, by: "janus", of: [id] });
-  return { ...(typeof c === "object" ? c : { id }), kind: entry.kind, addr: entry.addr, body: { ...body, key: filed, meaning } };
+  return { ...(typeof c === "object" ? c : { id }), kind: entry.kind, addr: entry.addr, body: { ...body, key: `ref:${claimKey(s.claim)}`, filed, claim: s.claim, meaning } };
 }
