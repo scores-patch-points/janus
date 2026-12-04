@@ -37,7 +37,7 @@ test("a clause goes into the log with no word in it, reads back whole, and a cha
   const entry = { cell: "SEG·Figure", kind: "clause", addr: "clause:o:0:0", of: [] };
   const first = writeClause(P, h, { source: "x", key: "purchase|physician", meaning: A }, entry);
   const stored = P.entries(h).find((e) => e.kind === "clause"); for (const w of ["purchase", "physician", "automobile"]) assert.ok(!JSON.stringify(stored.body).includes(w), w);
-  const read = worded(P.entries(h)).find((e) => e.kind === "clause"); assert.deepEqual(read.body.meaning, A); assert.equal(read.body.key, keyDigest("purchase|physician")); assert.equal(P.entries(h).find((e) => e.kind === "aliases").body.key, read.body.key);
+  const read = worded(P.entries(h)).find((e) => e.kind === "clause"); assert.deepEqual(read.body.meaning, A); assert.equal(read.body.filed, keyDigest("purchase|physician")); assert.equal(P.entries(h).find((e) => e.kind === "aliases").body.key, read.body.filed); assert.equal(read.body.key, `ref:${claimKey(read.body.claim)}`);
   const B = structuredClone(A); B.nodes[1].referent = "ref-b"; writeClause(P, h, { source: "x", key: "k", meaning: B }, entry, { prior: first });
   const links = P.entries(h).filter((e) => e.kind === "same_referent").map((e) => [e.body.b, e.body.polarity]); assert.deepEqual(links, [["ref-a", "affirm"], ["ref-a", "deny"], ["ref-b", "affirm"]]);
   assert.throws(() => worded(P.entries(h).filter((e) => e.kind !== "aliases")), /no_aliases_for_clause/);
