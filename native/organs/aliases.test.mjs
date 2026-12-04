@@ -30,3 +30,15 @@ test("a link janus had written on a node is a saying by janus, apart from the cl
   const h = P.open("reading", { dir: mkdtempSync(at(tmpdir(), "alias-")), writer: "janus" }); write(P, h, { at: "t#0", meaning: A, source: "x" });
   const said = P.entries(h).filter((e) => e.kind === "same_referent"); assert.equal(said.length, 1); assert.deepEqual([said[0].body.b, said[0].body.by], ["ref-a", "janus"]);
 });
+
+test("a clause goes into the log with no word in it, reads back whole, and a changed link is denied, not erased", async () => {
+  const { writeClause, worded, keyDigest } = await import("./aliases.mjs");
+  const h = P.open("reading", { dir: mkdtempSync(at(tmpdir(), "alias-")), writer: "janus" }); P.weave(h, { cell: "DEF·Figure", kind: "kind", addr: "kind:clause", body: { name: "clause", cell: "SEG·Figure" } });
+  const entry = { cell: "SEG·Figure", kind: "clause", addr: "clause:o:0:0", of: [] };
+  const first = writeClause(P, h, { source: "x", key: "purchase|physician", meaning: A }, entry);
+  const stored = P.entries(h).find((e) => e.kind === "clause"); for (const w of ["purchase", "physician", "automobile"]) assert.ok(!JSON.stringify(stored.body).includes(w), w);
+  const read = worded(P.entries(h)).find((e) => e.kind === "clause"); assert.deepEqual(read.body.meaning, A); assert.equal(read.body.key, keyDigest("purchase|physician")); assert.equal(P.entries(h).find((e) => e.kind === "aliases").body.key, read.body.key);
+  const B = structuredClone(A); B.nodes[1].referent = "ref-b"; writeClause(P, h, { source: "x", key: "k", meaning: B }, entry, { prior: first });
+  const links = P.entries(h).filter((e) => e.kind === "same_referent").map((e) => [e.body.b, e.body.polarity]); assert.deepEqual(links, [["ref-a", "affirm"], ["ref-a", "deny"], ["ref-b", "affirm"]]);
+  assert.throws(() => worded(P.entries(h).filter((e) => e.kind !== "aliases")), /no_aliases_for_clause/);
+});

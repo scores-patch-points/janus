@@ -66,3 +66,35 @@ export function sameReferent(P, h, { a, b, by, polarity = "affirm", of = [], pre
   kinds(P, h);
   return P.weave(h, { cell: ALIAS_KINDS.same_referent, kind: "same_referent", addr: `same:${[a, b].sort().join("~")}:${by}`, of, body: { a, b, by, polarity, ...(premises ? { premises } : {}) } });
 }
+
+// THE KEY A CLAUSE IS FILED UNDER is a fingerprint of its spelled key, so nothing in the log spells the claim outside the aliases. DECLARED, NOT SOLVED: who
+// counts as having said the same thing is therefore still decided by the same words; deciding it by referents held one is Penelope's (referent-beliefs.mjs)
+// and not yet what her beliefs use. A log written before this keeps its spelled keys and does not match new ones.
+export const keyDigest = (spelled) => createHash("sha256").update(`spelled\u0000${spelled}`).digest("hex");
+
+/** worded(entries) -> the same entries with every split clause's meaning joined back to its words, for a reader that still needs words. A clause written
+ *  whole (before the split) passes through. A split clause whose words are not in the entries is refused, never read bare as if it were a sentence. */
+export function worded(entries) {
+  const words = new Map(entries.filter((e) => e.kind === "aliases" && e.body.clause).map((e) => [e.body.clause, e.body]));
+  return entries.map((e) => {
+    if (e.kind !== "clause" || !e.body.split) return e;
+    const w = words.get(e.id); if (!w) throw new Error(`clause ${e.addr}: its words are not in these entries (no_aliases_for_clause)`);
+    const { split: _s, meaning, ...rest } = e.body;
+    return { ...e, body: { ...rest, meaning: join(meaning, w.aliases) } };
+  });
+}
+
+/** writeClause(P, h, body, entry, { prior, doc }) -> the clause written as referents and roles, its words in an entry of their own beside it, carrying the
+ *  same key and document so that a view of one document finds both. Returns the entry as a reader sees it. A referent link the earlier cutting at this
+ *  address said, and this one no longer does, is denied. */
+export function writeClause(P, h, { meaning, key, ...body }, entry, { prior = null, doc = null } = {}) {
+  kinds(P, h);
+  const s = split(meaning, entry.addr), filed = keyDigest(key);
+  const c = P.weave(h, { ...entry, body: { ...body, key: filed, split: 1, meaning: s.claim } }), id = c.id ?? c;
+  P.weave(h, { cell: ALIAS_KINDS.aliases, kind: "aliases", addr: `aliases:${entry.addr}`, of: [id], body: { clause: id, at: entry.addr, source: body.source, ...(body.observation ? { observation: body.observation } : {}), ...(doc ? { doc } : {}), key: filed, aliases: s.aliases } });
+  const links = (list) => new Map(list.filter((a) => a.referent !== undefined).map((a) => [a.address, a.referent]));
+  const now = links(s.aliases), was = prior ? links(split(prior.body.meaning, entry.addr).aliases) : new Map();
+  for (const [a, b] of was) if (now.get(a) !== b) sameReferent(P, h, { a, b, by: "janus", polarity: "deny", of: [id] });
+  for (const [a, b] of now) if (was.get(a) !== b) sameReferent(P, h, { a, b, by: "janus", of: [id] });
+  return { ...(typeof c === "object" ? c : { id }), kind: entry.kind, addr: entry.addr, body: { ...body, key: filed, meaning } };
+}

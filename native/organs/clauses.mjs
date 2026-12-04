@@ -2,6 +2,7 @@
 // rows), every clause is marked off with the part of the meaning that belongs to it. Which marks count comes from UD relation and feature names, never from a word list.
 //   env: PHAROS_LIB (the pharos checkout's lib/pharos.mjs); FOLD_SUPPORT_AUX (Panini tables/support-aux.json). Either missing is a refusal.
 import { referentIds } from "./referents.mjs";
+import { worded, writeClause, keyDigest } from "./aliases.mjs";
 const need = (name, how) => { const v = process.env[name]; if (!v) throw new Error(`set ${name}: ${how}`); return v; };
 const P = await import(need("PHAROS_LIB", "the file URL of lib/pharos.mjs in a checkout of scores-patch-points/pharos"));
 // which auxiliaries only carry tense, per language: measured from treebanks (Panini reading/support-aux.mjs), never a word typed here
@@ -76,7 +77,7 @@ export function openJanus(dir, name = "beliefs") {
 
 /** currentClauses(entries) → the clauses that stand: of those at one address only the newest, since a later cutting supersedes the earlier one */
 export function currentClauses(entries) {
-  const by = new Map(); for (const e of entries) if (e.kind === "clause") by.set(e.addr, e);
+  const by = new Map(); for (const e of worded(entries)) if (e.kind === "clause") by.set(e.addr, e);
   return [...by.values()];
 }
 
@@ -86,6 +87,9 @@ const entryFor = (o, rec, i, c, j, joins, prior = null) => {
   return { cell: "SEG·Figure", kind: "clause", addr: `clause:${o.id}:${i}:${j}`, of: [o.id, ...joins, ...(prior ? [prior.id] : [])], body: { observation: o.id, source: o.body.source, language: rec.language, record: i, act, ...c, ...(barred ? { asserted: false, gaps: [...c.gaps, barred] } : {}) } };
 };
 
+// a clause goes into the log as referents and roles; what it was said with goes beside it (aliases.mjs)
+const put = (h, o, { body, ...entry }, prior = null) => writeClause(P, h, body, entry, { prior, doc: o.body.doc ?? null });
+
 /** segment(h) -> clause entries written for every observation not yet cut. */
 export function segment(h, { refer = null, only = null } = {}) {
   const all = P.entries(h), done = new Set(all.filter((e) => e.kind === "clause").map((e) => e.body.observation));
@@ -93,7 +97,7 @@ export function segment(h, { refer = null, only = null } = {}) {
   for (const o of all.filter((e) => e.kind === "observation" && !done.has(e.id) && (!only || e.body.doc === only))) {
     // `refer` (janus referents) may write who each pronoun or name is into the meaning; the clauses then rest on the joins it used as well
     const who = refer?.(o) ?? null;
-    o.body.records.forEach((rec, i) => clausesOf(who?.[i]?.meaning ?? rec.meaning, rec.language).forEach((c, j) => wrote.push(P.weave(h, entryFor(o, rec, i, c, j, who?.[i]?.of ?? [])))));
+    o.body.records.forEach((rec, i) => clausesOf(who?.[i]?.meaning ?? rec.meaning, rec.language).forEach((c, j) => wrote.push(put(h, o, entryFor(o, rec, i, c, j, who?.[i]?.of ?? [])))));
   }
   return wrote;
 }
@@ -108,9 +112,9 @@ export function resegment(h, o, { records, refer, stands = (a, b) => a === b }) 
     if (found.length !== [...have.values()].filter((e) => e.body.record === i).length) throw new Error(`record ${i} cuts into another number of clauses than before`);
     found.forEach((c, j) => {
       cut++; const prior = have.get(`clause:${o.id}:${i}:${j}`), next = entryFor(o, rec, i, c, j, joins, prior);
-      const same = prior.body.key === next.body.key && prior.body.polarity === next.body.polarity && prior.body.asserted === next.body.asserted && referentIds(prior.body.meaning) === referentIds(next.body.meaning) && joins.every((x) => prior.of.some((y) => stands(y, x)));
+      const same = prior.body.key === keyDigest(next.body.key) && prior.body.polarity === next.body.polarity && prior.body.asserted === next.body.asserted && referentIds(prior.body.meaning) === referentIds(next.body.meaning) && joins.every((x) => prior.of.some((y) => stands(y, x)));
       if (same) { held++; return; }
-      wrote.push(P.weave(h, next));
+      wrote.push(put(h, o, next, prior));
     });
   }
   return { wrote, cut, held };
