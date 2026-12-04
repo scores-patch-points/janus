@@ -69,14 +69,14 @@ export function makeWordTies({ grammar: G, lexicon: lex, wordnet: WN = {} }) {
     if (a === b) return { v: "SAME" };
     if (formOf(a, b, pos) || formOf(b, a, pos)) return { v: "SAME", why: "listed as a form" };
     const found = [[a, b], [b, a]].map(([x, y]) => [x, y, bare(x, y, pos)]).filter(([, , h]) => h);
-    const options = found.filter(([, , h]) => h.is === "same").map(([x, y, h]) => ({ ids: [`meaning:${x}:wiktionary-${h.i + 1}:${y}`], text: `${x} #${h.i + 1} says just "${h.part}"` }));
-    if (w0?.r === "same") options.push({ ids: [`meaning:${[a, b].sort()[0]}:wordnet:${w0.synset}`], text: `WordNet synset {${w0.synset}} (${a} / ${b})` });
+    const options = found.filter(([, , h]) => h.is === "same").map(([x, y, h]) => ({ ids: [`meaning:${x}:wiktionary-${h.i + 1}:${y}`], text: `${x} #${h.i + 1} says just "${h.part}"`, ask: `Do you take “${x}” to mean just “${y}”? One dictionary meaning of “${x}” is: “${h.part}”.` }));
+    if (w0?.r === "same") options.push({ ids: [`meaning:${[a, b].sort()[0]}:wordnet:${w0.synset}`], text: `WordNet synset {${w0.synset}} (${a} / ${b})`, ask: `Do you take “${a}” and “${b}” to mean the same? WordNet lists them together: ${w0.synset}.` });
     if (options.length) return { v: "SAME-IF", options };
     const kinds = found.filter(([, , h]) => h.is === "kind");
     if (kinds.length === 1) { const [x, y, h] = kinds[0]; return { v: "KIND", dir: x === a ? "narrower" : "broader", why: `${x} #${h.i + 1} is "${h.part.slice(0, 60)}": a kind of ${y}` }; }
     if (w0?.r === "opposite") return { v: "OPPOSITE", why: `WordNet antonyms: ${w0.synset}` };
     const ab = saysIs(a, b, pos), ba = saysIs(b, a, pos);
-    if (ab.length && ba.length) return { v: "SAME-IF", options: [{ ids: [`meaning:${a}:wiktionary-${ab[0].i + 1}:${b}`, `meaning:${b}:wiktionary-${ba[0].i + 1}:${a}`], text: `${a} #${ab[0].i + 1} and ${b} #${ba[0].i + 1} each say the other` }] };
+    if (ab.length && ba.length) return { v: "SAME-IF", options: [{ ids: [`meaning:${a}:wiktionary-${ab[0].i + 1}:${b}`, `meaning:${b}:wiktionary-${ba[0].i + 1}:${a}`], text: `${a} #${ab[0].i + 1} and ${b} #${ba[0].i + 1} each say the other`, ask: `Do you take “${a}” and “${b}” to mean the same? Each has a dictionary meaning that names the other.` }] };
     if (ab.length || ba.length) return { v: "KIND", dir: ab.length ? "narrower" : "broader", why: ab.length ? `${a} is said to be a ${b}` : `${b} is said to be a ${a}` };
     if (w0?.r === "narrower" || w0?.r === "broader") return { v: "KIND", dir: w0.r, why: `WordNet: ${w0.synset}` };
     return { v: "OPEN" };
