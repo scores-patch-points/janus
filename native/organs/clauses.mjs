@@ -1,6 +1,7 @@
 // janus/native/organs/clauses.mjs — SEG·Figure: A STAND-IN, kept outside Penelope. From each stored EOT record's MEANING layer only (never surface, words in order, or parser
 // rows), every clause is marked off with the part of the meaning that belongs to it. Which marks count comes from UD relation and feature names, never from a word list.
 //   env: PHAROS_LIB (the pharos checkout's lib/pharos.mjs); FOLD_SUPPORT_AUX (Panini tables/support-aux.json). Either missing is a refusal.
+//        FOLD_MOOD_MARKING (Panini tables/mood-marking.json), optional: without it a clause with no mood anywhere on it is not asserted, and says that is unmeasured.
 import { referentIds } from "./referents.mjs";
 import { worded, writeClause, keyDigest } from "./aliases.mjs";
 const need = (name, how) => { const v = process.env[name]; if (!v) throw new Error(`set ${name}: ${how}`); return v; };
@@ -8,6 +9,11 @@ const P = await import(need("PHAROS_LIB", "the file URL of lib/pharos.mjs in a c
 // which auxiliaries only carry tense, per language: measured from treebanks (Panini reading/support-aux.mjs), never a word typed here
 const { readFileSync } = await import("node:fs");
 const SUPPORT = JSON.parse(readFileSync(need("FOLD_SUPPORT_AUX", "tables/support-aux.json in a checkout of scores-patch-points/Panini"), "utf8")).languages;
+
+// which languages never write the indicative, measured from their treebanks (Panini reading/mood-marking.mjs): there a missing mood says nothing
+const UNMARKED = process.env.FOLD_MOOD_MARKING ? JSON.parse(readFileSync(process.env.FOLD_MOOD_MARKING, "utf8")).languages : null;
+// the UD values of VerbForm that are not finite, and the classes of word that can be what is predicated: closed sets of the annotation, declared
+const NONFINITE = new Set(["Inf", "Ger", "Conv", "Sup", "Vnoun", "Part"]), PREDICATIVE = new Set(["VERB", "AUX", "ADJ"]);
 
 const CLAUSAL = new Set(["conj", "ccomp", "xcomp", "advcl", "acl", "csubj", "parataxis"]);
 const CORE = new Set(["kartṛ", "karman", "sampradāna"]);
@@ -61,11 +67,17 @@ export function clausesOf(m, language) {
     };
     const key = JSON.stringify([feat(carrier, "Tense"), canon(pred, null)]);
     const isAssertive = relation === "root" || (relation === "conj" && underRoot);
-    const finite = !!carrier && feat(carrier, "Mood") === "Ind";
+    // in a language that never writes the indicative, a predicate with no mood on it or its helpers and not marked non-finite is taken as stated, and says it
+    // was assumed (assertion_assumed): a command written without a mood mark is not told apart here
+    const helpers = headMarks.filter((x) => ["aux", "cop"].includes(kind(x.rel)));
+    const unmooded = ![head, ...helpers].some((x) => feat(x, "Mood")) && (PREDICATIVE.has(head.upos) || helpers.some((x) => kind(x.rel) === "cop")) && !NONFINITE.has(feat(carrier ?? head, "VerbForm"));
+    const assumed = unmooded && !!UNMARKED?.[language]?.neverIndicative;
+    const finite = (!!carrier && feat(carrier, "Mood") === "Ind") || assumed;
     if (!isAssertive) gaps.push({ gap: "embedded", relation });
-    else if (!finite) gaps.push({ gap: "not_asserted" });
+    else if (assumed) gaps.push({ gap: "assertion_assumed", language });
+    else if (!finite) { gaps.push({ gap: "not_asserted" }); if (unmooded && !UNMARKED) gaps.push({ gap: "mood_marking_unmeasured", language: language ?? null }); }
     if (relation === "conj" && !out(pred).some((a) => a.panini === "kartṛ")) gaps.push({ gap: "shared_subject_unread" });
-    return { meaning: { nodes, markers, arcs }, key, polarity: denied ? "deny" : "affirm", asserted: isAssertive && finite && !gaps.some((g) => !["shared_subject_unread", "support_aux_unmeasured"].includes(g.gap)), relation, gaps };
+    return { meaning: { nodes, markers, arcs }, key, polarity: denied ? "deny" : "affirm", asserted: isAssertive && finite && !gaps.some((g) => !["shared_subject_unread", "support_aux_unmeasured", "assertion_assumed"].includes(g.gap)), relation, gaps };
   });
 }
 
