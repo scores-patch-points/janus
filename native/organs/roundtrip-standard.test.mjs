@@ -52,4 +52,6 @@ test('R4: encode PROSIFIES: a sentence with no gap is written with the capitalis
 });
 
 // filled from the first run on this checkout (2026-11-27, janus origin/main b053265 + this branch); the file's own header says what each number is
-const PIN = { sentences: 36, fixed: 17, gapFree: 17, gapFreeFixed: 10, surfaceIdentical: 8, unattested: 41, nodes: 283, gapFreeCaseKept: 3 };
+// OLD ROW (parser loaded without its lexicon): { sentences: 36, fixed: 17, gapFree: 17, gapFreeFixed: 10, surfaceIdentical: 8, unattested: 41, nodes: 283, gapFreeCaseKept: 3 }
+// NEW ROW 2026-12-07 (loadGrammar reads priors/unimorph-eng-pos.json.gz; same passage and cut, exploratory):
+const PIN = { sentences: 36, fixed: 23, gapFree: 18, gapFreeFixed: 12, surfaceIdentical: 7, unattested: 33, nodes: 275, gapFreeCaseKept: 4 };

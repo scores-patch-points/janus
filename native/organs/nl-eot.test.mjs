@@ -79,3 +79,29 @@ test('Isthmus: a codec vendored into the cache is read from there', { skip: !fs.
     assert.ok(!G.gap, String(G.gap)); assert.ok(G.parser); assert.ok(G.grammar);
   } finally { fs.rmSync(empty, { recursive: true, force: true }); fs.rmSync(cache, { recursive: true, force: true }); }
 });
+
+// THE RECEIVED LEXICON: a parser prior names the word list it was trained with (meta.lexicon); loaded without it, the tagger runs short of a feature.
+import zlib from 'node:zlib';
+
+test('English loads the lexicon its parser was trained with, and "sank" is a verb', () => {
+  const G = loadGrammar('eng');
+  assert.deepEqual(G.gaps.filter((g) => g.gap === 'lexicon_absent'), []);
+  assert.equal(G.parser.lex.get('sank'), 'V');
+  const [rec] = read(G, 'The Titanic sank in 1912.').records;
+  assert.equal(rec.meaning.nodes.find((n) => n.lemma === 'sank' || n.lemma === 'sink')?.upos, 'VERB');
+});
+
+test('a TSV lexicon named from the workspace still loads; a named lexicon that is not there is the gap lexicon_absent', () => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'nl-eot-lex-'));
+  try {
+    const dir = path.join(root, 'janus', 'priors'); fs.mkdirSync(dir, { recursive: true }); fs.mkdirSync(path.join(root, 'data'));
+    fs.writeFileSync(path.join(root, 'data', 'zzz'), 'sink\tsank\tV;PST\nsink\tsinks\tN;PL\n');
+    const real = fs.readdirSync(PRIORS).find((f) => f.startsWith('ud-parser-tsn-'));
+    const json = JSON.parse(zlib.gunzipSync(fs.readFileSync(path.join(PRIORS, real))));
+    const put = (lexicon) => fs.writeFileSync(path.join(dir, 'ud-parser-zzz-t.json.gz'), zlib.gzipSync(JSON.stringify({ ...json, meta: { ...json.meta, lexicon } })));
+    put('data/zzz'); const G = loadGrammar('zzz', { priors: dir, cache: null });
+    assert.equal(G.parser.lex.get('sank'), 'V'); assert.equal(G.parser.lex.get('sink'), 'N|V');
+    put('data/none.json.gz'); const H = loadGrammar('zzz', { priors: dir, cache: null });
+    assert.equal(H.parser.lex, null); assert.ok(H.gaps.some((g) => g.gap === 'lexicon_absent' && g.named === 'data/none.json.gz'));
+  } finally { fs.rmSync(root, { recursive: true, force: true }); }
+});

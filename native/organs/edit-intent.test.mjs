@@ -20,14 +20,16 @@ test("FALSE IF deixis is a string match: 'the clip' (definite, not deictic) does
   assert.equal(say("Delete this clip.", { selection: "c" }).theme.bound, "c"); assert.ok(say("Trim this clip.").gaps.some((g) => g.gap === "no_selection"));
 });
 
-test("FINDING (the reader, not this layer; kept): 'that' in 'that clip' is tagged SCONJ with no PronType, so its deixis is LOST ('Remove that clip.' reads, the theme is clip, but nothing binds it to the selection); this layer must not bind what the EOT does not mark", { skip }, () => {
-  const r = say("Remove that clip.", { selection: "c" }); assert.deepEqual([r.verb, r.theme.lemma, r.theme.deixis, r.theme.bound], ["remove", "clip", null, null]);
+// TWO FINDINGS RE-MEASURED 2026-12-07. Both had been measured with the parser loaded WITHOUT the lexicon it was trained with (loadGrammar skipped the .gz prior).
+// The old rows: 'that' in 'that clip' was SCONJ and its deixis was lost; 10 of 14 phrasings had a root verb ('Trim that clip.' and 'Tighten this clip.' did not).
+test("with the lexicon, 'that' in 'that clip' is a determiner: its deixis is read and bound to the selection, like 'this'", { skip }, () => {
+  const r = say("Remove that clip.", { selection: "c" }); assert.deepEqual([r.verb, r.theme.lemma, r.theme.deixis, r.theme.bound], ["remove", "clip", "that", "c"]);
 });
 
-test("FINDING (the reader; kept): capitalised sentence-initial imperatives are often not read as verbs: 'Trim that clip.' (Trim=PROPN, clip=VERB) and 'Tighten this clip.' (Tighten=PROPN) give the typed gap no_predicate and no intent; the same words lower-cased or after 'Please' read. Measured on 14 phrasings of mine, exploratory, ONE parser (the shipped English UD parser prior): 10 of 14 have a root verb. Falsifier: a reader that tags the imperative verb gives 14 of 14", { skip }, () => {
+test("FINDING (the reader; kept, new row 2026-12-07): 12 of 14 imperative phrasings of mine have a root verb (exploratory, ONE parser: the shipped English UD parser prior with its lexicon); 'Speed up this clip.' and 'Slow this clip down.' give the typed gap no_predicate. Falsifier: a reader that tags the imperative verb gives 14 of 14", { skip }, () => {
   const V = ["Trim that clip.", "trim that clip", "Please trim that clip.", "Tighten this clip.", "Please tighten this clip.", "Shorten this clip.", "Cut this clip.", "Delete this clip.", "Remove that clip.", "Split this clip.", "Speed up this clip.", "Slow this clip down.", "Trim this clip.", "Trim the start of this clip."];
-  const readable = V.filter((x) => say(x, { selection: "c" }).verb !== null); assert.equal(readable.length, 10, `readable: ${readable.join(" | ")}`);
-  for (const x of ["Trim that clip.", "Tighten this clip.", "Speed up this clip.", "Slow this clip down."]) assert.deepEqual(say(x, { selection: "c" }).gaps.map((g) => g.gap), ["no_predicate"], x);
+  const readable = V.filter((x) => say(x, { selection: "c" }).verb !== null); assert.equal(readable.length, 12, `readable: ${readable.join(" | ")}`);
+  for (const x of ["Speed up this clip.", "Slow this clip down."]) assert.deepEqual(say(x, { selection: "c" }).gaps.map((g) => g.gap), ["no_predicate"], x);
 });
 
 test("'Make the pacing better.': a RESULTATIVE (xcomp ADJ, comparative of 'good'); no criterion says what better pacing is, so it is the gap no_criterion and NOT an edit; a declared criterion turns the gap into a ready intent", { skip }, () => {

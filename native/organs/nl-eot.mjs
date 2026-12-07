@@ -41,6 +41,17 @@ function startVendoring(code, cache) {
   } catch { return false; }
 }
 
+// The word list a parser was trained with (its meta.lexicon): form -> its parts of speech, "N|V". Named from the repo (priors/...) or from
+// the workspace around it (data/...). Two shapes: a UniMorphPOS@1 prior (.json.gz) or a UniMorph TSV (lemma, form, features). Null when absent.
+function lexiconOf(named, roots) {
+  const p = roots.map((r) => path.resolve(r, named)).find((f) => fs.existsSync(f));
+  if (!p) return null;
+  if (p.endsWith('.gz')) { const j = gz(p); return j.schema === 'UniMorphPOS@1' ? new Map(Object.entries(j.forms)) : null; }
+  const m = new Map();
+  for (const line of fs.readFileSync(p, 'utf8').split('\n')) { const c = line.split('\t'); if (c.length < 3) continue; const pos = c[2].split(';')[0]; for (const f of [c[1], c[0]]) { const k = f.toLowerCase(); const set = m.get(k) ?? new Set(); set.add(pos); m.set(k, set); } }
+  return m.size ? new Map([...m].map(([k, v]) => [k, [...v].sort().join('|')])) : null;
+}
+
 export function loadGrammar(code, { priors = PRIORS, workspace = path.resolve(priors, '../..'), cache = codecCache() } = {}) {
   // the committed priors first, then this machine's codec cache (pointed-at codecs vendored on use)
   const dirs = [priors, ...(cache && fs.existsSync(cache) && path.resolve(cache) !== path.resolve(priors) ? [cache] : [])];
@@ -63,7 +74,7 @@ export function loadGrammar(code, { priors = PRIORS, workspace = path.resolve(pr
   const out = { code, parser: null, tokenizer: null, grammar: null, lexInverse: null, gaps: [] };
   if (parserPath) {
     const json = gz(parserPath); let lex = null;
-    if (json.meta?.lexicon) { const p = path.resolve(workspace, json.meta.lexicon); if (fs.existsSync(p)) { const text = p.endsWith('.gz') ? null : fs.readFileSync(p, 'utf8'); if (text) { const m = new Map(); for (const line of text.split('\n')) { const c = line.split('\t'); if (c.length < 3) continue; const pos = c[2].split(';')[0]; for (const f of [c[1], c[0]]) { const k = f.toLowerCase(); const set = m.get(k) ?? new Set(); set.add(pos); m.set(k, set); } } lex = new Map([...m].map(([k, v]) => [k, [...v].sort().join('|')])); } } else out.gaps.push({ gap: 'lexicon_absent', named: json.meta.lexicon }); }
+    if (json.meta?.lexicon) { lex = lexiconOf(json.meta.lexicon, [path.resolve(priors, '..'), workspace]); if (!lex) out.gaps.push({ gap: 'lexicon_absent', named: json.meta.lexicon }); }
     out.parser = loadModel(json, { lex }); out.parserMeta = json.meta;
     const inv = new Map(); for (const [k, v] of Object.entries(json.lexicon?.form ?? {})) { const [form, upos] = [k.slice(0, k.lastIndexOf('|')), k.slice(k.lastIndexOf('|') + 1)]; const [lemma, feats] = v.split('\t'); const key = `${upos}|${lemma}|${normFeats(feats)}`; if (!inv.has(key)) inv.set(key, form); } out.lexInverse = inv;
     const tokPath = find((f) => f === `ud-tokenizer-${code}.json.gz`); if (tokPath) out.tokenizer = gz(tokPath); else out.gaps.push({ gap: 'tokenizer_absent' });
