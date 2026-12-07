@@ -17,6 +17,9 @@ const NONFINITE = new Set(["Inf", "Ger", "Conv", "Sup", "Vnoun", "Part"]), PREDI
 
 const CLAUSAL = new Set(["conj", "ccomp", "xcomp", "advcl", "acl", "csubj", "parataxis"]);
 const CORE = new Set(["kartṛ", "karman", "sampradāna"]);
+// the core arguments of a verb, by UD relation: a negative word ON one of them denies the clause ("No one shall be held", "Nobody came", "gave no book"), where
+// one on an adjunct does not ("with no fuss"). The same rule Zenodotus chat/engine.mjs clauseNegated reads.
+const CORE_ARGUMENT = new Set(["nsubj", "obj", "iobj"]);
 const kind = (rel) => String(rel).split(":")[0];
 const feat = (x, name) => x?.feats?.find((f) => f.name === name)?.value ?? null;
 const negative = (x) => feat(x, "Polarity") === "Neg" || feat(x, "PronType") === "Neg";
@@ -49,6 +52,8 @@ export function clausesOf(m, language) {
     // a coordinated clause is its own claim, so it is not part of the clause it hangs on; an embedded clause IS part of what the outer one says
     const kids = (k) => out(k).filter((a) => !(kind(a.rel) === "conj" && isClause(a)));
     let denied = headMarks.some((x) => own(x.rel) && negative(x)) || feat(head, "Polarity") === "Neg";
+    const negativeDet = (k) => marks(node.get(k)).some((x) => kind(x.rel) === "det" && negative(x)) || out(k).some((a) => kind(a.rel) === "det" && negative(node.get(a.to)));
+    denied ||= out(pred).some((a) => CORE_ARGUMENT.has(kind(a.rel)) && (negative(node.get(a.to)) || negativeDet(a.to)));
     const nodes = [], arcs = [{ from: null, to: pred, rel: "root", cell: root.cell, panini: "kriyā" }], markers = [];
     const take = (k) => {
       const n = node.get(k); nodes.push(n); markers.push(...marks(n));
