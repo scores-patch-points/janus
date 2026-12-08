@@ -14,7 +14,7 @@ def load(pos):
         k = 4 + 2*wc; pc = int(p[k]); ptrs = [p[k+1+4*i:k+5+4*i] for i in range(pc)]
         data[off] = (words, [(s, o, st) for s, o, _, st in ptrs])
     return idx, data
-W = {'noun': load('noun'), 'verb': load('verb')}
+W = {'noun': load('noun'), 'verb': load('verb'), 'adj': load('adj')}
 def up(data, off, n=3):
     seen, front = {}, [off]
     for d in range(1, n + 1):
