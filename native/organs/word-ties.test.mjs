@@ -20,3 +20,8 @@ test("a WordNet synset is offered in either order with one id; hypernym keeps it
 test("same word and listed form", () => { assert.equal(T.slot("car", "car", "noun").v, "SAME"); assert.equal(T.slot("automobiles", "automobile", "noun").v, "SAME"); });
 test("without a WordNet zip the refusal says how to get it", () => { assert.throws(() => wordnetTies([["noun", "a", "b"]], { zip: "" }), /WORDNET_ZIP/); });
 test("WordNet from the local zip, when set", { skip: !process.env.WORDNET_ZIP }, () => { assert.equal(wordnetTies([["noun", "automobile", "car"]])["noun|automobile|car"].r, "same"); });
+// adjectives are held too: "taller than" and "shorter than" are one order read both ways
+test("WordNet lists adjective opposites", { skip: !process.env.WORDNET_ZIP }, () => {
+  const t = wordnetTies([["adj", "tall", "short"], ["adj", "old", "young"], ["adj", "big", "large"]]);
+  assert.deepEqual([t["adj|tall|short"].r, t["adj|old|young"].r, t["adj|big|large"].r], ["opposite", "opposite", "same"]);
+});
