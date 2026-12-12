@@ -9,7 +9,7 @@ const T = makeWordTies({ grammar: { rowsOf }, lexicon: { get: (w) => defs[w], wa
 
 test("a definition that is just the other word offers a tie with an id", () => {
   const s = T.slot("doctor", "physician", "noun");
-  assert.equal(s.v, "SAME-IF"); assert.deepEqual(s.options[0].ids, ["meaning:doctor:wiktionary-1:physician"]);
+  assert.equal(s.v, "SAME-IF"); assert.match(s.options[0].ask, /Do you take “doctor” to mean just “physician”\?/); // regex-ok: a hand-made question in a test assert.deepEqual(s.options[0].ids, ["meaning:doctor:wiktionary-1:physician"]);
 });
 test("a definition that adds a difference is a kind, one way", () => { assert.deepEqual([T.slot("pilot", "driver", "noun").v, T.slot("pilot", "driver", "noun").dir], ["KIND", "narrower"]); });
 test("a WordNet synset is offered in either order with one id; hypernym keeps its direction; nothing is OPEN, never different", () => {
