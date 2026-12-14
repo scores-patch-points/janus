@@ -2,6 +2,7 @@
 // rows), every clause is marked off with the part of the meaning that belongs to it. Which marks count comes from UD relation and feature names, never from a word list.
 //   env: PHAROS_LIB (the pharos checkout's lib/pharos.mjs); FOLD_SUPPORT_AUX (Panini tables/support-aux.json). Either missing is a refusal.
 //        FOLD_MOOD_MARKING (Panini tables/mood-marking.json), optional: without it a clause with no mood anywhere on it is not asserted, and says that is unmeasured.
+//        FOLD_HELPER_MOOD (Panini tables/helper-mood.json), optional: without it a clause carried by a helper with no mood is not asserted, and says that is unmeasured.
 import { referentIds } from "./referents.mjs";
 import { worded, writeClause, keyDigest } from "./aliases.mjs";
 const need = (name, how) => { const v = process.env[name]; if (!v) throw new Error(`set ${name}: ${how}`); return v; };
@@ -12,6 +13,9 @@ const SUPPORT = JSON.parse(readFileSync(need("FOLD_SUPPORT_AUX", "tables/support
 
 // which languages never write the indicative, measured from their treebanks (Panini reading/mood-marking.mjs): there a missing mood says nothing
 const UNMARKED = process.env.FOLD_MOOD_MARKING ? JSON.parse(readFileSync(process.env.FOLD_MOOD_MARKING, "utf8")).languages : null;
+// helpers a language never writes a mood on, counted from its treebanks, each marked a hedge or not by the reader's grammar pack (Panini reading/helper-mood.mjs):
+// under one of these the missing mood says nothing, and the grammar's mark decides
+const HELPERS = process.env.FOLD_HELPER_MOOD ? JSON.parse(readFileSync(process.env.FOLD_HELPER_MOOD, "utf8")).languages : null;
 // the UD values of VerbForm that are not finite, and the classes of word that can be what is predicated: closed sets of the annotation, declared
 const NONFINITE = new Set(["Inf", "Ger", "Conv", "Sup", "Vnoun", "Part"]), PREDICATIVE = new Set(["VERB", "AUX", "ADJ"]);
 
@@ -77,10 +81,21 @@ export function clausesOf(m, language) {
     const helpers = headMarks.filter((x) => ["aux", "cop"].includes(kind(x.rel)));
     const unmooded = ![head, ...helpers].some((x) => feat(x, "Mood")) && (PREDICATIVE.has(head.upos) || helpers.some((x) => kind(x.rel) === "cop")) && !NONFINITE.has(feat(carrier ?? head, "VerbForm"));
     const assumed = unmooded && !!UNMARKED?.[language]?.neverIndicative;
-    const finite = (!!carrier && feat(carrier, "Mood") === "Ind") || assumed;
+    // a clause carried by a finite helper with no mood ("Everyone shall …"): where the table lists the helper, a hedge ("may") states nothing and any other one states
+    // the clause, and says it was taken as stated. A helper the table does not list is left as it was. The helper stays in the key: "shall X" is not "X".
+    const bare = carrier && carrier !== head && !feat(carrier, "Mood") ? String(carrier.lemma).toLowerCase() : null;
+    const helper = bare ? HELPERS?.[language]?.helpers[bare] ?? null : null;
+    const stated = helper?.hedge === false;
+    const finite = (!!carrier && feat(carrier, "Mood") === "Ind") || assumed || stated;
     if (!isAssertive) gaps.push({ gap: "embedded", relation });
     else if (assumed) gaps.push({ gap: "assertion_assumed", language });
-    else if (!finite) { gaps.push({ gap: "not_asserted" }); if (unmooded && !UNMARKED) gaps.push({ gap: "mood_marking_unmeasured", language: language ?? null }); }
+    else if (stated) gaps.push({ gap: "assertion_assumed", language, helper: bare });
+    else if (!finite) {
+      gaps.push({ gap: "not_asserted", ...(helper?.hedge ? { hedge: bare } : {}) });
+      if (unmooded && !UNMARKED) gaps.push({ gap: "mood_marking_unmeasured", language: language ?? null });
+      if (bare && !HELPERS) gaps.push({ gap: "helper_mood_unmeasured", language: language ?? null });
+      if (helper && helper.hedge === null) gaps.push({ gap: "hedges_unread", language: language ?? null, helper: bare });
+    }
     if (relation === "conj" && !out(pred).some((a) => a.panini === "kartṛ")) gaps.push({ gap: "shared_subject_unread" });
     return { meaning: { nodes, markers, arcs }, key, polarity: denied ? "deny" : "affirm", asserted: isAssertive && finite && !gaps.some((g) => !["shared_subject_unread", "support_aux_unmeasured", "assertion_assumed"].includes(g.gap)), relation, gaps };
   });
