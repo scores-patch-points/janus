@@ -66,15 +66,20 @@ export function clausesOf(m, language) {
     take(pred);
     // IDENTITY: the meaning itself, written the same way whatever order or node names it came with. Left out only: negation (it is the polarity), and the marks of HOW a role
     // was expressed rather than what it is (a passive auxiliary, the case word on a core role, voice, verb form, agreement on the predicate and its auxiliaries).
-    const canon = (k, role) => {
+    // a total quantifier on this word ("all members", "everyone"): what is cut inside it widens what is spoken of (parthood.mjs). Read from UD features, not from words.
+    const total = (n) => feat(n, "PronType") === "Tot" || marks(n).some((x) => kind(x.rel) === "det" && feat(x, "PronType") === "Tot");
+    // the claim as a tree, the one thing both the key and parthood.mjs are written from
+    const tree = (k, role) => {
       const n = node.get(k), isHead = k === pred;
       const skip = isHead ? new Set(["Voice", "VerbForm", "Mood", "Person", "Number", "Tense"]) : new Set();
-      const fs_ = n.feats.filter((f) => !skip.has(f.name) && f.name !== "Polarity").map((f) => `${f.name}=${f.value}`).sort();
-      const ms = marks(n).filter((x) => !(isHead && negative(x)) && !(isHead && x === support) && x.rel !== "aux:pass" && !(kind(x.rel) === "case" && CORE.has(role))).map((x) => `${kind(x.rel)}:${x.lemma}`).sort();
-      const ch = kids(k).filter((a) => !(isHead && negative(node.get(a.to)) && !CORE.has(a.panini))).map((a) => { const r = a.panini ?? kind(a.rel); return `${r}>${canon(a.to, r)}`; }).sort();
-      return JSON.stringify([n.lemma, n.upos, fs_, ms, ch]);
+      const feats = n.feats.filter((f) => !skip.has(f.name) && f.name !== "Polarity").map((f) => `${f.name}=${f.value}`).sort();
+      const markers = marks(n).filter((x) => !(isHead && negative(x)) && !(isHead && x === support) && x.rel !== "aux:pass" && !(kind(x.rel) === "case" && CORE.has(role))).map((x) => `${kind(x.rel)}:${x.lemma}`).sort();
+      const children = kids(k).filter((a) => !(isHead && negative(node.get(a.to)) && !CORE.has(a.panini))).map((a) => { const r = a.panini ?? kind(a.rel); return { role: r, rel: a.rel, node: tree(a.to, r) }; });
+      return { lemma: n.lemma, upos: n.upos, feats, markers, total: total(n), children };
     };
-    const key = JSON.stringify([feat(carrier, "Tense"), canon(pred, null)]);
+    const written = (t) => JSON.stringify([t.lemma, t.upos, t.feats, t.markers, t.children.map((c) => `${c.role}>${written(c.node)}`).sort()]);
+    const identity = { tense: feat(carrier, "Tense"), tree: tree(pred, null) };
+    const key = JSON.stringify([identity.tense, written(identity.tree)]);
     const isAssertive = relation === "root" || (relation === "conj" && underRoot);
     // in a language that never writes the indicative, a predicate with no mood on it or its helpers and not marked non-finite is taken as stated, and says it
     // was assumed (assertion_assumed): a command written without a mood mark is not told apart here
@@ -97,7 +102,9 @@ export function clausesOf(m, language) {
       if (helper && helper.hedge === null) gaps.push({ gap: "hedges_unread", language: language ?? null, helper: bare });
     }
     if (relation === "conj" && !out(pred).some((a) => a.panini === "kartṛ")) gaps.push({ gap: "shared_subject_unread" });
-    return { meaning: { nodes, markers, arcs }, key, polarity: denied ? "deny" : "affirm", asserted: isAssertive && finite && !gaps.some((g) => !["shared_subject_unread", "support_aux_unmeasured", "assertion_assumed"].includes(g.gap)), relation, gaps };
+    const clause = { meaning: { nodes, markers, arcs }, key, polarity: denied ? "deny" : "affirm", asserted: isAssertive && finite && !gaps.some((g) => !["shared_subject_unread", "support_aux_unmeasured", "assertion_assumed"].includes(g.gap)), relation, gaps };
+    // the tree is for comparing claims; it is not enumerable, so an entry written from a clause does not carry it (the meaning already says it)
+    return Object.defineProperty(clause, "identity", { value: identity, enumerable: false });
   });
 }
 
