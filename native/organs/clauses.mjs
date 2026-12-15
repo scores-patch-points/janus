@@ -1,17 +1,20 @@
 // janus/native/organs/clauses.mjs — SEG·Figure: A STAND-IN, kept outside Penelope. From each stored EOT record's MEANING layer only (never surface, words in order, or parser
 // rows), every clause is marked off with the part of the meaning that belongs to it. Which marks count comes from UD relation and feature names, never from a word list.
-//   env: PHAROS_LIB (the pharos checkout's lib/pharos.mjs); FOLD_SUPPORT_AUX (Panini tables/support-aux.json). Either missing is a refusal.
-//        FOLD_MOOD_MARKING (Panini tables/mood-marking.json), optional: without it a clause with no mood anywhere on it is not asserted, and says that is unmeasured.
-//        FOLD_HELPER_MOOD (Panini tables/helper-mood.json), optional: without it a clause carried by a helper with no mood is not asserted, and says that is unmeasured.
+// Handed in by whoever runs janus, with no default (janus looks for no other repo):
+//   env: PHAROS_LIB (the log library's module), needed only to open, segment or write a log; FOLD_SUPPORT_AUX (support-aux.json: which auxiliaries only carry
+//        tense), needed only when a clause is carried by a helper. Either one missing where it is needed is a refusal.
+//        FOLD_MOOD_MARKING (mood-marking.json), optional: without it a clause with no mood anywhere on it is not asserted, and says that is unmeasured.
+//        FOLD_HELPER_MOOD (helper-mood.json), optional: without it a clause carried by a helper with no mood is not asserted, and says that is unmeasured.
 import { referentIds } from "./referents.mjs";
 import { worded, writeClause, keyDigest } from "./aliases.mjs";
 const need = (name, how) => { const v = process.env[name]; if (!v) throw new Error(`set ${name}: ${how}`); return v; };
-const P = await import(need("PHAROS_LIB", "the file URL of lib/pharos.mjs in a checkout of scores-patch-points/pharos"));
-// which auxiliaries only carry tense, per language: measured from treebanks (Panini reading/support-aux.mjs), never a word typed here
+const P = process.env.PHAROS_LIB ? await import(process.env.PHAROS_LIB) : new Proxy({}, { get: () => need("PHAROS_LIB", "the file URL of the log library's module") });
+// which auxiliaries only carry tense, per language: measured from treebanks, never a word typed here
 const { readFileSync } = await import("node:fs");
-const SUPPORT = JSON.parse(readFileSync(need("FOLD_SUPPORT_AUX", "tables/support-aux.json in a checkout of scores-patch-points/Panini"), "utf8")).languages;
+let support_ = null;
+const supportAux = () => (support_ ??= JSON.parse(readFileSync(need("FOLD_SUPPORT_AUX", "the measured support-aux.json"), "utf8")).languages);
 
-// which languages never write the indicative, measured from their treebanks (Panini reading/mood-marking.mjs): there a missing mood says nothing
+// which languages never write the indicative, measured from their treebanks: there a missing mood says nothing
 const UNMARKED = process.env.FOLD_MOOD_MARKING ? JSON.parse(readFileSync(process.env.FOLD_MOOD_MARKING, "utf8")).languages : null;
 // helpers a language never writes a mood on, counted from its treebanks, each marked a hedge or not by the reader's grammar pack (Panini reading/helper-mood.mjs):
 // under one of these the missing mood says nothing, and the grammar's mark decides
@@ -51,8 +54,8 @@ export function clausesOf(m, language) {
     // the word carrying tense and mood: the predicate when finite, else its first finite auxiliary or copula
     const carrier = feat(head, "VerbForm") === "Fin" ? head : headMarks.find((x) => ["aux", "cop"].includes(kind(x.rel)) && feat(x, "VerbForm") === "Fin") ?? null;
     // a helper that only carries tense ("did not sign") is no part of what is claimed: its tense is already in the key. Any other helper ("might sign") stays.
-    const support = carrier && carrier !== head && feat(head, "VerbForm") !== "Fin" && SUPPORT[language]?.support[String(carrier.lemma).toLowerCase()] ? carrier : null;
-    if (carrier && carrier !== head && feat(head, "VerbForm") === "Inf" && !SUPPORT[language]) gaps.push({ gap: "support_aux_unmeasured", language: language ?? null });
+    const support = carrier && carrier !== head && feat(head, "VerbForm") !== "Fin" && supportAux()[language]?.support[String(carrier.lemma).toLowerCase()] ? carrier : null;
+    if (carrier && carrier !== head && feat(head, "VerbForm") === "Inf" && !supportAux()[language]) gaps.push({ gap: "support_aux_unmeasured", language: language ?? null });
     // a coordinated clause is its own claim, so it is not part of the clause it hangs on; an embedded clause IS part of what the outer one says
     const kids = (k) => out(k).filter((a) => !(kind(a.rel) === "conj" && isClause(a)));
     let denied = headMarks.some((x) => own(x.rel) && negative(x)) || feat(head, "Polarity") === "Neg";

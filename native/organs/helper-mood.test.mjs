@@ -1,6 +1,6 @@
 // helper-mood.test.mjs — a clause carried by a helper its language never writes a mood on ("Everyone shall …") is stated unless the reader's grammar takes the helper
 // as a hedge ("may"); the helper stays part of what is claimed; everything else is as before. The meanings and the table are hand-made: no parser, no real words needed.
-//   env: PHAROS_LIB, FOLD_SUPPORT_AUX (as clauses.mjs)
+//   FOLD_SUPPORT_AUX: the measured table if given, else the two rows written here (only "do" carries tense alone)
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { mkdtempSync, writeFileSync } from "node:fs";
@@ -9,6 +9,10 @@ import { join } from "node:path";
 
 const table = join(mkdtempSync(join(tmpdir(), "helper-")), "helper-mood.json");
 writeFileSync(table, JSON.stringify({ languages: { eng: { helpers: { shall: { hedge: false }, may: { hedge: true } } }, mar: { helpers: { h: { hedge: null } } } } }));
+if (!process.env.FOLD_SUPPORT_AUX) {
+  process.env.FOLD_SUPPORT_AUX = join(mkdtempSync(join(tmpdir(), "support-")), "support-aux.json");
+  writeFileSync(process.env.FOLD_SUPPORT_AUX, JSON.stringify({ languages: { eng: { support: { do: true } }, mar: { support: {} } } }));
+}
 delete process.env.FOLD_MOOD_MARKING;
 process.env.FOLD_HELPER_MOOD = table;
 const { clausesOf } = await import("./clauses.mjs");

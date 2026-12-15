@@ -5,7 +5,8 @@ import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join as at } from "node:path";
 import { split, join, claimKey, aliasesOff, write } from "./aliases.mjs";
-const P = await import(process.env.PHAROS_LIB ?? "../../../pharos/lib/pharos.mjs");
+// the log library is handed in (PHAROS_LIB); without it the two tests that write a log are skipped, and say so
+const P = process.env.PHAROS_LIB ? await import(process.env.PHAROS_LIB) : null, needsLog = { skip: !P && "no log library given (PHAROS_LIB)" };
 
 const M = (verb, doer, thing) => ({
   nodes: [{ key: "n3", lemma: verb, upos: "VERB", markers: [], feats: [{ name: "Tense", value: "Past", cell: "REC·Pattern" }] }, { key: "n2", lemma: doer, upos: "NOUN", markers: ["n0"], referent: "ref-a" }, { key: "n4", lemma: thing, upos: "NOUN", markers: [] }],
@@ -26,12 +27,12 @@ test("the same words said somewhere else are not the same referents; a referent 
   assert.notEqual(claimKey(split(A, "text-1#0").claim), claimKey(split(A, "text-2#0").claim)); assert.throws(() => split(A, ""), /address/);
 });
 
-test("a link janus had written on a node is a saying by janus, apart from the claim", () => {
+test("a link janus had written on a node is a saying by janus, apart from the claim", needsLog, () => {
   const h = P.open("reading", { dir: mkdtempSync(at(tmpdir(), "alias-")), writer: "janus" }); write(P, h, { at: "t#0", meaning: A, source: "x" });
   const said = P.entries(h).filter((e) => e.kind === "same_referent"); assert.equal(said.length, 1); assert.deepEqual([said[0].body.b, said[0].body.by], ["ref-a", "janus"]);
 });
 
-test("a clause goes into the log with no word in it, reads back whole, and a changed link is denied, not erased", async () => {
+test("a clause goes into the log with no word in it, reads back whole, and a changed link is denied, not erased", needsLog, async () => {
   const { writeClause, worded, keyDigest } = await import("./aliases.mjs");
   const h = P.open("reading", { dir: mkdtempSync(at(tmpdir(), "alias-")), writer: "janus" }); P.weave(h, { cell: "DEF·Figure", kind: "kind", addr: "kind:clause", body: { name: "clause", cell: "SEG·Figure" } });
   const entry = { cell: "SEG·Figure", kind: "clause", addr: "clause:o:0:0", of: [] };

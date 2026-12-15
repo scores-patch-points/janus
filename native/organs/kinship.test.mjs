@@ -11,7 +11,19 @@ import { pathToFileURL, fileURLToPath } from 'node:url';
 import * as K from './kinship.js';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
-const lex = JSON.parse(fs.readFileSync(path.join(HERE, '../../priors/kin-lexicon.json'), 'utf8'));
+// the real lexicon (Wiktionary's glosses) is data janus does not ship: JANUS_KIN_LEXICON, or priors/kin-lexicon.json if it was put there. Without it the
+// engine is checked over the same shape written by hand below, and the one test that asserts the giver's own wording is skipped.
+const LEXICON = process.env.JANUS_KIN_LEXICON ?? path.join(HERE, '../../priors/kin-lexicon.json');
+const real = fs.existsSync(LEXICON);
+const atom = (rel, end, sex) => ({ rel, end, sex, giver: 'fixture', witness: 'written for this test' });
+const made = (head_of, ...alternatives) => ({ head_of, alternatives, giver: 'fixture', witness: 'written for this test' });
+const HAND = {
+  atoms: { father: atom('parent_of', 'a', 'male'), mother: atom('parent_of', 'a', 'female'), parent: atom('parent_of', 'a', null), son: atom('parent_of', 'b', 'male'), daughter: atom('parent_of', 'b', 'female'), child: atom('parent_of', 'b', null),
+    brother: atom('sibling_of', 'a', 'male'), sister: atom('sibling_of', 'a', 'female'), sibling: atom('sibling_of', 'a', null), husband: atom('spouse_of', 'a', 'male'), wife: atom('spouse_of', 'a', 'female'), spouse: atom('spouse_of', 'a', null) },
+  composites: { uncle: made('parent', { head: 'brother', evaluable: true }, { head: 'brother-in-law', evaluable: false, gap: 'alternative_not_atomic' }),
+    aunt: made('parent', { head: 'sister', evaluable: true }), grandfather: made('parent', { head: 'father', evaluable: true }) },
+};
+const lex = real ? JSON.parse(fs.readFileSync(LEXICON, 'utf8')) : HAND;
 const sha = (s) => createHash('sha256').update(s).digest('hex');
 const mulberry32 = (a) => () => { a |= 0; a = (a + 0x6D2B79F5) | 0; let t = Math.imul(a ^ (a >>> 15), 1 | a); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
 
@@ -265,9 +277,12 @@ test('S5(e) with exactly one fact missing, a TRUE opinion makes mechanical plus 
 });
 
 // ------------------------------------------------------------------------------------------------ unit tests
-test('the rules are READ from the giver: uncle is the gloss "The brother or brother-in-law of one\'s parent", the in-law alternative is a typed note, the derived-sibling row is authored (candidate)', () => {
+test('the rules are READ from the giver: uncle is the gloss "The brother or brother-in-law of one\'s parent"', { skip: !real && 'no real lexicon given (JANUS_KIN_LEXICON)' }, () => {
   assert.equal(rules.composites.uncle.giver, 'wiktionary-en');
   assert.match(rules.composites.uncle.witness, /brother or brother-in-law of one.s parent/);
+});
+test('each rule carries its giver, the in-law alternative is a typed note, the derived-sibling row is authored (candidate)', () => {
+  assert.ok(rules.composites.uncle.giver && rules.composites.uncle.witness);
   assert.equal(rules.composites.uncle.reading, 'frame');
   assert.equal(rules.derivedSibling.standing, 'candidate'); assert.equal(rules.derivedSibling.reading, 'authored');
   const base = K.factBase([{ rel: 'parent_of', a: 'F', b: 'X', giver: 'text:t', witness: 't#1-2' }]);
@@ -283,7 +298,7 @@ test('a worked derivation: uncle, aunt, grandfather from stated facts, every ste
   const u = ask(K, base, 'X');
   assert.equal(u.state, 'answered'); assert.deepEqual(u.items.map((i) => i.who), ['U']);
   const d = u.items[0].derivations[0];
-  assert.equal(d.steps[0].kind, 'rule'); assert.equal(d.steps[0].giver, 'wiktionary-en');
+  assert.equal(d.steps[0].kind, 'rule'); assert.equal(d.steps[0].giver, rules.composites.uncle.giver);
   assert.ok(d.steps.every((s) => s.giver && s.witness)); assert.equal(d.standing, 'candidate');
   assert.deepEqual(u.evidence.givers, ['name-parts-ru', 'text:src']); assert.equal(u.evidence.independent, 2);
   const aunt = K.deriveKin({ term: 'aunt', of: 'X' }, { base, rules }); assert.deepEqual(aunt.items.map((i) => i.who), ['A']);

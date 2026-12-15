@@ -1,6 +1,6 @@
 // mood-marking.test.mjs — where a language never writes the indicative, an unmooded predicate is stated and says it was assumed; anything marked otherwise,
 // non-finite, no predicate, or a language that does write it, is as before.
-//   env: PHAROS_LIB, FOLD_SUPPORT_AUX (as clauses.mjs)
+//   no env needed: a finite predicate asks no table and opens no log
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { mkdtempSync, writeFileSync } from "node:fs";
