@@ -13,14 +13,17 @@ export const KINDS = Object.freeze({ "janus.mention_link": "CON·Figure", "janus
 const featsOf = (f) => { const o = {}; if (!f || f === "_") return o; if (typeof f === "object") return f; for (const kv of String(f).split("|")) { const [k, v] = kv.split("="); if (k) o[k] = v; } return o; };
 const ANAPHOR = new Set(["PRON", "DET"]);
 
-/** layerOf(P, h, doc) → khora's current layer for one document: sentences with their rows (from the log's blobs), and the standing mentions */
+/** layerOf(P, h, doc) → khora's current layer for one document: sentences with their rows (from the log's blobs), and the standing mentions.
+ *  A sentence carries `speaker` (and `addressee`) ONLY when khora's sentence entry says so: that is a CALLER'S declaration of who speaks it (khora spine/record.mjs, from the turns a
+ *  transcript adapter or chat turn declares), never detected here; and it is not the entry's `source`, which is who told the whole document. With none declared a sentence is
+ *  exactly { order, id, rows }. */
 export function layerOf(P, h, doc) {
   const newest = new Map();
   for (const e of P.entries(h)) if ((e.kind === "khora.sentence" || e.kind === "khora.mention") && e.addr.startsWith(`sha256:${doc}#`) && !(newest.get(e.addr)?.at > e.at)) newest.set(e.addr, e);
   const sentences = [], mentions = [];
   for (const e of newest.values()) {
     const m = /#s(\d+)(?:t(.+):(written|unwritten))?$/.exec(e.addr); // regex-ok: a log address
-    if (e.kind === "khora.sentence") sentences.push({ order: +m[1], id: e.id, rows: JSON.parse(P.getBlob(h, e.body.rows).toString("utf8")) });
+    if (e.kind === "khora.sentence") sentences.push({ order: +m[1], id: e.id, rows: JSON.parse(P.getBlob(h, e.body.rows).toString("utf8")), ...(e.body.speaker ? { speaker: e.body.speaker } : {}), ...(e.body.addressee ? { addressee: e.body.addressee } : {}) });
     else if (e.body.standing === "possible") mentions.push({ entry: e.id, order: +m[1], row: m[2], ...e.body });
   }
   sentences.sort((a, b) => a.order - b.order); mentions.sort((a, b) => a.order - b.order || +a.row - +b.row);
