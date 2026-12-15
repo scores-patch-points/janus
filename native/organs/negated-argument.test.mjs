@@ -1,6 +1,6 @@
 // negated-argument.test.mjs — a clause is denied by a negative word on one of its core arguments ("No one shall be held", "Nobody came", "gave no book"),
 // read off UD features and relation names, never a word list; not by one on an adjunct ("gave it with no fuss").
-//   env: PHAROS_LIB, FOLD_SUPPORT_AUX (as clauses.mjs)
+//   no env needed: a finite predicate asks no table and opens no log
 import { test } from "node:test";
 import assert from "node:assert/strict";
 const { clausesOf } = await import("./clauses.mjs");

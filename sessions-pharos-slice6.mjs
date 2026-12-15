@@ -2,15 +2,15 @@
 // A `sessions` pharos: frame + session + message weaves, a claim weave, merge in both orders
 // (commutativity = "duplicated in parts or whole"), and a newer-epoch takeover serialized by an
 // of-chain (pharos-native `heads` = the single holder). Run: node --test sessions-pharos-slice6.mjs
-// (imports the pharos checkout at PHAROS_LIB, default the operator's working copy).
-import test from "node:test";
+// (imports the log library handed in as PHAROS_LIB; without it every test is skipped).
+import { test as run } from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 
-const PHAROS_LIB = process.env.PHAROS_LIB ?? "/Users/mlacy/Downloads/workspace/pharos/lib/pharos.mjs";
-const P = await import(PHAROS_LIB);
+const P = process.env.PHAROS_LIB ? await import(process.env.PHAROS_LIB) : null;
+const test = P ? run : (name) => run(name, { skip: "no log library given (PHAROS_LIB)" }, () => {});
 
 // Real cells (see cells.json). REC·Figure for claim is provisional — the owner names the op.
 const C = { session: "SEG·Figure", message: "SEG·Figure", claim: "REC·Figure", kindDecl: "DEF·Figure", retract: "NUL·Figure" };
