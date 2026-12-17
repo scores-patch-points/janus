@@ -2,14 +2,14 @@
 // The ruling: no repo reports to another; each writes its own entries to the log
 // directly and reads the others' entries from it. This file is the only place
 // janus opens pharos. It knows pharos by a POINTER, the file pharos's own door
-// writes ({ lib, sha256 }), and knows no other repo at all.
+// writes ({ lib }), and knows no other repo at all. Any version of pharos is
+// accepted: a sha256 in the pointer is not a condition (owner, 2026-12-16).
 //
 //   pointer = opts.pointer, else $JANUS_PHAROS_JSON, else <this checkout>/pharos.json
 //   log     = opts.log, else $PHAROS_LOG, else "fold"   (one shared log; a plain token)
 //   writer  = "janus" (one file per writer inside the log's directory)
 //
-// No pointer, or a lib whose bytes do not match the pin: the door is OFF and
-// says why. Nothing is written anywhere else in its place, and nothing throws:
+// No pointer, or a lib that will not load: the door is OFF and says why. Nothing is written anywhere else in its place, and nothing throws:
 // a caller keeps its own record and counts the miss. Writing here is additive,
 // never blocking, the caller decides what a miss costs.
 //
@@ -18,7 +18,6 @@
 // few dozen claims; a bulk path is pharos's to add, not this file's.
 import fs from "node:fs";
 import path from "node:path";
-import crypto from "node:crypto";
 import { fileURLToPath, pathToFileURL } from "node:url";
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
@@ -36,22 +35,20 @@ export async function openDoor({ pointer = null, log = null, dir = null, writer 
     if (!fs.existsSync(ptrPath)) return off(`no pharos pointer at ${ptrPath}`);
     const ptr = JSON.parse(fs.readFileSync(ptrPath, "utf8"));
     const lib = path.resolve(path.dirname(ptrPath), String(ptr.lib));
-    const got = crypto.createHash("sha256").update(fs.readFileSync(lib)).digest("hex");
-    if (got !== ptr.sha256) return off(`pharos lib at ${lib} is not the pinned one (${got.slice(0, 12)} vs ${String(ptr.sha256).slice(0, 12)})`);
     const P = await import(pathToFileURL(lib).href);
-    // OPTIONAL fold layer: pharos's sig.mjs, used only if the pointer pins it ({ sig: { lib, sha256 } }) and the bytes match. Without it nothing changes but speed.
+    // OPTIONAL fold layer: pharos's sig.mjs, used only if the pointer names it ({ sig: { lib } }) and it loads. Without it nothing changes but speed.
     let SIG = null;
-    if (ptr.sig?.lib) { try { const sl = path.resolve(path.dirname(ptrPath), String(ptr.sig.lib)); if (crypto.createHash("sha256").update(fs.readFileSync(sl)).digest("hex") === ptr.sig.sha256) SIG = await import(pathToFileURL(sl).href); } catch { SIG = null; } }
-    // OPTIONAL cube: pharos's cells.mjs (the 27 cells as read-only data), used only if the pointer pins it ({ cells: { lib, sha256 } }) and the bytes match. Janus reads the cube through this door and imports no other repo for it; a caller that needs a cell and finds cellOf null refuses, never guesses.
-    let CELLS = null, cellsWhy = ptr.cells?.lib ? null : "no cells pin in the pointer";
-    if (ptr.cells?.lib) { try { const cl = path.resolve(path.dirname(ptrPath), String(ptr.cells.lib)); const g = crypto.createHash("sha256").update(fs.readFileSync(cl)).digest("hex"); if (g === ptr.cells.sha256) CELLS = await import(pathToFileURL(cl).href); else cellsWhy = `cells lib at ${cl} is not the pinned one (${g.slice(0, 12)} vs ${String(ptr.cells.sha256).slice(0, 12)})`; } catch (e) { CELLS = null; cellsWhy = `could not load cells: ${e?.message ?? e}`; } }
+    if (ptr.sig?.lib) { try { SIG = await import(pathToFileURL(path.resolve(path.dirname(ptrPath), String(ptr.sig.lib))).href); } catch { SIG = null; } }
+    // OPTIONAL cube: pharos's cells.mjs (the 27 cells as read-only data), used only if the pointer names it ({ cells: { lib } }) and it loads. Janus reads the cube through this door and imports no other repo for it; a caller that needs a cell and finds cellOf null refuses, never guesses.
+    let CELLS = null, cellsWhy = ptr.cells?.lib ? null : "no cells lib in the pointer";
+    if (ptr.cells?.lib) { try { CELLS = await import(pathToFileURL(path.resolve(path.dirname(ptrPath), String(ptr.cells.lib))).href); } catch (e) { CELLS = null; cellsWhy = `could not load cells: ${e?.message ?? e}`; } }
     const h = P.open(name, { writer, ...(dir ? { dir } : {}) });
     const weave = (input) => {
       try { const e = P.weave(h, input); counts.woven += 1; return e; }
       catch (e) { counts.refused += 1; counts.lastReason = `${e?.code ?? "ERR"} ${e?.message ?? e}`; return null; }
     };
     const fold = (filter = {}) => { try { return P.fold(h, filter).entries; } catch (e) { counts.lastReason = String(e?.message ?? e); return null; } };
-    /** ask(kinds) -> the live entries of just those kinds, in log order (a layer gets what it wants, not the whole log); null if the read failed. Through pharos's `kinds` fold when pinned, else a filter of the full fold: the same entries either way. */
+    /** ask(kinds) -> the live entries of just those kinds, in log order (a layer gets what it wants, not the whole log); null if the read failed. Through pharos's `kinds` fold when the pointer names it, else a filter of the full fold: the same entries either way. */
     const ask = (kinds) => {
       try { if (SIG) return SIG.runFold("kinds", h, { kinds: [...kinds].sort() }); const want = new Set(kinds); return P.fold(h, {}).entries.filter((e) => want.has(e.kind)); }
       catch (e) { counts.lastReason = String(e?.message ?? e); return null; }
