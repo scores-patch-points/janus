@@ -37,3 +37,10 @@ The seam is the contract: a derive call returns `{ settled, reason?, derivation?
 or `{ settled: false }` — never a model's own conclusion, never a fabricated
 fact (II.9). The closure never imports the reader: no `adapters/text`, no
 `source.js`, no surface (II.3's descent is the boundary, mechanically checked).
+## The hyperlexicon door
+
+A reader asks the hyperlexicon over loopback HTTP, never by import. Start it on the machine that holds the store, then read:
+
+    node native/organs/hyperlexicon/door.mjs --bin <HyperlexiconBin dir> --port 11450
+
+A reader finds it at `HL_DOOR` (default `http://127.0.0.1:11450`); with none running, a read names the gap `hyperlexicon_unanswered`. `--log <logDir> --zen <zenodotusRoot>` serves a full log instead of the binary store.
