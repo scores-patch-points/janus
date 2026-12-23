@@ -72,6 +72,8 @@ export function openHyperlexiconBin(dir) {
   const nodeIx = (id) => { if (!/^n_[0-9a-f]{16}$/.test(id)) return -1; const want = BigInt("0x" + id.slice(2)); let lo = 0, hi = ids.length; while (lo < hi) { const m = (lo + hi) >>> 1; if (ids[m] < want) lo = m + 1; else hi = m; } return lo < ids.length && ids[lo] === want ? lo : -1; };
   const row = (r) => ({ node: nodeName(nNode[r]), lang: langs[nLang[r]], kind: kinds[nKind[r]], pos: posOf(r), giver: givers[nGiver[r]], ...(nOf[r] !== NONE ? { of: [ofs.str(nOf[r])] } : {}) });
   const exact = (s) => { const i = surf.find(Buffer.from(nfc(s), "utf8")); const out = []; if (i >= 0) for (let r = grp[i]; r < grp[i + 1]; r++) out.push(r); return out; };
+  /** language -> the parts of speech the store lists for this spelling, exactly as written */
+  const classesOf = (s) => { const out = new Map(); for (const r of exact(s)) { const l = langs[nLang[r]], set = out.get(l) ?? out.set(l, new Set()).get(l); for (const p of posOf(r)) set.add(p); if (pos[nPos[r]]) set.add(pos[nPos[r]]); } return out; };
   // every surface in the same skeleton run as `s`, via the folded index
   const skelKey = (i) => Buffer.from(skeleton(surf.str(i)), "utf8");
   const run = (s) => {
@@ -162,5 +164,5 @@ export function openHyperlexiconBin(dir) {
       default: return refuse("unknown_op", "asks are: names, context, relations, node (postings asks answer a typed gap)");
     }
   }
-  return { head, manifest, answer, asks: ["names", "context", "relations", "surfaces", "node", "gloss", "uses", "company", "along", "absence", "nodes", "reopen", "after", "dotted"] };
+  return { head, manifest, answer, classesOf, asks: ["names", "context", "relations", "surfaces", "node", "gloss", "uses", "company", "along", "absence", "nodes", "reopen", "after", "dotted"] };
 }
