@@ -176,7 +176,7 @@ export function door(hl) {
     const url = new URL(req.url, "http://127.0.0.1");
     if (req.method === "GET" && url.pathname === "/v1/hyperlexicon") {
       let types = null, docs = null; try { types = hl.manifest?.counts?.types ?? hl.manifest?.counts?.types_kept ?? hl.manifest?.types ?? null; docs = hl.docs ? hl.docs().length : null; } catch {}
-      return send(res, 200, { schema: SCHEMA, head: hl.head, types, docs, asks: ["uses", "company", "along", "absence", "nodes", "node", "relations", "reopen", "after", "dotted", "names", "context"] });
+      return send(res, 200, { schema: SCHEMA, head: hl.head, ...(hl.layer ? { current: hl.layer.through, layerWords: hl.layer.words } : {}), types, docs, asks: ["uses", "company", "along", "absence", "nodes", "node", "relations", "reopen", "after", "dotted", "names", "context"] });
     }
     if (req.method !== "POST" || !["/v1/ask", "/v1/batch"].includes(url.pathname)) return send(res, 404, { gap: "no_such_door", paths: ["GET /v1/hyperlexicon", "POST /v1/ask", "POST /v1/batch"] });
     const chunks = []; let n = 0;
@@ -194,8 +194,8 @@ if (import.meta.url === `file://${process.argv[1]}`) {
   const arg = (k, d) => { const i = process.argv.indexOf(`--${k}`); return i < 0 ? d : process.argv[i + 1]; };
   const log = arg("log"), zen = arg("zen"), bin = arg("bin"), port = +arg("port", 11450);
   if (bin) {   // the DMD-bounded binary store: no log, no corpus beside it
-    const { openHyperlexiconBin } = await import("./bin.mjs"), t0 = Date.now(), hl = openHyperlexiconBin(bin);
-    door(hl).listen(port, "127.0.0.1", () => console.log(`${new Date().toISOString()} hyperlexicon door (bin) on 127.0.0.1:${port} · head ${hl.head} · opened in ${Date.now() - t0} ms`));
+    const { openHyperlexiconBin } = await import("./bin.mjs"), t0 = Date.now(), layer = arg("layer"), held = openHyperlexiconBin(bin), hl = layer ? (await import("./current.mjs")).withLayer(held, layer) : held;
+    door(hl).listen(port, "127.0.0.1", () => console.log(`${new Date().toISOString()} hyperlexicon door (bin) on 127.0.0.1:${port} · head ${hl.head}${hl.layer ? ` · ${hl.layer.words} words since, through ${hl.layer.through}` : ""} · opened in ${Date.now() - t0} ms`));
   } else {
   if (!log || !zen) { console.error("usage: door.mjs --log <logDir> --zen <zenodotusRoot> [--port 11450]  |  door.mjs --bin <HyperlexiconBin dir> [--port 11450]"); process.exit(2); }
   const t0 = Date.now(), hl = openHyperlexicon(log, { zen });
