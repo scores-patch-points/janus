@@ -96,7 +96,9 @@ export function formOf(m, { cues = null, polarity = null } = {}) {
     else if (pt.includes("Tot") || pt.includes("Neg")) body = { every: kind, pred, deny };
     else if (pt.includes("Ind")) body = { some: kind, pred, deny };
     else if (det.some((x) => feat(x, "Definite") === "Def" || feat(x, "PronType") === "Dem")) body = { one: `the ${kind}`, pred, deny };
-    else if (det.some((x) => feat(x, "Definite") === "Ind") || feat(sn, "Number") === "Plur") body = { every: kind, pred, deny, generic: true };
+    // A KIND IN A LANGUAGE THAT MARKS NO NUMBER (Chinese 狗, Japanese 犬): a common noun with nothing on it that singles one out, in a clause where no word carries Number at
+    // all, is read as its kind, the same defeasible reading the bare plural gets where number is marked. Decided by the reader's features, never by the language's name.
+    else if (det.some((x) => feat(x, "Definite") === "Ind") || feat(sn, "Number") === "Plur" || (sn.upos === "NOUN" && !det.length && ![...m.nodes, ...(m.markers ?? [])].some((x) => feat(x, "Number")))) body = { every: kind, pred, deny, generic: true };
     else body = { one: kind, pred, deny };
     if (asRule.length && body.every) { body.generic = true; body.flip = ruleDenies; } else if (asRule.length) return { gap: "a_rule_said_of_one", word: lo(node.get(asRule[0].to).lemma) };
     }
