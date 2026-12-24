@@ -28,9 +28,37 @@ test("a clause's EOT meaning becomes a form by roles and features; an asking wor
   const zeus = { nodes: [n("a", "Zeus", "PROPN"), n("x", "not", "PART", { Polarity: "Neg" }), n("b", "mortal", "ADJ")], markers: [], arcs: [{ from: "b", to: "a", rel: "nsubj", karaka: "kartṛ" }, { from: "b", to: "x", rel: "advmod" }, { from: null, to: "b", rel: "root" }] };
   assert.deepEqual(formOf(zeus).form, { one: "zeus", pred: "mortal", deny: true });
   const who = { nodes: [n("a", "who", "PRON", { PronType: "Int" }), n("b", "come", "VERB")], markers: [], arcs: [{ from: "b", to: "a", rel: "nsubj", karaka: "kartṛ" }, { from: null, to: "b", rel: "root" }] };
-  assert.equal(formOf(who).gap, "asks_what_fills_a_place");
+  assert.equal(formOf(who).form.who, true, "the asking word is the one it is said of: a place each one named can be tried in");
   const rain = { nodes: [n("i", "it", "PRON"), n("r", "rain", "VERB"), n("g", "ground", "NOUN"), n("w", "wet", "ADJ")], markers: [{ key: "m", lemma: "if", rel: "mark", attachedTo: "r", feats: [] }, { key: "d", lemma: "the", rel: "det", attachedTo: "g", feats: [{ name: "Definite", value: "Def" }] }], arcs: [{ from: "r", to: "i", rel: "nsubj", karaka: "kartṛ" }, { from: "w", to: "r", rel: "advcl", karaka: "hetu" }, { from: "w", to: "g", rel: "nsubj", karaka: "kartṛ" }, { from: null, to: "w", rel: "root" }] };
   assert.equal(formOf(rain).gap, "no_reasoning_cues");
   assert.deepEqual(formOf(rain, { cues: { connectives: new Map([["if", ["condition"]]]) } }).form, { when: { one: "it", pred: "rain", deny: false }, then: { one: "the ground", pred: "wet", deny: false }, unless: false });
   assert.equal(formOf(rain, { cues: { connectives: new Map([["if", ["cause"]]]) } }).gap, "connective_not_a_condition");
+});
+test("N3: sayings of kinds that cannot all hold are taken as rules, and the more specific wins; where neither is, nothing follows", () => {
+  const rule = (kind, pred, deny = false) => ({ every: kind, pred, deny, generic: true });
+  const tweety = follows(P(rule("bird", "fly"), rule("penguin", "bird"), rule("penguin", "fly", true), one("tweety", "penguin")), one("tweety", "fly"));
+  assert.equal(tweety.verdict, "denied"); assert.equal(tweety.method, "default"); assert.deepEqual(tweety.path, ["tweety", "penguin", "fly"]); assert.deepEqual(tweety.overridden, ["p0"]);
+  const nixon = follows(P(rule("quaker", "pacifist"), rule("republican", "pacifist", true), one("nixon", "quaker"), one("nixon", "republican")), one("nixon", "pacifist"));
+  assert.equal(nixon.verdict, "open"); assert.equal(nixon.method, "default");
+  assert.equal(follows(P(every("bird", "fly"), one("tweety", "bird"), one("tweety", "fly", true)), one("tweety", "fly")).verdict, "clash", "FALSIFIER: with no saying made as a rule, a clash stays a clash");
+});
+test("a sum the engines settled is a premise like any other; one they did not settle proves nothing", () => {
+  const cond = { when: { calc: ["k"], pred: "prime(nummod:97)", deny: false }, then: { one: "the door", pred: "open", deny: false } };
+  const a = follows([...P(cond), { id: "computed:0", form: { fact: "prime(nummod:97)", holds: true } }], one("the door", "open"));
+  assert.equal(a.verdict, "follows"); assert.deepEqual(a.used, ["p0", "computed:0"]);
+  assert.equal(follows(P(cond), one("the door", "open")).verdict, "open");
+  assert.equal(follows([...P(cond), { id: "computed:0", form: { fact: "prime(nummod:97)", holds: false } }], one("the door", "open")).verdict, "open");
+});
+test("puzzles: who fills the place, one of two, and an order that carries over", () => {
+  const who = (pred, x = {}) => ({ who: true, pred, deny: false, ...x }), older = (a, b) => ({ one: a, pred: "old", deny: false, order: "old", than: b });
+  const m = follows(P(every("man", "mortal"), one("socrates", "man"), one("zeus", "god")), who("mortal"));
+  assert.equal(m.verdict, "filled"); assert.deepEqual(m.fillers.map((f) => f.who), ["socrates"]); assert.deepEqual(m.fillers[0].used, ["p0", "p1"]);
+  const thief = follows(P({ any: [one("the butler", "steal"), one("the maid", "steal")] }, one("the butler", "steal", true)), who("steal"));
+  assert.deepEqual(thief.fillers.map((f) => f.who), ["the maid"]);
+  assert.equal(follows(P({ any: [one("the butler", "steal"), one("the maid", "steal")] }), who("steal")).verdict, "open", "FALSIFIER: one of two, with nothing more told, is neither");
+  const ages = P(older("alice", "bob"), older("bob", "carol"));
+  assert.equal(follows(ages, older("alice", "carol")).verdict, "follows"); assert.equal(follows(ages, older("carol", "alice")).verdict, "denied");
+  assert.deepEqual(follows(ages, who("old", { order: "old", most: true })).fillers.map((f) => f.who), ["alice"]);
+  assert.equal(follows(P(older("alice", "bob"), older("carol", "bob")), who("old", { order: "old", most: true })).verdict, "open", "FALSIFIER: two each older than a third: which is oldest was not told");
+  assert.equal(follows(P(older("alice", "bob"), older("bob", "alice")), older("alice", "bob")).verdict, "clash");
 });
