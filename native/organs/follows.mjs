@@ -189,7 +189,11 @@ export function follows(premises, asked) {
  *  there is no other. "The oldest" is the one of whom it follows that it is more than every other named. */
 function whoFills(premises, asked, beings, extra, fs) {
   let all; try { all = fs(premises); if (resolve([...all, ...extra].flatMap(cnf)).unsat === true) return { verdict: "clash", used: premises.map((p) => p.id) }; } catch { return { verdict: "unread", gap: "search_bound_passed" }; }
-  const goalOf = (b) => { const gs = asked.most ? beings.filter((c) => c !== b).map((c) => atom(more(asked.order), `${b} | ${c}`)) : asked.order ? [atom(more(asked.order), `${b} | ${asked.than}`)] : [atom(asked.pred, b)]; if (!gs.length) return null; const g = gs.reduce((x, y) => ({ and: [x, y] })); return asked.deny ? { not: g } : g; };
+  // THE FIELD OF AN ORDER: those it was told of. "The oldest" is asked among them; one named in the talk whose age was never spoken of is not in it
+  // (of such a one nothing follows either way, and counting it would leave every "most" unanswerable once anything else had been said).
+  const field = new Set(), walk = (f) => { if (!f || typeof f !== "object") return; if (f.order === asked.order && f.one) { field.add(f.one); if (f.than) field.add(f.than); } for (const k of ["when", "then"]) walk(f[k]); for (const g of f.any ?? f.all ?? []) walk(g); };
+  if (asked.most) for (const p of premises) walk(p.form);
+  const goalOf = (b) => { if (asked.most && !field.has(b)) return null; const gs = asked.most ? beings.filter((c) => c !== b && field.has(c)).map((c) => atom(more(asked.order), `${b} | ${c}`)) : asked.order ? [atom(more(asked.order), `${b} | ${asked.than}`)] : [atom(asked.pred, b)]; if (!gs.length) return null; const g = gs.reduce((x, y) => ({ and: [x, y] })); return asked.deny ? { not: g } : g; };
   const gives = (list, g) => { try { return proves([...fs(list), ...extra], g).unsat === true; } catch { return null; } }, fillers = [];
   for (const b of beings) { if (b === asked.than) continue; const g = goalOf(b); if (!g) continue; const yes = gives(premises, g); if (yes == null) return { verdict: "unread", gap: "search_bound_passed" }; if (yes) fillers.push({ who: b, used: least(premises, (l) => gives(l, g) === true).map((p) => p.id) }); }
   if (!fillers.length) return { verdict: "open", used: [], tried: beings };

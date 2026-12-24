@@ -93,3 +93,9 @@ test("a proof shows the lines it rests on and no others, and each line cites lin
   a.proof.forEach((l, i) => l.from.flat().forEach((r) => assert.ok(Number.isInteger(r) && r >= 1 && r <= i, `line ${i + 1} cites an earlier line`)));
   assert.ok(a.proof.slice(0, -1).every((l, i) => a.proof.some((m) => m.from.flat().includes(i + 1) || m.from.some((r) => Array.isArray(r) && r[0] <= i + 1 && i + 1 <= r[1]))), "every line but the last is drawn on");
 });
+test("the oldest is asked among those the order was told of, whoever else was named in the talk", () => {
+  const older = (a, b) => ({ one: a, pred: "old", deny: false, order: "old", than: b }), who = { who: true, pred: "old", deny: false, order: "old", most: true };
+  const a = follows(P(older("ann", "bob"), older("bob", "cy"), one("dee", "tired"), one("street", "wet")), who);
+  assert.deepEqual(a.fillers.map((f) => f.who), ["ann"]);
+  assert.equal(follows(P(older("ann", "bob"), older("cy", "bob"), one("dee", "tired")), who).verdict, "open", "FALSIFIER: two each older than a third stays open");
+});
