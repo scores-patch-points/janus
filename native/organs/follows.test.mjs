@@ -93,3 +93,25 @@ test("a proof shows the lines it rests on and no others, and each line cites lin
   a.proof.forEach((l, i) => l.from.flat().forEach((r) => assert.ok(Number.isInteger(r) && r >= 1 && r <= i, `line ${i + 1} cites an earlier line`)));
   assert.ok(a.proof.slice(0, -1).every((l, i) => a.proof.some((m) => m.from.flat().includes(i + 1) || m.from.some((r) => Array.isArray(r) && r[0] <= i + 1 && i + 1 <= r[1]))), "every line but the last is drawn on");
 });
+test("the oldest is asked among those the order was told of, whoever else was named in the talk", () => {
+  const older = (a, b) => ({ one: a, pred: "old", deny: false, order: "old", than: b }), who = { who: true, pred: "old", deny: false, order: "old", most: true };
+  const a = follows(P(older("ann", "bob"), older("bob", "cy"), one("dee", "tired"), one("street", "wet")), who);
+  assert.deepEqual(a.fillers.map((f) => f.who), ["ann"]);
+  assert.equal(follows(P(older("ann", "bob"), older("cy", "bob"), one("dee", "tired")), who).verdict, "open", "FALSIFIER: two each older than a third stays open");
+});
+test("a clash among rules with exceptions does not stop a question it has nothing to do with", () => {
+  const rule = (kind, pred, deny = false) => ({ every: kind, pred, deny, generic: true });
+  const birds = P(rule("bird", "fly"), every("penguin", "fly", true), every("penguin", "bird"), one("opus", "penguin"), every("poet", "dreamer"), one("lena", "poet"), { when: one("door", "locked"), then: one("cat", "inside") }, one("door", "locked"));
+  const a = follows(birds, one("cat", "inside")); assert.equal(a.verdict, "follows"); assert.deepEqual([...a.used].sort(), ["p6", "p7"]); assert.deepEqual(a.setAside, ["p0"]);
+  assert.equal(follows(birds, one("lena", "dreamer")).verdict, "follows");
+  assert.deepEqual(follows(birds, { who: true, pred: "dreamer", deny: false }).fillers.map((f) => f.who), ["lena"]);
+  const o = follows(birds, one("opus", "fly")); assert.equal(o.verdict, "denied", "the question the clash is about: the saying with no exceptions stands, the rule gives way");
+  assert.ok(o.method === "default" || o.setAside?.includes("p0"));
+  assert.equal(follows(P(one("a", "red"), one("a", "red", true), one("b", "tall")), one("b", "tall")).verdict, "clash", "FALSIFIER: sayings that flatly contradict, none of them a rule, are still a clash");
+});
+test("one or another said of one, and one of them denied: the other follows; a denied or is neither", () => {
+  const or = { any: [one("sam", "baker"), one("sam", "singer")], joined: "said" };
+  assert.equal(follows(P(or, one("sam", "baker", true)), one("sam", "singer")).verdict, "follows");
+  assert.equal(follows(P(or), one("sam", "singer")).verdict, "open", "FALSIFIER: the or alone settles neither half");
+  assert.equal(follows(P({ all: [one("sam", "baker", true), one("sam", "singer", true)], joined: "said" }), one("sam", "singer")).verdict, "denied");
+});

@@ -7,7 +7,7 @@
 //   for each candidate word t of the target language (the caller hands them: e.g. the SCONJ, CCONJ and AUX lemmas of the language's UD grammar),
 //   and each English cue word c of the source table,
 //     shared(t, c) = | translation ball of t  ∩  translation ball of c |   (channel-fold.mjs balls at radius 1, each in its own language), plus 1
-//                    when t's ball holds c's own lemma node (a direct link);
+//                    when t's ball holds c's own lemma node, and 1 when c's ball holds t's (a direct link, written on either entry);
 //     its NULL = the same count of t against null English words matched to c's ball size (seeded; the same p95 rule as word-evidence.mjs).
 //   t inherits c's senses when shared(t, c) > the null's p95. Several cues passing with different senses are kept, all of them: the flow will
 //   contest them, and the record decides. Every entry keeps its evidence (shared, null p95, n) and the store's head.
@@ -34,7 +34,9 @@ export function transferCues({ store, source, target, candidates, nullPool = [],
   if (!source || source.schema !== "ReasoningCues@1") return { gap: "no_source_cues" };
   const foldT = makeFold(store, { lang: target }), foldS = makeFold(store, { lang: sourceLang });
   const ballT = (w) => foldT.ball(w, 1).nodes, ballS = (w) => foldS.ball(w, 1), lemmaS = (w) => new Set(lemmaNodes(store, w, sourceLang));
-  const shared = (t, c) => { const A = ballT(t), B = ballS(c).nodes; let n = 0; for (const x of A) if (B.has(x)) n += 1; for (const l of lemmaS(c)) if (A.has(l)) n += 1; return n; };
+  // a direct link counts from either side: most languages' words carry no links of their own in the store, and the tie is written once, on the English entry
+  const lemT = new Map(), lemmaT = (w) => { if (!lemT.has(w)) lemT.set(w, lemmaNodes(store, w, target)); return lemT.get(w); };
+  const shared = (t, c) => { const A = ballT(t), B = ballS(c).nodes; let n = 0; for (const x of A) if (B.has(x)) n += 1; for (const l of lemmaS(c)) if (A.has(l)) n += 1; for (const l of lemmaT(t)) if (B.has(l)) n += 1; return n; };
   // the null: English words of a ball size near c's, in one seeded order (p95 as word-evidence.mjs takes it)
   const r = mulberry(seed), pool = [...nullPool]; for (let i = pool.length - 1; i > 0; i -= 1) { const j = Math.floor(r() * (i + 1)); [pool[i], pool[j]] = [pool[j], pool[i]]; }
   const sizeS = new Map(pool.map((w) => [w, ballS(w).nodes.size]));
@@ -48,7 +50,7 @@ export function transferCues({ store, source, target, candidates, nullPool = [],
   const refused = [];
   for (const [t, cls] of Object.entries(candidates ?? {})) {
     if (!CLASSES.includes(cls)) { refused.push({ word: t, why: "unknown_class" }); continue; }
-    if (ballT(t).size === 0) { refused.push({ word: t, why: "no_translation_links" }); continue; }
+    if (ballT(t).size === 0 && lemmaT(t).length === 0) { refused.push({ word: t, why: "no_translation_links" }); continue; }
     const passed = [];
     for (const [c, senses] of Object.entries(source[cls] ?? {})) {
       const s = shared(t, c); if (s === 0) continue;
