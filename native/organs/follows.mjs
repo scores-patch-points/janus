@@ -32,7 +32,8 @@
 //   follows, with what it rests on. Several it is said of, joined by "or" or "and" (the cue table's coordinators), are one of them at least, or each.
 //   A comparative (Degree=Cmp) with the one it is compared to is a tie in an order; what an order is (it carries over; no two are each more than the other)
 //   is written out for the beings named, up to MAX_ORDERED. A superlative (Degree=Sup) is the one more than every other named.
-//   NOT DONE: what a speaker's saying shows about the speaker (knights and knaves), counting ("exactly one"), places other than the one it is said of.
+//   NOT DONE: what a speaker's saying shows about the speaker (knights and knaves), counting ("exactly one"), places other than the one it is said of
+//   (one such place IS done: what a thing named was plainly said to be, "My name is Sam. What is my name?", from that very saying and no rule).
 // SUMS INSIDE REASONING (Q1 within X2). A clause said of a number, wherever it stands in what was told (alone, or as the condition or the outcome of an
 //   "if"), is handed to the engines as a yes-or-no sum (reckon.mjs). What they settle joins the premises, and an answer that rests on it names the
 //   expression, the value and the engine (`computed`). One no engine works is left unread and named; it is never taken as true or false.
@@ -56,6 +57,12 @@ export function formOf(m, { cues = null, polarity = null } = {}) {
   // a clause with an asking word in it asks what fills a place. When the place is the one it is said of ("who is mortal?"), each one named is tried (follows);
   // any other place ("what did he take?", "why") is not this organ's yet
   const asking = [...m.nodes, ...(m.markers ?? [])].filter((x) => feat(x, "PronType") === "Int"), headSubj = m.arcs.find((a) => a.from === head && (a.karaka === "kartṛ" || base(a.rel) === "nsubj"));
+  // the asking word is itself what is said, by the copula, of a thing named ("what is Biscuit?" read with the asking word as head): the same question as "what is my name?"
+  // in the reader's other parse. It asks what was said of that thing.
+  if (asking.length === 1 && asking[0].key === head && headSubj && !m.arcs.some((a) => a.from === head && a !== headSubj && node.get(a.to).upos !== "PUNCT") && [...marks(head), ...m.arcs.filter((a) => a.from === head).map((a) => ({ rel: a.rel }))].some((x) => base(x.rel) === "cop")) {
+    const sn = node.get(headSubj.to), kids = (k) => m.arcs.filter((a) => a.from === k).map((a) => `${a.karaka ?? base(a.rel)}:${kids2(a.to)}`).sort(), kids2 = (k) => lo(node.get(k).lemma) + (kids(k).length ? `(${kids(k).join(",")})` : ""), def = marks(headSubj.to).some((x) => feat(x, "Definite") === "Def" || feat(x, "PronType") === "Dem");
+    if (["NOUN", "PROPN"].includes(sn.upos)) return { form: { who: true, pred: null, deny: polarity === "deny", ofOne: sn.upos === "PROPN" ? lo(sn.lemma) : (def ? "the " : "") + kids2(headSubj.to), saidOnly: true } };
+  }
   if (asking.length && !(asking.length === 1 && headSubj && asking[0].key === headSubj.to && !m.arcs.some((a) => a.from === headSubj.to))) return { gap: "asks_what_fills_a_place" };
   const neg = (x) => feat(x, "Polarity") === "Neg", negKids = (k) => m.arcs.filter((a) => a.from === k && neg(node.get(a.to)) && !m.arcs.some((b) => b.from === a.to));
   const term = (k, skip = []) => { const kids = m.arcs.filter((a) => a.from === k && !skip.includes(a) && !negKids(k).includes(a)).map((a) => `${a.karaka ?? base(a.rel)}:${term(a.to)}`).sort(); return lo(node.get(k).lemma) + (kids.length ? `(${kids.join(",")})` : ""); };
@@ -73,6 +80,9 @@ export function formOf(m, { cues = null, polarity = null } = {}) {
     const modal = marks(k).filter((x) => base(x.rel) === "aux" && cues?.modals?.has(lo(x.lemma))).map((x) => lo(x.lemma)).sort(), under0 = modal.length ? `${modal.join("+")}: ` : "";
     const under = (x, acc = new Set()) => { acc.add(x); for (const a of m.arcs) if (a.from === x && !acc.has(a.to)) under(a.to, acc); return acc; };
     let body;
+    // WHAT A THING IS SAID TO BE. Where what is said is itself a thing named, joined by the copula ("what is my name?"), the asking word may stand for what is said of
+    // that thing and not for the one it is said of: the grammar does not settle which. Both readings are kept; the second is tried only when the first fills nothing (follows).
+    const nominal = (x) => ["NOUN", "PROPN"].includes(node.get(x).upos) && (marks(x).some((y) => base(y.rel) === "cop") || m.arcs.some((a) => a.from === x && base(a.rel) === "cop"));
     // a clause said of a NUMBER ("97 is prime", "17 times 3 is more than 50") is a sum: whether it holds is for the engines (reckon.mjs), wherever in the reasoning it stands
     const ofNumber = !s ? [...under(k)].some((x) => !hung.some((h) => under(h.to).has(x)) && node.get(x).upos === "NUM") : node.get(s.to).upos === "NUM";
     if (ofNumber) body = { calc: [...under(k)].filter((x) => !hung.some((h) => under(h.to).has(x))), pred: term(k, hung), deny: denied(k, null) };
@@ -83,7 +93,7 @@ export function formOf(m, { cues = null, polarity = null } = {}) {
     const deg = feat(node.get(k), "Degree"), thanArc = deg === "Cmp" ? out.find((a) => a !== s && !hung.includes(a) && ["PROPN", "NOUN", "PRON"].includes(node.get(a.to).upos)) : null;
     const order = thanArc ? { order: lo(node.get(k).lemma), than: nameOf(thanArc.to) } : deg === "Sup" ? { order: lo(node.get(k).lemma), most: true } : null;
     // an asking pronoun, or a relative one with no clause above it to hang from (the reader gives "who" either way), in the place of the one it is said of
-    if (sn.upos === "PRON" && (feat(sn, "PronType") === "Int" || (feat(sn, "PronType") === "Rel" && k === head))) body = { who: true, pred, deny, ...order };
+    if (sn.upos === "PRON" && (feat(sn, "PronType") === "Int" || (feat(sn, "PronType") === "Rel" && k === head))) body = { who: true, pred, deny, ...order, ...(nominal(k) && !order ? { ofOne: (marks(k).some((x) => feat(x, "Definite") === "Def" || feat(x, "PronType") === "Dem") ? "the " : "") + pred } : {}) };
     else if (sn.upos === "PRON" && feat(sn, "PronType") === "Rel") return { gap: "asks_what_fills_a_place" };
     else if (order && (sn.upos === "PROPN" || marks(s.to).some((x) => feat(x, "Definite") === "Def"))) body = { one: nameOf(s.to), pred, deny, ...order };
     else if (subjects.length > 1 || also.length) {
@@ -207,7 +217,16 @@ export function follows(premises, asked) {
     const r = follows(premises.filter((p) => !rules.includes(p)), asked), aside = [...new Set([...(r.setAside ?? []), ...rules.map((p) => p.id)])];
     return ["follows", "denied", "filled"].includes(r.verdict) ? { ...r, setAside: aside } : d ?? { ...r, setAside: aside };
   }
-  if (asked.who) return whoFills(premises, asked, [...named], extra, (list) => { si = 0; return fs(list); });
+  if (asked.who) {
+    const r = asked.saidOnly ? { verdict: "open", used: [], tried: [] } : whoFills(premises, asked, [...named], extra, (list) => { si = 0; return fs(list); });
+    if (r.verdict !== "open" || !asked.ofOne || asked.deny) return r;
+    // the other reading of a question about what a thing is: the asking word stands for what was SAID of the thing named. Only what was told of that very thing, plainly
+    // and not denied, fills it; nothing is drawn through rules here (NOT DONE: what follows of it by a rule).
+    const toldOf = premises.filter((p) => p.form.one === asked.ofOne && p.form.pred && !p.form.deny && !p.form.order && !p.form.can && !p.form.who);
+    if (!toldOf.length) return r;
+    const by = new Map(); for (const p of toldOf) by.set(p.form.pred, [...(by.get(p.form.pred) ?? []), p.id]);
+    return { verdict: "filled", place: "said", of: asked.ofOne, fillers: [...by].map(([who, used]) => ({ who, used })), used: toldOf.map((p) => p.id), tried: r.tried ?? [], proof: null };
+  }
   const yes = gives(premises, goal), no = yes ? false : gives(premises, { not: goal });
   if (yes == null || no == null) return { verdict: "unread", gap: "search_bound_passed" };
   if (!yes && !no) return { verdict: "open", used: [] };
@@ -265,6 +284,15 @@ function rowsOf(rec) {
   return [...rec.meaning.nodes.map((n) => ({ ...n, karaka: arc.get(n.key)?.karaka ?? null })), ...(rec.meaning.markers ?? [])].map((x) => ({ key: x.key, at: x.attachedTo ?? null, id: idOf.get(x.key), form: form.get(idOf.get(x.key)), lemma: x.lemma, upos: x.upos, feats: x.feats ?? [], karaka: x.karaka ?? null })).sort((a, b) => a.id - b.id);
 }
 
+/** the words of what a clause says of its one, as they were said and in their order (the one it is said of, the copula and the marks left out): "Sam", "a dog" */
+function saidWords(c, byId) {
+  const rec = byId.get(c?.body.observation)?.body.records?.[c.body.record], m = c?.body.meaning; if (!rec || !m) return null;
+  const node = new Map(m.nodes.map((n) => [n.key, n])), head = m.nodes.find((n) => !m.arcs.some((a) => a.to === n.key && node.has(a.from)))?.key, s = m.arcs.find((a) => a.from === head && (a.karaka === "kartṛ" || base(a.rel) === "nsubj")); if (!head) return null;
+  const keep = new Set(), walk = (k) => { keep.add(k); for (const a of m.arcs) if (a.from === k && a !== s && !keep.has(a.to)) walk(a.to); }; walk(head);
+  const rows = rowsOf(rec).filter((x) => (keep.has(x.key) && node.get(x.key)?.upos !== "PUNCT") || (keep.has(x.at) && x.upos === "DET"));
+  return rows.length && rows.every((x) => x.form) ? rows.map((x) => x.form).join(" ") : null;
+}
+
 /** answer(h, { P, engines, senses, cues }) → the entries written. P is the log library; engines (instruments.mjs) and senses are reckon.mjs's; cues is reasoning-flow.js cueTable's. */
 export async function answer(h, { P, engines = [], senses = null, cues = null } = {}) {
   for (const [kind, cell] of Object.entries(KINDS)) if (!P.hasKind(h, kind)) P.weave(h, { cell: "DEF·Figure", kind: "kind", addr: `kind:${kind}`, body: { name: kind, cell } });
@@ -305,7 +333,7 @@ export async function answer(h, { P, engines = [], senses = null, cues = null } 
       if (w.gap) unread.push({ clause: c.id, gap: "sum_not_worked", sum: w.gap, word: w.word }); else computed.push({ id: `computed:${computed.length}`, form: { fact: g.pred, holds: w.value === "true" }, of: c.id, expression: w.expression, value: w.value, by: w.engine }); }
     premises.push(...computed);
     const r = follows(premises, f.form), pk = new Map(premises.map((p) => [p.id, p]));
-    if (r.verdict === "filled") { wrote.push(P.weave(h, { cell: KINDS.inference, kind: "inference", addr: addr("affirm"), of: [q.id, ...r.used.filter((id) => !pk.get(id).form.fact)], body: { key: q.body.key, polarity: "affirm", supports: [{ premises: r.used.filter((id) => !pk.get(id).form.fact).map((id) => ({ key: pk.get(id).key, polarity: pk.get(id).polarity })) }], asked: q.id, source: q.body.source, method: "search", row: "X2", by: "janus proof-search.js (each one named was tried in the asked place)", fillers: r.fillers.map((f) => ({ who: f.who, rests: f.used.filter((id) => !pk.get(id).form.fact) })), tried: r.tried, rests: r.used.filter((id) => !pk.get(id).form.fact), unread } })); continue; }
+    if (r.verdict === "filled") { wrote.push(P.weave(h, { cell: KINDS.inference, kind: "inference", addr: addr("affirm"), of: [q.id, ...r.used.filter((id) => !pk.get(id).form.fact)], body: { key: q.body.key, polarity: "affirm", supports: [{ premises: r.used.filter((id) => !pk.get(id).form.fact).map((id) => ({ key: pk.get(id).key, polarity: pk.get(id).polarity })) }], asked: q.id, source: q.body.source, method: "search", row: "X2", by: r.place === "said" ? "janus follows.mjs (what the asker said of the thing named)" : "janus proof-search.js (each one named was tried in the asked place)", ...(r.place ? { place: r.place, saidOf: r.of } : {}), fillers: r.fillers.map((f) => ({ who: f.who, ...(r.place === "said" ? { words: saidWords(byId.get(f.used[0]), byId) } : {}), rests: f.used.filter((id) => !pk.get(id).form.fact) })), tried: r.tried, rests: r.used.filter((id) => !pk.get(id).form.fact), unread } })); continue; }
     if (r.verdict === "follows" || r.verdict === "denied") { const polarity = r.verdict === "follows" ? "affirm" : "deny";
       wrote.push(P.weave(h, { cell: KINDS.inference, kind: "inference", addr: addr(polarity), of: [q.id, ...r.used.filter((id) => !pk.get(id).form.fact)], body: { key: q.body.key, polarity, computed: r.used.filter((id) => pk.get(id).form.fact).map((id) => { const x = pk.get(id); return { expression: x.expression, value: x.value, by: x.by, of: x.of }; }), supports: [{ premises: r.used.filter((id) => !pk.get(id).form.fact).map((id) => ({ key: pk.get(id).key, polarity: pk.get(id).polarity })) }], asked: q.id, source: q.body.source, ...(r.setAside ? { setAside: r.setAside } : {}), ...(r.method === "default" ? { method: "default", row: "N3", by: "janus default-logic.js (skeptical inheritance: the more specific rule wins)", path: r.path, sign: r.sign, overridden: r.overridden } : { method: "deduction", row: f.form.every || f.form.some ? "Q2" : "X2", by: "janus proof-search.js (resolution; the steps by its proof finder)", asRule: r.used.some((id) => pk.get(id).form.generic) }), rests: r.used.filter((id) => !pk.get(id).form.fact), proof: r.proof, unread } })); }
     else none({ verdict: r.verdict, ...(r.method ? { method: r.method } : {}), ...(r.gap ? { gaps: [{ gap: r.gap }] } : {}), ...(r.verdict === "clash" ? { clash: r.used } : {}), heard: premises.length - computed.length, unread });

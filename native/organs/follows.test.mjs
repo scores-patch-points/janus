@@ -115,3 +115,22 @@ test("one or another said of one, and one of them denied: the other follows; a d
   assert.equal(follows(P(or), one("sam", "singer")).verdict, "open", "FALSIFIER: the or alone settles neither half");
   assert.equal(follows(P({ all: [one("sam", "baker", true), one("sam", "singer", true)], joined: "said" }), one("sam", "singer")).verdict, "denied");
 });
+test("what a thing named was said to be: the asking word read as what is said, tried only when no one named fills the place", () => {
+  const n = (key, lemma, upos, feats = {}) => ({ key, lemma, upos, feats: Object.entries(feats).map(([name, value]) => ({ name, value })) }), cop = (to) => ({ key: "c", lemma: "be", upos: "AUX", rel: "cop", attachedTo: to, feats: [] });
+  // "What is my name?" — the name is the head, the asking word in the place of the one it is said of
+  const q = { nodes: [n("w", "what", "PRON", { PronType: "Int" }), n("m", "my", "PRON", { Person: "1" }), n("a", "name", "NOUN")], markers: [cop("a")], arcs: [{ from: "a", to: "w", rel: "nsubj", karaka: "kartṛ" }, { from: "a", to: "m", rel: "nmod:poss" }, { from: null, to: "a", rel: "root" }] };
+  const f = formOf(q).form; assert.equal(f.who, true); assert.equal(f.ofOne, "name(nmod:my)");
+  const told = P({ one: "name(nmod:my)", pred: "sam", deny: false }, { one: "biscuit", pred: "dog", deny: false });
+  const r = follows(told, f); assert.equal(r.verdict, "filled"); assert.equal(r.place, "said"); assert.deepEqual(r.fillers, [{ who: "sam", used: ["p0"] }]);
+  // the reader's other parse: the asking word is the head ("What is Biscuit?")
+  const q2 = { nodes: [n("w", "what", "PRON", { PronType: "Int" }), n("b", "Biscuit", "PROPN")], markers: [cop("w")], arcs: [{ from: "w", to: "b", rel: "nsubj", karaka: "kartṛ" }, { from: null, to: "w", rel: "root" }] };
+  const r2 = follows(told, formOf(q2).form); assert.equal(r2.verdict, "filled"); assert.deepEqual(r2.fillers.map((x) => x.who), ["dog"]);
+  // FALSIFIERS: nothing told of that very thing stays open; a denial fills nothing; a doing asked about ("who came?") never takes this reading
+  assert.equal(follows(P({ one: "name(nmod:your)", pred: "sam", deny: false }), f).verdict, "open");
+  assert.equal(follows(P({ one: "name(nmod:my)", pred: "sam", deny: true }), f).verdict, "open");
+  const who = { nodes: [n("a", "who", "PRON", { PronType: "Int" }), n("b", "come", "VERB")], markers: [], arcs: [{ from: "b", to: "a", rel: "nsubj", karaka: "kartṛ" }, { from: null, to: "b", rel: "root" }] };
+  assert.equal(formOf(who).form.ofOne, undefined);
+  // the first reading still wins where it fills: "Who is mortal?" is answered by the one named, not by what was said of "mortal"
+  const q3 = { nodes: [n("w", "who", "PRON", { PronType: "Int" }), n("a", "man", "NOUN")], markers: [cop("a")], arcs: [{ from: "a", to: "w", rel: "nsubj", karaka: "kartṛ" }, { from: null, to: "a", rel: "root" }] };
+  const r3 = follows(P({ one: "socrates", pred: "man", deny: false }, { one: "man", pred: "odd", deny: false }), formOf(q3).form); assert.equal(r3.place, undefined); assert.deepEqual(r3.fillers.map((x) => x.who), ["socrates"]);
+});
