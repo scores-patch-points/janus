@@ -63,6 +63,7 @@ export function formOf(m, { cues = null, polarity = null } = {}) {
   const at = (k) => {
     const out = m.arcs.filter((a) => a.from === k), s = out.find((a) => a.karaka === "kartṛ") ?? out.find((a) => base(a.rel) === "nsubj");
     const hung = out.filter((a) => base(a.rel) === "advcl"), subjects = out.filter((a) => base(a.rel) === "nsubj");
+    const also = subjects.flatMap((a) => m.arcs.filter((b) => b.from === a.to && base(b.rel) === "conj"));
     const nameOf = (x) => { const n = node.get(x); return n.upos === "PROPN" || n.upos === "PRON" ? lo(n.lemma) : marks(x).some((y) => feat(y, "Definite") === "Def" || feat(y, "PronType") === "Dem") ? `the ${term(x)}` : term(x); };
     // a sentence adverb the cue table gives the sense `default` ("usually") is not part of what is said: it says the saying holds as a rule
     const asRule = out.filter((a) => node.get(a.to).upos === "ADV" && (cues?.adverbs?.get(lo(node.get(a.to).lemma)) ?? []).some((x) => x === "default" || x === "default_negative"));
@@ -85,8 +86,11 @@ export function formOf(m, { cues = null, polarity = null } = {}) {
     if (sn.upos === "PRON" && (feat(sn, "PronType") === "Int" || (feat(sn, "PronType") === "Rel" && k === head))) body = { who: true, pred, deny, ...order };
     else if (sn.upos === "PRON" && feat(sn, "PronType") === "Rel") return { gap: "asks_what_fills_a_place" };
     else if (order && (sn.upos === "PROPN" || marks(s.to).some((x) => feat(x, "Definite") === "Def"))) body = { one: nameOf(s.to), pred, deny, ...order };
-    else if (subjects.length > 1) {
-      // several it is said of, joined by a word the cue table reads: "or" → one of them at least; "and" → each of them
+    else if (subjects.length > 1 || also.length) {
+      // several it is said of, joined by a word the cue table reads: "or" → one of them at least; "and" → each of them. The reader may hang the second on the first
+      // ("Ann or Bob": Bob joined to Ann) instead of on what is said; either way it is one more that it is said of, never dropped.
+      if (also.length && [...subjects, ...also].some((a) => !["PROPN", "PRON"].includes(node.get(a.to).upos))) return { gap: "several_it_is_said_of_not_named" };
+      subjects.push(...also);
       const cc = [...marks(k), ...subjects.flatMap((a) => marks(a.to))].filter((x) => base(x.rel) === "cc").map((x) => cues?.coordinators?.get(lo(x.lemma)) ?? []).find((x) => x.length === 1)?.[0];
       if (cc !== "disjunction" && cc !== "conjunction") return { gap: "joined_by_a_word_not_read" };
       const p2 = term(k, [...subjects, ...hung, ...asRule]); body = { [cc === "disjunction" ? "any" : "all"]: subjects.map((a) => ({ one: nameOf(a.to), pred: p2, deny })) };
@@ -101,6 +105,17 @@ export function formOf(m, { cues = null, polarity = null } = {}) {
     else if (det.some((x) => feat(x, "Definite") === "Ind") || feat(sn, "Number") === "Plur" || (sn.upos === "NOUN" && !det.length && ![...m.nodes, ...(m.markers ?? [])].some((x) => feat(x, "Number")))) body = { every: kind, pred, deny, generic: true };
     else body = { one: kind, pred, deny };
     if (asRule.length && body.every) { body.generic = true; body.flip = ruleDenies; } else if (asRule.length) return { gap: "a_rule_said_of_one", word: lo(node.get(asRule[0].to).lemma) };
+    // WHAT IS SAID, JOINED TO ANOTHER THING SAID OF THE SAME ONE ("a baker or a singer"): a joined word with no one of its own that it is said of. The joining word is read
+    // by the cue table: "or" → one of them at least; "and" → each. Denied, "or" is neither (each denied); a denied "and" could be either one and is not read.
+    const joined = out.filter((a) => base(a.rel) === "conj" && !m.arcs.some((b) => b.from === a.to && (b.karaka === "kartṛ" || base(b.rel) === "nsubj")));
+    if (joined.length && (body.one || body.every) && !body.order) {
+      const cc = [...marks(k), ...joined.flatMap((a) => marks(a.to))].filter((x) => base(x.rel) === "cc").map((x) => cues?.coordinators?.get(lo(x.lemma)) ?? []).find((x) => x.length === 1)?.[0];
+      if (cc !== "disjunction" && cc !== "conjunction") return { gap: "joined_by_a_word_not_read" };
+      if (deny && cc === "conjunction") return { gap: "a_denial_over_things_joined" };
+      if (cc === "disjunction" && !deny && !body.one) return { gap: "one_or_another_said_of_a_kind" };
+      const parts = [term(k, [s, ...hung, ...asRule, ...joined]), ...joined.map((a) => term(a.to))].map((pr) => ({ ...body, pred: pr }));
+      body = { [cc === "disjunction" && !deny ? "any" : "all"]: parts, joined: "said" };
+    }
     }
     if (modal.length) { for (const b of body.any ?? body.all ?? [body]) { if (b.calc || b.order) return { gap: "a_modal_on_a_sum_or_an_order", word: modal[0] }; b.bare = b.pred; b.pred = under0 + b.pred; b.can = modal.length === 1 && (cues.modals.get(modal[0]) ?? []).join() === "possibility"; } }
     for (const h of hung) {
@@ -119,6 +134,14 @@ export function formOf(m, { cues = null, polarity = null } = {}) {
   if (form.gap) return form;
   // whether the clause as a whole denies was settled where it was marked off (clauses.mjs); it is not decided twice
   const main = form.when ? form.then : form.because ? form.all[0] : form; if (polarity && !main.calc && !main.any && !main.all) main.deny = polarity === "deny";
+  // A DENIAL OVER THINGS JOINED (the clause's polarity, which the meaning itself does not carry). Of several it is said of, each is denied ("Ann or Bob is not tall": one of
+  // them is not). Of several things said of one, a denied "or" is neither; a denied "and" could be either one and is not read.
+  else if (polarity === "deny" && (main.any || main.all)) {
+    const parts = (main.any ?? main.all).map((b) => ({ ...b, deny: true }));
+    if (main.joined !== "said") { if (main.any) main.any = parts; else main.all = parts; }
+    else if (main.any) { delete main.any; main.all = parts; }
+    else if (!main.all.every((b) => b.deny)) return { gap: "a_denial_over_things_joined" };
+  }
   if (main.flip) main.deny = !main.deny; // "rarely": the rule is of the denial
   return { form };
 }
@@ -172,12 +195,19 @@ export function follows(premises, asked) {
   const beings = [...named, ...witnesses];
   if (!goal) { const all = beings.map((b) => ({ and: [atom(asked.some, b), atom(asked.pred, b)] })); if (!all.length) return { verdict: "open", used: [] }; goal = all.reduce((a, b) => ({ or: [a, b] })); }
   const fs = (list) => list.flatMap((p) => told(p.form, beings, () => some[si++ % Math.max(1, some.length)]) ?? []);
-  if (asked.who) return whoFills(premises, asked, [...named], extra, (list) => { si = 0; return fs(list); });
   const gives = (list, g) => { si = 0; try { return proves([...fs(list), ...extra], g).unsat === true; } catch { return null; } };
   si = 0; let clash; try { clash = resolve([...fs(premises), ...extra].flatMap(cnf)).unsat === true; } catch { return { verdict: "unread", gap: "search_bound_passed" }; }
   // N3: what was told cannot all hold without exception, and some of it was said as a rule ("birds fly"): the rules are defaults, and the more specific wins
-  if (clash && premises.some((p) => p.form.generic) && (asked.one || asked.every)) { const d = byDefault(premises, asked); if (d) return d; }
-  if (clash) return { verdict: "clash", used: least(premises, (l) => { si = 0; try { return resolve([...fs(l), ...extra].flatMap(cnf)).unsat === true; } catch { return false; } }).map((p) => p.id) };
+  if (clash) {
+    const core = least(premises, (l) => { si = 0; try { return resolve([...fs(l), ...extra].flatMap(cnf)).unsat === true; } catch { return false; } }), rules = core.filter((p) => p.form.generic);
+    if (!rules.length) return { verdict: "clash", used: core.map((p) => p.id) };
+    const d = asked.one || asked.every ? byDefault(premises, asked) : null; if (d && d.verdict !== "open") return d;
+    // WHAT THE CLASH DOES NOT TOUCH. The rules among the sayings that cannot all hold are rules with exceptions: nothing is drawn from them as if they had none.
+    // Everything else told still stands, and a question the clash has nothing to do with is answered from it; the rules set aside are named with the answer.
+    const r = follows(premises.filter((p) => !rules.includes(p)), asked), aside = [...new Set([...(r.setAside ?? []), ...rules.map((p) => p.id)])];
+    return ["follows", "denied", "filled"].includes(r.verdict) ? { ...r, setAside: aside } : d ?? { ...r, setAside: aside };
+  }
+  if (asked.who) return whoFills(premises, asked, [...named], extra, (list) => { si = 0; return fs(list); });
   const yes = gives(premises, goal), no = yes ? false : gives(premises, { not: goal });
   if (yes == null || no == null) return { verdict: "unread", gap: "search_bound_passed" };
   if (!yes && !no) return { verdict: "open", used: [] };
@@ -189,7 +219,11 @@ export function follows(premises, asked) {
  *  there is no other. "The oldest" is the one of whom it follows that it is more than every other named. */
 function whoFills(premises, asked, beings, extra, fs) {
   let all; try { all = fs(premises); if (resolve([...all, ...extra].flatMap(cnf)).unsat === true) return { verdict: "clash", used: premises.map((p) => p.id) }; } catch { return { verdict: "unread", gap: "search_bound_passed" }; }
-  const goalOf = (b) => { const gs = asked.most ? beings.filter((c) => c !== b).map((c) => atom(more(asked.order), `${b} | ${c}`)) : asked.order ? [atom(more(asked.order), `${b} | ${asked.than}`)] : [atom(asked.pred, b)]; if (!gs.length) return null; const g = gs.reduce((x, y) => ({ and: [x, y] })); return asked.deny ? { not: g } : g; };
+  // THE FIELD OF AN ORDER: those it was told of. "The oldest" is asked among them; one named in the talk whose age was never spoken of is not in it
+  // (of such a one nothing follows either way, and counting it would leave every "most" unanswerable once anything else had been said).
+  const field = new Set(), walk = (f) => { if (!f || typeof f !== "object") return; if (f.order === asked.order && f.one) { field.add(f.one); if (f.than) field.add(f.than); } for (const k of ["when", "then"]) walk(f[k]); for (const g of f.any ?? f.all ?? []) walk(g); };
+  if (asked.most) for (const p of premises) walk(p.form);
+  const goalOf = (b) => { if (asked.most && !field.has(b)) return null; const gs = asked.most ? beings.filter((c) => c !== b && field.has(c)).map((c) => atom(more(asked.order), `${b} | ${c}`)) : asked.order ? [atom(more(asked.order), `${b} | ${asked.than}`)] : [atom(asked.pred, b)]; if (!gs.length) return null; const g = gs.reduce((x, y) => ({ and: [x, y] })); return asked.deny ? { not: g } : g; };
   const gives = (list, g) => { try { return proves([...fs(list), ...extra], g).unsat === true; } catch { return null; } }, fillers = [];
   for (const b of beings) { if (b === asked.than) continue; const g = goalOf(b); if (!g) continue; const yes = gives(premises, g); if (yes == null) return { verdict: "unread", gap: "search_bound_passed" }; if (yes) fillers.push({ who: b, used: least(premises, (l) => gives(l, g) === true).map((p) => p.id) }); }
   if (!fillers.length) return { verdict: "open", used: [], tried: beings };
@@ -273,7 +307,7 @@ export async function answer(h, { P, engines = [], senses = null, cues = null } 
     const r = follows(premises, f.form), pk = new Map(premises.map((p) => [p.id, p]));
     if (r.verdict === "filled") { wrote.push(P.weave(h, { cell: KINDS.inference, kind: "inference", addr: addr("affirm"), of: [q.id, ...r.used.filter((id) => !pk.get(id).form.fact)], body: { key: q.body.key, polarity: "affirm", supports: [{ premises: r.used.filter((id) => !pk.get(id).form.fact).map((id) => ({ key: pk.get(id).key, polarity: pk.get(id).polarity })) }], asked: q.id, source: q.body.source, method: "search", row: "X2", by: "janus proof-search.js (each one named was tried in the asked place)", fillers: r.fillers.map((f) => ({ who: f.who, rests: f.used.filter((id) => !pk.get(id).form.fact) })), tried: r.tried, rests: r.used.filter((id) => !pk.get(id).form.fact), unread } })); continue; }
     if (r.verdict === "follows" || r.verdict === "denied") { const polarity = r.verdict === "follows" ? "affirm" : "deny";
-      wrote.push(P.weave(h, { cell: KINDS.inference, kind: "inference", addr: addr(polarity), of: [q.id, ...r.used.filter((id) => !pk.get(id).form.fact)], body: { key: q.body.key, polarity, computed: r.used.filter((id) => pk.get(id).form.fact).map((id) => { const x = pk.get(id); return { expression: x.expression, value: x.value, by: x.by, of: x.of }; }), supports: [{ premises: r.used.filter((id) => !pk.get(id).form.fact).map((id) => ({ key: pk.get(id).key, polarity: pk.get(id).polarity })) }], asked: q.id, source: q.body.source, ...(r.method === "default" ? { method: "default", row: "N3", by: "janus default-logic.js (skeptical inheritance: the more specific rule wins)", path: r.path, sign: r.sign, overridden: r.overridden } : { method: "deduction", row: f.form.every || f.form.some ? "Q2" : "X2", by: "janus proof-search.js (resolution; the steps by its proof finder)", asRule: r.used.some((id) => pk.get(id).form.generic) }), rests: r.used.filter((id) => !pk.get(id).form.fact), proof: r.proof, unread } })); }
+      wrote.push(P.weave(h, { cell: KINDS.inference, kind: "inference", addr: addr(polarity), of: [q.id, ...r.used.filter((id) => !pk.get(id).form.fact)], body: { key: q.body.key, polarity, computed: r.used.filter((id) => pk.get(id).form.fact).map((id) => { const x = pk.get(id); return { expression: x.expression, value: x.value, by: x.by, of: x.of }; }), supports: [{ premises: r.used.filter((id) => !pk.get(id).form.fact).map((id) => ({ key: pk.get(id).key, polarity: pk.get(id).polarity })) }], asked: q.id, source: q.body.source, ...(r.setAside ? { setAside: r.setAside } : {}), ...(r.method === "default" ? { method: "default", row: "N3", by: "janus default-logic.js (skeptical inheritance: the more specific rule wins)", path: r.path, sign: r.sign, overridden: r.overridden } : { method: "deduction", row: f.form.every || f.form.some ? "Q2" : "X2", by: "janus proof-search.js (resolution; the steps by its proof finder)", asRule: r.used.some((id) => pk.get(id).form.generic) }), rests: r.used.filter((id) => !pk.get(id).form.fact), proof: r.proof, unread } })); }
     else none({ verdict: r.verdict, ...(r.method ? { method: r.method } : {}), ...(r.gap ? { gaps: [{ gap: r.gap }] } : {}), ...(r.verdict === "clash" ? { clash: r.used } : {}), heard: premises.length - computed.length, unread });
   }
   return wrote;
