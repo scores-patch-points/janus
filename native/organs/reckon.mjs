@@ -22,6 +22,7 @@
 //   that a function of two handed one expression with one symbol in it is handed that symbol too; that two engines agree when their numbers are equal.
 // NOT DONE: equations said in words ("equals"), percentages, units, numbers said in several words ("twenty four"), any language whose dictionary was not handed in.
 const RELATING = new Set(["verb", "prep"]), MATH_TAGS = new Set(["arithmetic", "mathematics", "algebra", "calculus", "geometry", "number theory", "trigonometry", "mathematical analysis", "combinatorics", "statistics"]), MANY = 8;
+const SIGNS = new Set(["+", "-", "*", "/", "^"]); // DECLARED: the signs of the notation every engine handed in reads
 const OPEN = new Set(["NOUN", "VERB", "ADJ", "ADV", "PROPN", "INTJ", "X", "SYM"]);
 const lo = (s) => String(s ?? "").toLowerCase(), words = (g) => lo(g).split(/[^\p{L}\p{N}]+/u).filter(Boolean); // regex-ok: splits a gloss at whatever is not a letter or digit, in any script
 
@@ -85,19 +86,28 @@ const feat = (r, n) => r.feats?.find((f) => f.name === n)?.value ?? null;
 const symbolOf = (r) => ([...String(r.form ?? "")].length === 1 && /^\p{L}$/u.test(r.form) && r.upos !== "DET" && !feat(r, "Person") ? r.form : null); // regex-ok: one letter of any script, a mark for an unknown, not a word of the language
 
 /** readWith(rows, engine, { senses, whether }) → { toks, givers } | { gap } — the words of the sum, as this one engine's documentation names them */
-function readWith(rows, E, { senses, whether, described }) {
+function readWith(rows, E, { senses, whether, described, helpers = [] }) {
   const toks = [], givers = [], fns = E.fns;
   for (let i = 0; i < rows.length; i++) { const r = rows[i];
     let n = 0; while (rows[i + n] && OPEN.has(rows[i + n].upos) && rows[i + n].upos !== "NUM") n++;
-    let two = null; for (; described && n >= 2 && !two; n--) two = phraseOf(rows.slice(i, i + n).map((x) => x.form), { fns, arith: E.arith, senses }); n++;
+    let two = null; for (; n >= 2 && !two; n--) two = phraseOf(rows.slice(i, i + n).map((x) => x.form), { fns, arith: E.arith, senses }); n++;
     if (two && two.fns.every((f) => !f.infix)) { const said = rows.slice(i, i + n).map((x) => x.form).join(" "); toks.push({ among: two.fns }); givers.push({ word: said, names: two.fns.map((f) => f.name).join(" or "), by: two.by }); i += n - 1; continue; }
     if (r.upos === "NUM") { const v = valueOf(r, { senses }); if (v == null) return { gap: "number_unread", word: r.form }; toks.push({ num: v, syms: [], from: r.karaka === "apādāna" }); continue; }
     const sym = symbolOf(r); if (sym) { toks.push({ num: sym, syms: [sym], from: r.karaka === "apādāna" }); continue; }
+    // a word this engine has no name for, that another engine names outright AND can write out by its own documented definition ("squared" is x ^ 2):
+    // the other engine writes it out, in the notation both read, and this engine works the rest
+    const lent = helpers.filter((H) => H !== E && H.symbolic && H.defined).map((H) => ({ H, o: operationOf(r, { fns: H.fns, senses, arith: H.arith }) })).find((x) => x.o?.fn && x.H.defined(x.o.fn.name));
+    // the signs of the shared notation are every engine's: a word another engine names as one of them ("plus" is +) is written as the sign
+    const sign = helpers.filter((H) => H !== E).map((H) => ({ H, o: operationOf(r, { fns: H.fns, senses, arith: H.arith }) })).find((x) => SIGNS.has(x.o?.fn?.infix));
+    if (!lent && sign && !operationOf(r, { fns, senses, arith: E.arith })?.fn?.infix) { toks.push({ among: [{ name: sign.o.fn.name, arity: 2, infix: sign.o.fn.infix }] }); givers.push({ word: r.form, names: sign.o.fn.infix, by: `${sign.o.by}; ${sign.H.name} writes it ${sign.o.fn.infix}` }); continue; }
+    if (lent && !operationOf(r, { fns, senses, arith: E.arith })?.fn) { const { H, o } = lent; toks.push({ among: [{ name: o.fn.name, arity: 1, infix: null, macro: (t) => `(${H.symbolic(`${o.fn.name}(${t})`)})` }] }); givers.push({ word: r.form, names: o.fn.name, by: `${o.by}; written out by ${H.name} as its documentation defines it` }); continue; }
     const op = operationOf(r, { fns, senses, arith: E.arith });
     if (op?.fn) { toks.push({ among: [op.fn] }); givers.push({ word: r.form, names: op.fn.name, by: op.by }); continue; }
     const named = OPEN.has(r.upos) ? namedOf(r, { fns, senses, whether, described }) : null;
     if (named?.fns) { toks.push({ among: named.fns }); givers.push({ word: r.form, names: named.fns.map((f) => f.name).join(" or "), by: named.by }); continue; }
     if ((op?.several || named?.several) && OPEN.has(r.upos)) return { gap: "operation_contested", word: r.form, among: op?.several ?? named.several };
+    // a number said as a word that the reader did not mark as a number ("twelve"), by the dictionary's numeral for it
+    const said = valueOf(r, { senses }); if (said != null && OPEN.has(r.upos)) { toks.push({ num: said, syms: [], from: r.karaka === "apādāna" }); continue; }
     if (OPEN.has(r.upos)) return { gap: "word_names_no_operation", word: r.form };
   }
   if (!toks.some((t) => t.among) || !toks.some((t) => t.num)) return { gap: "no_sum_said" };
@@ -110,21 +120,26 @@ export async function reckon(rows, { engines, senses, whether = false }) {
   // when no engine works the sum that way, so a loose match in one engine never contests a plain reading in another
   let worked = [], tried = [];
   for (const described of [false, true]) { worked = []; tried = [];
-    for (const E of engines) { const r = await reckonWith(rows, E, { senses, whether, described }); (r.gap ? tried : worked).push({ engine: E.name, ...r }); }
+    for (const E of engines) { const r = await reckonWith(rows, E, { senses, whether, described, helpers: engines }); (r.gap ? tried : worked).push({ engine: E.name, ...r }); }
     if (worked.length) break; }
   if (!worked.length) { const first = tried.find((t) => t.gap !== "no_sum_said") ?? tried[0] ?? { gap: "no_engine_handed_in" }; return { ...first, tried }; }
-  const same = (a, b) => (a.number != null && b.number != null ? a.number === b.number : a.value === b.value);
-  if (!worked.every((w) => same(w, worked[0]))) return { gap: "operation_contested", answers: worked.map((w) => `${w.engine}: ${w.expression} = ${w.value}`), tried };
+  // two answers are one answer when their numbers are equal, or they are written alike, or an engine handed in works their difference to nothing
+  const same = async (a, b) => { if (a.number != null && b.number != null) return a.number === b.number; if (a.value === b.value) return true;
+    for (const E of engines) { try { const d = await E.evaluate(`(${a.value}) - (${b.value})`); if (!d.refused) return d.value === "0"; } catch { /* this engine cannot say */ } } return false; };
+  let agree = true; for (const w of worked) if (!(await same(w, worked[0]))) agree = false;
+  if (!agree) return { gap: "operation_contested", answers: worked.map((w) => `${w.engine}: ${w.expression} = ${w.value}`), tried };
   return { expression: worked[0].expression, value: worked[0].value, givers: worked[0].givers, engine: worked.map((w) => w.engine).join(" and "), worked: worked.map((w) => ({ engine: w.engine, expression: w.expression, value: w.value, givers: w.givers })), tried };
 }
-async function reckonWith(rows, E, { senses, whether, described }) {
-  const read = readWith(rows, E, { senses, whether, described }); if (read.gap) return read;
+async function reckonWith(rows, E, { senses, whether, described, helpers }) {
+  const read = readWith(rows, E, { senses, whether, described, helpers }); if (read.gap) return read;
   // where a word named more than one function, the sum is worked with each; the ones the engine takes must give one answer
   const open = read.toks.filter((t) => t.among?.length > 1), picks = open.reduce((acc, t) => acc.flatMap((c) => t.among.map((f) => new Map([...c, [t, f]]))), [new Map()]).slice(0, MANY * 2), got = []; let refused = null;
   // HOW FAR A FUNCTION REACHES is not settled by the order of the words: "the root of 144 plus 25" is root(144) + 25 or root(144 + 25). Both are worked.
-  const T = read.toks, reach = T.map((t, i) => i).filter((i) => T[i].among?.every((f) => !f.infix) && T[i + 1]?.num && T[i + 2]?.among?.some((f) => f.infix) && T[i + 3]);
+  const T = read.toks, after = (i) => { let k = i + 2; while (T[k]?.among?.every((f) => !f.infix && (f.arity == null || f.arity === 1)) && !T[k + 1]?.num) k++; return k; }, // past words said after their number ("x cubed")
+    reach = T.map((t, i) => i).filter((i) => T[i].among?.every((f) => !f.infix) && T[i + 1]?.num && T[after(i)]?.among?.some((f) => f.infix) && T[after(i) + 1]);
   const reaches = reach.slice(0, 3).reduce((acc, i) => acc.flatMap((c) => [c, new Set([...c, i])]), [new Set()]), readings = new Map();
   for (const wide of reaches) for (const pick of picks) { const r = await work(T.map((t, i) => (t.among ? { fn: pick.get(t) ?? t.among[0], wide: wide.has(i) } : { ...t })), E); if (!r.gap && !(whether && r.type !== "boolean")) { const k = [...wide].join(","); if (!readings.has(k)) readings.set(k, r); } }
+  if (reach.length && readings.size < reaches.length) return { gap: "reach_contested", answers: [...readings.values()].map((r) => `${r.expression} = ${r.value}`), why: "how far the function reaches was not said, and not every reading could be worked" };
   if (readings.size > 1 && ![...readings.values()].every((r) => (r.number != null ? r.number === [...readings.values()][0].number : r.value === [...readings.values()][0].value))) return { gap: "reach_contested", answers: [...readings.values()].map((r) => `${r.expression} = ${r.value}`) };
   for (const pick of picks) { const r = await work(read.toks.map((t) => (t.among ? { fn: pick.get(t) ?? t.among[0] } : { ...t })), E);
     if (r.gap && r.gap !== "engine_refused") { if (!open.length) return r; refused ??= r; continue; } if (r.gap) { refused ??= r; continue; }
@@ -134,10 +149,11 @@ async function reckonWith(rows, E, { senses, whether, described }) {
   return { ...got[0], ...(got.length > 1 ? { agreed: got.map((r) => r.expression) } : {}), givers: read.givers };
 }
 async function work(toks, E) {
-  const call = (f, as) => { const syms = [...new Set(as.flatMap((a) => a.syms))], args = as.map((a) => a.num), also = f.arity === 2 && as.length === 1 && syms.length === 1 ? [syms[0]] : [];
+  const call = (f, as) => { if (f.macro) return { num: f.macro(as[0].num), syms: as[0].syms };
+    const syms = [...new Set(as.flatMap((a) => a.syms))], args = as.map((a) => a.num), also = f.arity === 2 && as.length === 1 && syms.length === 1 ? [syms[0]] : [];
     // an engine that takes an expression with an unknown as quoted text is handed it so, written out by the engine's own definitions first
     const quoted = E.quote && syms.length ? `${f.name}(${[...as.map((a) => (a.syms.length ? JSON.stringify(E.symbolic ? E.symbolic(a.num) : a.num) : a.num)), ...also.map((x) => JSON.stringify(x))].join(", ")})` : null;
-    return { num: `${f.name}(${[...args, ...also].join(", ")})`, syms, quoted, plainOf: as.length === 1 && !also.length ? f : null }; };
+    return { num: `${f.name}(${[...args, ...also].join(", ")})`, syms, quoted, handed: as.length === 1 ? as[0].num : null, handedSyms: as.length === 1 && as[0].syms.length > 0 && !as[0].num.includes("("), plainOf: as.length === 1 && !also.length ? f : null }; };
   // a function said after its number and with none after it ("3 squared")
   for (let i = 0; i < toks.length; i++) { const t = toks[i]; if (!t.fn || t.fn.infix || toks[i + 1]?.num || !toks[i - 1]?.num) continue; if (t.fn.arity != null && t.fn.arity !== 1) continue; toks.splice(i - 1, 2, call(t.fn, [toks[i - 1]])); i--; }
   // from the last said to the first: a function takes the numbers said after it; one the engine writes between its numbers is left there when it stands between two
@@ -152,5 +168,6 @@ async function work(toks, E) {
   // the outermost function of a sum with an unknown is handed its expression as quoted text, where the engine takes it so; one that only names what to do
   // to the unknown itself ("x squared") is left to the engine's rewriting
   const expression = toks.length === 1 && toks[0].quoted && !(toks[0].plainOf && E.symbolic && E.symbolic(toks[0].num) !== toks[0].num) ? toks[0].quoted : parts.join(" ");
-  try { const v = await E.evaluate(expression); return v.refused ? { gap: "engine_refused", expression, why: String(v.refused).slice(0, 160) } : { expression, ...v, same: toks.length === 1 && toks[0].handed === v.value }; } catch (e) { return { gap: "engine_refused", expression, why: String(e?.message ?? e).slice(0, 160) }; }
+  // a function that hands back the unknown it was handed has done nothing to it, and that is not what a word for an operation says
+  try { const v = await E.evaluate(expression); if (toks.length === 1 && toks[0].handed && toks[0].handedSyms && v.value === toks[0].handed) return { gap: "engine_refused", expression, why: "it gave back the unknown it was handed" }; return v.refused ? { gap: "engine_refused", expression, why: String(v.refused).slice(0, 160) } : { expression, ...v, same: toks.length === 1 && toks[0].handed === v.value }; } catch (e) { return { gap: "engine_refused", expression, why: String(e?.message ?? e).slice(0, 160) }; }
 }
