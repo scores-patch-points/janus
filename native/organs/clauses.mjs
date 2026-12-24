@@ -117,16 +117,17 @@ export function openJanus(dir, name = "beliefs") {
   return h;
 }
 
-/** currentClauses(entries) → the clauses that stand: of those at one address only the newest, since a later cutting supersedes the earlier one */
+/** currentClauses(entries) → the clauses that stand: of those at one address only the newest, since a later cutting supersedes the earlier one; and none that was
+ *  taken back, or whose saying was */
 export function currentClauses(entries) {
-  const by = new Map(); for (const e of worded(entries)) if (e.kind === "clause") by.set(e.addr, e);
+  const by = new Map(), gone = P.takenBack(entries); for (const e of worded(entries)) if (e.kind === "clause" && !gone.has(e.id) && !gone.has(e.body.observation)) by.set(e.addr, e);
   return [...by.values()];
 }
 
 // only a statement a person made is asserted: a question asks, and the system's own saying is no new evidence for what it repeats (it would only be hearing itself)
 const entryFor = (o, rec, i, c, j, joins, prior = null) => {
   const own = o.body.source === "chat", act = o.body.act ?? "statement", barred = own ? { gap: "own_saying" } : act !== "statement" ? { gap: "not_a_statement", act } : null;
-  return { cell: "SEG·Figure", kind: "clause", addr: `clause:${o.id}:${i}:${j}`, of: [o.id, ...joins, ...(prior ? [prior.id] : [])], body: { observation: o.id, source: o.body.source, language: rec.language, record: i, act, ...c, ...(barred ? { asserted: false, gaps: [...c.gaps, barred] } : {}) } };
+  return { cell: "SEG·Figure", kind: "clause", addr: `clause:${o.id}:${i}:${j}`, of: [o.id, ...joins, ...(prior ? [prior.id] : [])], body: { observation: o.id, source: o.body.source, ...(o.body.doc ? { doc: o.body.doc, sentences: o.body.records.length } : {}), language: rec.language, record: i, act, ...c, ...(barred ? { asserted: false, gaps: [...c.gaps, barred] } : {}) } };
 };
 
 // a clause goes into the log as referents and roles; what it was said with goes beside it (aliases.mjs)
@@ -134,9 +135,9 @@ const put = (h, o, { body, ...entry }, prior = null) => writeClause(P, h, body, 
 
 /** segment(h) -> clause entries written for every observation not yet cut. */
 export function segment(h, { refer = null, only = null } = {}) {
-  const all = P.entries(h), done = new Set(all.filter((e) => e.kind === "clause").map((e) => e.body.observation));
+  const all = P.entries(h), gone = P.takenBack(all), done = new Set(all.filter((e) => e.kind === "clause").map((e) => e.body.observation));
   const wrote = [];
-  for (const o of all.filter((e) => e.kind === "observation" && !done.has(e.id) && (!only || e.body.doc === only))) {
+  for (const o of all.filter((e) => e.kind === "observation" && !gone.has(e.id) && !done.has(e.id) && (!only || e.body.doc === only))) {
     // `refer` (janus referents) may write who each pronoun or name is into the meaning; the clauses then rest on the joins it used as well
     const who = refer?.(o) ?? null;
     o.body.records.forEach((rec, i) => clausesOf(who?.[i]?.meaning ?? rec.meaning, rec.language).forEach((c, j) => wrote.push(put(h, o, entryFor(o, rec, i, c, j, who?.[i]?.of ?? [])))));

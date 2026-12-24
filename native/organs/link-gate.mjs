@@ -40,16 +40,20 @@ const weaveBatch = (P, h, batch) => {
 const keyOf = (P, x) => (typeof P.canonical === "function" ? P.canonical([x.cell, x.kind, x.addr, x.body]) : JSON.stringify([x.cell, x.kind, x.addr, x.body]));
 const once = (P, batch) => { const m = new Map(); for (const x of batch) { const k = keyOf(P, x); if (!m.has(k)) m.set(k, x); } return [...m.values()]; };
 const WOVEN_EDGES = new Set();
+// Links handed over without the log or the document are refused, not counted as none. What a link rests on is the caller's to say (`of`: entry ids); without it the
+// link says so itself.
+const given = (what, list, needs) => { const missing = Object.keys(needs).filter((k) => !needs[k]); if (missing.length && (list ?? []).some(Boolean)) throw new TypeError(`${what}: ${list.length} handed over without ${missing.join(" and ")} (nothing was written)`); return !missing.length; };
+const ground = (x) => (Array.isArray(x.of) && x.of.length ? { of: x.of } : {}), ungrounded = (x) => (Array.isArray(x.of) && x.of.length ? {} : { gaps: [{ gap: "ground_not_given" }] });
 
 /** weaveIdentityLinks: identity edges (same-head excluded, as khora's gate did). Returns how many were woven. */
 export function weaveIdentityLinks({ P, pharosDir, log, doc, edges = [] } = {}) {
-  if (!P || !doc) return 0;
+  if (!given("weaveIdentityLinks", edges, { P, doc })) return 0;
   const h = openAsJanus(P, pharosDir, log);
   declareKinds(P, h, ["identity"]);
   const batch = [];
   for (const e of edges ?? []) {
     if (!e || e.type === "same-head") continue;
-    batch.push({ cell: "SYN·Pattern", kind: "identity", addr: `${doc}:${e.a}~${e.b}:${e.type}`, body: { a: `${doc}:${e.a}`, b: `${doc}:${e.b}`, type: e.type, n: e.n ?? 1, first: e.first ?? null } });
+    batch.push({ cell: "SYN·Pattern", kind: "identity", addr: `${doc}:${e.a}~${e.b}:${e.type}`, body: { a: `${doc}:${e.a}`, b: `${doc}:${e.b}`, type: e.type, n: e.n ?? 1, first: e.first ?? null, ...ungrounded(e) }, ...ground(e) });
   }
   weaveBatch(P, h, batch);
   return batch.length;
@@ -57,7 +61,7 @@ export function weaveIdentityLinks({ P, pharosDir, log, doc, edges = [] } = {}) 
 
 /** weaveKarakaEdges: karaka edges (already deduped head|role|arg by the caller, as khora's gate did). Returns how many were woven. */
 export function weaveKarakaEdges({ P, pharosDir, log, doc, edges = [] } = {}) {
-  if (!P) return 0;
+  if (!given("weaveKarakaEdges", edges, { P })) return 0;
   const h = openAsJanus(P, pharosDir, log);
   declareKinds(P, h, ["karaka"]);
   const batch = [];
@@ -73,13 +77,13 @@ export function weaveKarakaEdges({ P, pharosDir, log, doc, edges = [] } = {}) {
 
 /** weaveBindings: pronoun bindings (presence + guesses, as khora's gate did). Returns how many were woven. */
 export function weaveBindings({ P, pharosDir, log, doc, bindings = [] } = {}) {
-  if (!P || !doc) return 0;
+  if (!given("weaveBindings", bindings, { P, doc })) return 0;
   const h = openAsJanus(P, pharosDir, log);
   declareKinds(P, h, ["binding"]);
   const batch = [];
   for (const b of bindings ?? []) {
     if (!b) continue;
-    batch.push({ cell: "CON·Figure", kind: "binding", addr: `bind:${doc}:${b.at?.[0] ?? ""}`, body: { pronoun: b.pronoun, ref: b.ref, agreement: b.agreement ?? {}, at: b.at ?? null } });
+    batch.push({ cell: "CON·Figure", kind: "binding", addr: `bind:${doc}:${b.at?.[0] ?? ""}`, body: { pronoun: b.pronoun, ref: b.ref, agreement: b.agreement ?? {}, at: b.at ?? null, ...ungrounded(b) }, ...ground(b) });
   }
   const unique = once(P, batch);
   weaveBatch(P, h, unique);

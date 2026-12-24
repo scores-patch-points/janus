@@ -13,10 +13,10 @@ export const KINDS = Object.freeze({ "janus.mention_link": "CON·Figure", "janus
 const featsOf = (f) => { const o = {}; if (!f || f === "_") return o; if (typeof f === "object") return f; for (const kv of String(f).split("|")) { const [k, v] = kv.split("="); if (k) o[k] = v; } return o; };
 const ANAPHOR = new Set(["PRON", "DET"]);
 
-/** layerOf(P, h, doc) → khora's current layer for one document: sentences with their rows (from the log's blobs), and the standing mentions */
+/** layerOf(P, h, doc) → khora's current layer for one document, without what was taken back or was seen in a sentence that was: sentences with their rows (from the log's blobs), and the standing mentions */
 export function layerOf(P, h, doc) {
-  const newest = new Map();
-  for (const e of P.entries(h)) if ((e.kind === "khora.sentence" || e.kind === "khora.mention") && e.addr.startsWith(`sha256:${doc}#`) && !(newest.get(e.addr)?.at > e.at)) newest.set(e.addr, e);
+  const newest = new Map(), all = P.entries(h), gone = P.takenBack(all), lost = new Set(all.filter((e) => e.kind === "khora.sentence" && gone.has(e.id)).map((e) => e.id)); // the log keeps `of` sorted: a place in it says nothing
+  for (const e of all) if (!gone.has(e.id) && !(e.kind === "khora.mention" && e.of.some((id) => lost.has(id))) && (e.kind === "khora.sentence" || e.kind === "khora.mention") && e.addr.startsWith(`sha256:${doc}#`) && !(newest.get(e.addr)?.at > e.at)) newest.set(e.addr, e);
   const sentences = [], mentions = [];
   for (const e of newest.values()) {
     const m = /#s(\d+)(?:t(.+):(written|unwritten))?$/.exec(e.addr); // regex-ok: a log address
@@ -83,7 +83,7 @@ export function offersOf({ sentences, mentions }, { reach, who = "third" }) {
 export function depositLinks({ P, dir, doc }, { links, unbound = {}, rung, dials }) {
   const h = P.open("reading", { dir, writer: WRITER });
   for (const [name, cell] of Object.entries(KINDS)) if (!P.hasKind(h, name)) P.weave(h, { cell: "DEF·Figure", kind: "kind", addr: `kind:${name}`, body: { name, cell } });
-  const have = new Map(); for (const e of P.entries(h)) if (e.kind === "janus.mention_link" && e.body.doc === doc && !(have.get(e.addr)?.at > e.at)) have.set(e.addr, e);
+  const have = new Map(), all = P.entries(h), gone = P.takenBack(all); for (const e of all) if (!gone.has(e.id) && e.kind === "janus.mention_link" && e.body.doc === doc && !(have.get(e.addr)?.at > e.at)) have.set(e.addr, e);
   const batch = [], seen = new Set(); let added = 0, withdrawn = 0, unchanged = 0;
   for (const l of links) {
     const addr = `link:${l.from}~${l.to}`, prior = have.get(addr); seen.add(addr);
@@ -101,7 +101,7 @@ export function depositLinks({ P, dir, doc }, { links, unbound = {}, rung, dials
 export function depositPossibilities({ P, dir, doc }, possible) {
   const h = P.open("reading", { dir, writer: WRITER });
   if (!P.hasKind(h, "janus.possibilities")) P.weave(h, { cell: "DEF·Figure", kind: "kind", addr: "kind:janus.possibilities", body: { name: "janus.possibilities", cell: KINDS["janus.possibilities"] } });
-  const have = new Map(); for (const e of P.entries(h)) if (e.kind === "janus.possibilities" && e.body.doc === doc && !(have.get(e.addr)?.at > e.at)) have.set(e.addr, e);
+  const have = new Map(), all = P.entries(h), gone = P.takenBack(all); for (const e of all) if (!gone.has(e.id) && e.kind === "janus.possibilities" && e.body.doc === doc && !(have.get(e.addr)?.at > e.at)) have.set(e.addr, e);
   const batch = []; let unchanged = 0;
   for (const x of possible) { const addr = `possible:${x.from}`, prior = have.get(addr), hash = createHash("sha256").update(JSON.stringify(x.candidates)).digest("hex");
     if (prior?.body.hash === hash) { unchanged++; continue; }

@@ -25,7 +25,7 @@ export function wordnetTies(pairs, { zip = process.env.WORDNET_ZIP } = {}) {
 
 /** makeWordTies({ grammar: { rowsOf }, lexicon: { get, want }, wordnet: { "pos|a|b": { r, synset } } }) */
 export function makeWordTies({ grammar: G, lexicon: lex, wordnet: WN = {} }) {
-  const parsed = new Map();
+  const parsed = new Map(), unread = new Map(); // unread: definitions the reader failed on, with why. A failure is not a definition that says nothing
   function headsOfGloss(gloss, pos) {
     const k = pos + gloss; if (parsed.has(k)) return parsed.get(k);
     let heads = [];
@@ -33,7 +33,7 @@ export function makeWordTies({ grammar: G, lexicon: lex, wordnet: WN = {} }) {
       const rows = G.rowsOf(gloss), root = rows.find((r) => r.head === 0);
       const joined = root ? rows.filter((r) => r.head === root.id && ["conj", "appos", "parataxis"].includes(String(r.deprel).split(":")[0])) : [];
       heads = [root, ...joined].filter((r) => r && r.upos === (pos === "verb" ? "VERB" : "NOUN")).map((r) => String(r.lemma).toLowerCase()); // regex-ok: UD part-of-speech names
-    } catch { /* a definition the parser cannot read says nothing */ }
+    } catch (e) { unread.set(gloss, String(e?.message ?? e)); }
     parsed.set(k, heads); return heads;
   }
   const senses = (w, pos) => (lex.get(w) ?? []).filter((e) => e.pos === pos).flatMap((e) => e.senses);
@@ -53,7 +53,7 @@ export function makeWordTies({ grammar: G, lexicon: lex, wordnet: WN = {} }) {
       const rows = G.rowsOf(segment), root = rows.find((r) => r.head === 0), word = (r) => [r.lemma, r.form].some((x) => String(x).toLowerCase() === b);
       const at = root && (word(root) ? root : rows.find((r) => r.head === root.id && String(r.deprel).split(":")[0] === "conj" && word(r)));
       if (at) { const own = rows.filter((r) => r.head === at.id && !ALT.has(String(r.deprel).split(":")[0])); out = !own.length ? "same" : at === root ? "kind" : null; }   // a kind only when the word is the definition's own head
-    } catch { /* a definition the reader cannot read says nothing */ }
+    } catch (e) { unread.set(segment, String(e?.message ?? e)); }
     bareCache.set(k, out); return out;
   }
   function bare(a, b, pos) {
@@ -79,10 +79,11 @@ export function makeWordTies({ grammar: G, lexicon: lex, wordnet: WN = {} }) {
     if (ab.length && ba.length) return { v: "SAME-IF", options: [{ ids: [`meaning:${a}:wiktionary-${ab[0].i + 1}:${b}`, `meaning:${b}:wiktionary-${ba[0].i + 1}:${a}`], text: `${a} #${ab[0].i + 1} and ${b} #${ba[0].i + 1} each say the other` }] };
     if (ab.length || ba.length) return { v: "KIND", dir: ab.length ? "narrower" : "broader", why: ab.length ? `${a} is said to be a ${b}` : `${b} is said to be a ${a}` };
     if (w0?.r === "narrower" || w0?.r === "broader") return { v: "KIND", dir: w0.r, why: `WordNet: ${w0.synset}` };
-    return { v: "OPEN" };
+    const failed = [...senses(a, pos), ...senses(b, pos)].map((s) => String(s.gloss ?? "")).filter((g) => g && [...unread.keys()].some((x) => g.includes(x)));
+    return { v: "OPEN", ...(failed.length ? { gaps: [{ gap: "definitions_unread", count: failed.length, why: [...new Set(unread.values())].slice(0, 3) }] } : {}) };
   }
   /** the definitions heads of a word's first senses, for walking verb definitions (depth is the caller's) */
   const defines = (w, pos, n = 3) => senses(w, pos).slice(0, n).flatMap((s) => (s.gloss ? headsOfGloss(s.gloss, pos) : []));
   const glosses = (w, pos) => senses(w, pos).map((s) => s.gloss).filter(Boolean);
-  return { slot, defines, glosses, want: (words) => lex.want(words) };
+  return { slot, defines, glosses, unread: () => new Map(unread), want: (words) => lex.want(words) };
 }
