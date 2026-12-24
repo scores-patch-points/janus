@@ -78,3 +78,10 @@ test("how many: a count told and a count asked are read from the clause's own ro
   const gave = { nodes: [n("a", "Tom", "PROPN"), n("b", "give", "VERB"), n("e", "Mary", "PROPN"), n("c", "2", "NUM"), n("d", "apple", "NOUN")], arcs: [arc("b", "a", "nsubj", "kartṛ"), arc(null, "b", "root"), arc("b", "e", "iobj", "sampradāna"), arc("d", "c", "nummod"), arc("b", "d", "obj", "karman")], markers: [] };
   assert.equal(quantityOf(gave).plain, false, "a count with more to it (given to someone) is not a plain count of what one has");
 });
+test("a bare common noun in a clause that marks no number anywhere is read as its kind; where number is marked, a bare singular is one thing", () => {
+  const n = (key, lemma, upos, feats = {}) => ({ key, lemma, upos, feats: Object.entries(feats).map(([name, value]) => ({ name, value })), markers: [] });
+  const arcs = [{ from: "b", to: "a", rel: "nsubj", karaka: "kartṛ" }, { from: null, to: "b", rel: "root" }];
+  assert.deepEqual(formOf({ nodes: [n("a", "犬", "NOUN"), n("b", "動物", "NOUN")], markers: [], arcs }).form, { every: "犬", pred: "動物", deny: false, generic: true });
+  assert.deepEqual(formOf({ nodes: [n("a", "ポチ", "PROPN"), n("b", "犬", "NOUN")], markers: [], arcs }).form, { one: "ポチ", pred: "犬", deny: false }, "a name is one, in any language");
+  assert.deepEqual(formOf({ nodes: [n("a", "dog", "NOUN", { Number: "Sing" }), n("b", "animal", "NOUN", { Number: "Sing" })], markers: [], arcs }).form, { one: "dog", pred: "animal", deny: false });
+});
