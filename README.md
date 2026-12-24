@@ -44,3 +44,7 @@ A reader asks the hyperlexicon over loopback HTTP, never by import. Start it on 
     node native/organs/hyperlexicon/door.mjs --bin <HyperlexiconBin dir> --port 11450
 
 A reader finds it at `HL_DOOR` (default `http://127.0.0.1:11450`); with none running, a read names the gap `hyperlexicon_unanswered`. `--log <logDir> --zen <zenodotusRoot>` serves a full log instead of the binary store.
+
+## Licence
+
+[PolyForm Noncommercial 1.0.0](LICENSE): free for personal use, research, teaching, charities and public bodies; not for commercial use.
