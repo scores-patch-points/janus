@@ -1,0 +1,164 @@
+// janus/native/organs/clauses.mjs — SEG·Figure: A STAND-IN, kept outside Penelope. From each stored EOT record's MEANING layer only (never surface, words in order, or parser
+// rows), every clause is marked off with the part of the meaning that belongs to it. Which marks count comes from UD relation and feature names, never from a word list.
+// Handed in by whoever runs janus, with no default (janus looks for no other repo):
+//   env: PHAROS_LIB (the log library's module), needed only to open, segment or write a log; FOLD_SUPPORT_AUX (support-aux.json: which auxiliaries only carry
+//        tense), needed only when a clause is carried by a helper. Either one missing where it is needed is a refusal.
+//        FOLD_MOOD_MARKING (mood-marking.json), optional: without it a clause with no mood anywhere on it is not asserted, and says that is unmeasured.
+//        FOLD_HELPER_MOOD (helper-mood.json), optional: without it a clause carried by a helper with no mood is not asserted, and says that is unmeasured.
+import { referentIds } from "./referents.mjs";
+import { worded, writeClause, keyDigest } from "./aliases.mjs";
+const need = (name, how) => { const v = process.env[name]; if (!v) throw new Error(`set ${name}: ${how}`); return v; };
+const P = process.env.PHAROS_LIB ? await import(process.env.PHAROS_LIB) : new Proxy({}, { get: () => need("PHAROS_LIB", "the file URL of the log library's module") });
+// which auxiliaries only carry tense, per language: measured from treebanks, never a word typed here
+const { readFileSync } = await import("node:fs");
+let support_ = null;
+const supportAux = () => (support_ ??= JSON.parse(readFileSync(need("FOLD_SUPPORT_AUX", "the measured support-aux.json"), "utf8")).languages);
+
+// which languages never write the indicative, measured from their treebanks: there a missing mood says nothing
+const UNMARKED = process.env.FOLD_MOOD_MARKING ? JSON.parse(readFileSync(process.env.FOLD_MOOD_MARKING, "utf8")).languages : null;
+// helpers a language never writes a mood on, counted from its treebanks, each marked a hedge or not by the reader's grammar pack (Panini reading/helper-mood.mjs):
+// under one of these the missing mood says nothing, and the grammar's mark decides
+const HELPERS = process.env.FOLD_HELPER_MOOD ? JSON.parse(readFileSync(process.env.FOLD_HELPER_MOOD, "utf8")).languages : null;
+// the UD values of VerbForm that are not finite, and the classes of word that can be what is predicated: closed sets of the annotation, declared
+const NONFINITE = new Set(["Inf", "Ger", "Conv", "Sup", "Vnoun", "Part"]), PREDICATIVE = new Set(["VERB", "AUX", "ADJ"]);
+
+const CLAUSAL = new Set(["conj", "ccomp", "xcomp", "advcl", "acl", "csubj", "parataxis"]);
+const CORE = new Set(["kartṛ", "karman", "sampradāna"]);
+// the core arguments of a verb, by UD relation: a negative word ON one of them denies the clause ("No one shall be held", "Nobody came", "gave no book"), where
+// one on an adjunct does not ("with no fuss"). The same rule Zenodotus chat/engine.mjs clauseNegated reads.
+const CORE_ARGUMENT = new Set(["nsubj", "obj", "iobj"]);
+const kind = (rel) => String(rel).split(":")[0];
+const feat = (x, name) => x?.feats?.find((f) => f.name === name)?.value ?? null;
+const negative = (x) => feat(x, "Polarity") === "Neg" || feat(x, "PronType") === "Neg";
+// a discourse element ("No, ...", "Yes, ...") answers something said before; it is not this clause's own negation (UD: discourse)
+const own = (rel) => kind(rel) !== "discourse";
+const verbal = (n) => n.upos === "VERB" || n.upos === "AUX";
+
+/** clausesOf(meaning) -> [{ meaning, key, polarity, asserted, relation, gaps }] — one for the main clause, each coordinated clause and each embedded one. */
+export function clausesOf(m, language) {
+  const node = new Map(m.nodes.map((n) => [n.key, n])), marker = new Map(m.markers.map((x) => [x.key, x]));
+  const out = (k) => m.arcs.filter((a) => a.from === k);
+  const root = m.arcs.find((a) => !a.from && kind(a.rel) === "root");
+  if (!root) return [];
+  const rootIsPred = (k) => k === root.to;
+  // a coordinated verb heads its own clause; a coordinated noun ("Dana and Omar") stays inside the clause it is part of
+  const isClause = (a) => CLAUSAL.has(kind(a.rel)) && (kind(a.rel) !== "conj" || verbal(node.get(a.to)) || out(a.to).some((b) => b.panini === "kartṛ"));
+  const found = [];
+  const walkAll = (k, relation, underRoot) => { found.push({ pred: k, relation, underRoot }); const seek = (x) => { for (const a of out(x)) { if (isClause(a)) walkAll(a.to, kind(a.rel), rootIsPred(k)); else seek(a.to); } }; seek(k); };
+  walkAll(root.to, "root", false);
+
+  return found.map(({ pred, relation, underRoot }) => {
+    const head = node.get(pred), gaps = [];
+    const marks = (n) => n.markers.map((k) => marker.get(k)).filter(Boolean);
+    const headMarks = marks(head);
+    // the word carrying tense and mood: the predicate when finite, else its first finite auxiliary or copula
+    const carrier = feat(head, "VerbForm") === "Fin" ? head : headMarks.find((x) => ["aux", "cop"].includes(kind(x.rel)) && feat(x, "VerbForm") === "Fin") ?? null;
+    // a helper that only carries tense ("did not sign") is no part of what is claimed: its tense is already in the key. Any other helper ("might sign") stays.
+    const support = carrier && carrier !== head && feat(head, "VerbForm") !== "Fin" && supportAux()[language]?.support[String(carrier.lemma).toLowerCase()] ? carrier : null;
+    if (carrier && carrier !== head && feat(head, "VerbForm") === "Inf" && !supportAux()[language]) gaps.push({ gap: "support_aux_unmeasured", language: language ?? null });
+    // a coordinated clause is its own claim, so it is not part of the clause it hangs on; an embedded clause IS part of what the outer one says
+    const kids = (k) => out(k).filter((a) => !(kind(a.rel) === "conj" && isClause(a)));
+    let denied = headMarks.some((x) => own(x.rel) && negative(x)) || feat(head, "Polarity") === "Neg";
+    const negativeDet = (k) => marks(node.get(k)).some((x) => kind(x.rel) === "det" && negative(x)) || out(k).some((a) => kind(a.rel) === "det" && negative(node.get(a.to)));
+    denied ||= out(pred).some((a) => CORE_ARGUMENT.has(kind(a.rel)) && (negative(node.get(a.to)) || negativeDet(a.to)));
+    const nodes = [], arcs = [{ from: null, to: pred, rel: "root", cell: root.cell, panini: "kriyā" }], markers = [];
+    const take = (k) => {
+      const n = node.get(k); nodes.push(n); markers.push(...marks(n));
+      for (const a of kids(k)) { if (k === pred && own(a.rel) && negative(node.get(a.to)) && !CORE.has(a.panini)) { denied = true; continue; } arcs.push(a); take(a.to); }
+    };
+    take(pred);
+    // IDENTITY: the meaning itself, written the same way whatever order or node names it came with. Left out only: negation (it is the polarity), and the marks of HOW a role
+    // was expressed rather than what it is (a passive auxiliary, the case word on a core role, voice, verb form, agreement on the predicate and its auxiliaries).
+    // a total quantifier on this word ("all members", "everyone"): what is cut inside it widens what is spoken of (parthood.mjs). Read from UD features, not from words.
+    const total = (n) => feat(n, "PronType") === "Tot" || marks(n).some((x) => kind(x.rel) === "det" && feat(x, "PronType") === "Tot");
+    // the claim as a tree, the one thing both the key and parthood.mjs are written from
+    const tree = (k, role) => {
+      const n = node.get(k), isHead = k === pred;
+      const skip = isHead ? new Set(["Voice", "VerbForm", "Mood", "Person", "Number", "Tense"]) : new Set();
+      const feats = n.feats.filter((f) => !skip.has(f.name) && f.name !== "Polarity").map((f) => `${f.name}=${f.value}`).sort();
+      const markers = marks(n).filter((x) => !(isHead && negative(x)) && !(isHead && x === support) && x.rel !== "aux:pass" && !(kind(x.rel) === "case" && CORE.has(role))).map((x) => `${kind(x.rel)}:${x.lemma}`).sort();
+      const children = kids(k).filter((a) => !(isHead && negative(node.get(a.to)) && !CORE.has(a.panini))).map((a) => { const r = a.panini ?? kind(a.rel); return { role: r, rel: a.rel, node: tree(a.to, r) }; });
+      return { lemma: n.lemma, upos: n.upos, feats, markers, total: total(n), children };
+    };
+    const written = (t) => JSON.stringify([t.lemma, t.upos, t.feats, t.markers, t.children.map((c) => `${c.role}>${written(c.node)}`).sort()]);
+    const identity = { tense: feat(carrier, "Tense"), tree: tree(pred, null) };
+    const key = JSON.stringify([identity.tense, written(identity.tree)]);
+    const isAssertive = relation === "root" || (relation === "conj" && underRoot);
+    // in a language that never writes the indicative, a predicate with no mood on it or its helpers and not marked non-finite is taken as stated, and says it
+    // was assumed (assertion_assumed): a command written without a mood mark is not told apart here
+    const helpers = headMarks.filter((x) => ["aux", "cop"].includes(kind(x.rel)));
+    const unmooded = ![head, ...helpers].some((x) => feat(x, "Mood")) && (PREDICATIVE.has(head.upos) || helpers.some((x) => kind(x.rel) === "cop")) && !NONFINITE.has(feat(carrier ?? head, "VerbForm"));
+    const assumed = unmooded && !!UNMARKED?.[language]?.neverIndicative;
+    // a clause carried by a finite helper with no mood ("Everyone shall …"): where the table lists the helper, a hedge ("may") states nothing and any other one states
+    // the clause, and says it was taken as stated. A helper the table does not list is left as it was. The helper stays in the key: "shall X" is not "X".
+    const bare = carrier && carrier !== head && !feat(carrier, "Mood") ? String(carrier.lemma).toLowerCase() : null;
+    const helper = bare ? HELPERS?.[language]?.helpers[bare] ?? null : null;
+    const stated = helper?.hedge === false;
+    const finite = (!!carrier && feat(carrier, "Mood") === "Ind") || assumed || stated;
+    if (!isAssertive) gaps.push({ gap: "embedded", relation });
+    else if (assumed) gaps.push({ gap: "assertion_assumed", language });
+    else if (stated) gaps.push({ gap: "assertion_assumed", language, helper: bare });
+    else if (!finite) {
+      gaps.push({ gap: "not_asserted", ...(helper?.hedge ? { hedge: bare } : {}) });
+      if (unmooded && !UNMARKED) gaps.push({ gap: "mood_marking_unmeasured", language: language ?? null });
+      if (bare && !HELPERS) gaps.push({ gap: "helper_mood_unmeasured", language: language ?? null });
+      if (helper && helper.hedge === null) gaps.push({ gap: "hedges_unread", language: language ?? null, helper: bare });
+    }
+    if (relation === "conj" && !out(pred).some((a) => a.panini === "kartṛ")) gaps.push({ gap: "shared_subject_unread" });
+    const clause = { meaning: { nodes, markers, arcs }, key, polarity: denied ? "deny" : "affirm", asserted: isAssertive && finite && !gaps.some((g) => !["shared_subject_unread", "support_aux_unmeasured", "assertion_assumed"].includes(g.gap)), relation, gaps };
+    // the tree is for comparing claims; it is not enumerable, so an entry written from a clause does not carry it (the meaning already says it)
+    return Object.defineProperty(clause, "identity", { value: identity, enumerable: false });
+  });
+}
+
+export function openJanus(dir, name = "beliefs") {
+  const h = P.open(name, { dir, writer: "janus" });
+  if (!P.hasKind(h, "clause")) P.weave(h, { cell: "DEF·Figure", kind: "kind", addr: "kind:clause", body: { name: "clause", cell: "SEG·Figure" } });
+  return h;
+}
+
+/** currentClauses(entries) → the clauses that stand: of those at one address only the newest, since a later cutting supersedes the earlier one; and none that was
+ *  taken back, or whose saying was */
+export function currentClauses(entries) {
+  const by = new Map(), gone = P.takenBack(entries); for (const e of worded(entries)) if (e.kind === "clause" && !gone.has(e.id) && !gone.has(e.body.observation)) by.set(e.addr, e);
+  return [...by.values()];
+}
+
+// only a statement a person made is asserted: a question asks, and the system's own saying is no new evidence for what it repeats (it would only be hearing itself)
+const entryFor = (o, rec, i, c, j, joins, prior = null) => {
+  const own = o.body.source === "chat", act = o.body.act ?? "statement", barred = own ? { gap: "own_saying" } : act !== "statement" ? { gap: "not_a_statement", act } : null;
+  return { cell: "SEG·Figure", kind: "clause", addr: `clause:${o.id}:${i}:${j}`, of: [o.id, ...joins, ...(prior ? [prior.id] : [])], body: { observation: o.id, source: o.body.source, ...(o.body.doc ? { doc: o.body.doc, sentences: o.body.records.length } : {}), language: rec.language, record: i, act, ...c, ...(barred ? { asserted: false, gaps: [...c.gaps, barred] } : {}) } };
+};
+
+// a clause goes into the log as referents and roles; what it was said with goes beside it (aliases.mjs)
+const put = (h, o, { body, ...entry }, prior = null) => writeClause(P, h, body, entry, { prior, doc: o.body.doc ?? null });
+
+/** segment(h) -> clause entries written for every observation not yet cut. */
+export function segment(h, { refer = null, only = null } = {}) {
+  const all = P.entries(h), gone = P.takenBack(all), done = new Set(all.filter((e) => e.kind === "clause").map((e) => e.body.observation));
+  const wrote = [];
+  for (const o of all.filter((e) => e.kind === "observation" && !gone.has(e.id) && !done.has(e.id) && (!only || e.body.doc === only))) {
+    // `refer` (janus referents) may write who each pronoun or name is into the meaning; the clauses then rest on the joins it used as well
+    const who = refer?.(o) ?? null;
+    o.body.records.forEach((rec, i) => clausesOf(who?.[i]?.meaning ?? rec.meaning, rec.language).forEach((c, j) => wrote.push(put(h, o, entryFor(o, rec, i, c, j, who?.[i]?.of ?? [])))));
+  }
+  return wrote;
+}
+
+/** resegment(h, o, { records, refer }) -> { wrote, cut, held } — ONLY the records named are cut again (who is who has changed under them). A clause whose
+ *  meaning and whose joins still stand is left as it is; the rest are superseded at the same address. */
+export function resegment(h, o, { records, refer, stands = (a, b) => a === b }) {
+  const have = new Map(currentClauses(P.entries(h)).filter((e) => e.body.observation === o.id).map((e) => [e.addr, e]));
+  const who = refer(o, records), wrote = []; let cut = 0, held = 0;
+  for (const i of [...records].sort((a, b) => a - b)) {
+    const rec = o.body.records[i], found = clausesOf(who[i]?.meaning ?? rec.meaning, rec.language), joins = who[i]?.of ?? [];
+    if (found.length !== [...have.values()].filter((e) => e.body.record === i).length) throw new Error(`record ${i} cuts into another number of clauses than before`);
+    found.forEach((c, j) => {
+      cut++; const prior = have.get(`clause:${o.id}:${i}:${j}`), next = entryFor(o, rec, i, c, j, joins, prior);
+      const same = (prior.body.filed ?? prior.body.key) === (prior.body.filed ? keyDigest(next.body.key) : next.body.key) && prior.body.polarity === next.body.polarity && prior.body.asserted === next.body.asserted && referentIds(prior.body.meaning) === referentIds(next.body.meaning) && joins.every((x) => prior.of.some((y) => stands(y, x)));
+      if (same) { held++; return; }
+      wrote.push(put(h, o, next, prior));
+    });
+  }
+  return { wrote, cut, held };
+}
