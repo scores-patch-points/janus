@@ -115,3 +115,15 @@ test("one or another said of one, and one of them denied: the other follows; a d
   assert.equal(follows(P(or), one("sam", "singer")).verdict, "open", "FALSIFIER: the or alone settles neither half");
   assert.equal(follows(P({ all: [one("sam", "baker", true), one("sam", "singer", true)], joined: "said" }), one("sam", "singer")).verdict, "denied");
 });
+test("who did it somewhere did it: a plainer saying follows from a fuller one, never the other way, and not where leaving out claims more", () => {
+  const n = (key, lemma, upos, feats = {}) => ({ key, lemma, upos, feats: Object.entries(feats).map(([name, value]) => ({ name, value })) }), the = (to, feats = { Definite: "Def" }) => ({ key: `d${to}`, lemma: "the", rel: "det", attachedTo: to, feats: Object.entries(feats).map(([name, value]) => ({ name, value })) });
+  const arc = (from, to, rel, karaka = null) => ({ from, to, rel, karaka }), sell = (extra = [], arcs = [], marks = [], verb = "sell") => ({ nodes: [n("v", verb, "VERB"), n("f", "farmer", "NOUN"), n("c", "corn", "NOUN"), ...extra], markers: [the("f"), ...marks], arcs: [arc(null, "v", "root"), arc("v", "f", "nsubj", "kartṛ"), arc("v", "c", "obj", "karman"), ...arcs] });
+  const market = [n("m", "market", "NOUN")], onCorn = sell(market, [arc("c", "m", "nmod", "adhikaraṇa")]), onVerb = sell(market, [arc("v", "m", "obl", "adhikaraṇa")]), plain = sell(), ask = (told, asked, polarity = "affirm") => { const t = formOf(told, { polarity }), q = formOf(asked); return follows([{ id: "p", ...t }], q.form, q.less).verdict; };
+  assert.equal(ask(onCorn, plain), "follows", "wherever the reader hangs the place"); assert.equal(ask(onVerb, plain), "follows"); assert.equal(ask(plain, onVerb), "open", "nobody said where");
+  assert.equal(ask(plain, onVerb, "deny"), "denied", "who did not sell it did not sell it there"); assert.equal(ask(onVerb, plain, "deny"), "open", "they may have sold it elsewhere");
+  assert.equal(ask(sell(market, [arc("c", "m", "nmod", "adhikaraṇa")], [the("c", { PronType: "Tot" })]), plain), "open", "every ... at the market is not every one");
+  assert.equal(ask(sell([...market, n("t", "tall", "ADJ", { Degree: "Sup" })], [arc("c", "m", "nmod"), arc("c", "t", "amod")]), sell([n("t", "tall", "ADJ", { Degree: "Sup" })], [arc("c", "t", "amod")])), "open", "the tallest there is not the tallest");
+  assert.equal(ask(sell([n("r", "red", "ADJ")], [arc("c", "r", "amod")]), plain), "open", "a describing word is never left out");
+  const refuse = (more, arcs) => ({ nodes: [n("v", "refuse", "VERB"), n("f", "farmer", "NOUN"), n("s", "sell", "VERB"), ...more], markers: [the("f")], arcs: [arc(null, "v", "root"), arc("v", "f", "nsubj", "kartṛ"), arc("v", "s", "xcomp"), ...arcs] });
+  assert.equal(ask(refuse(market, [arc("s", "m", "obl")]), refuse([], [])), "open", "who refused to sell there may sell");
+});
