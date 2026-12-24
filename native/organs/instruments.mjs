@@ -17,11 +17,16 @@ export function mathjsInstrument(engine) {
       for (let i = 1; i < w.length - 1 && !found; i++) { const tail = w.slice(i).join(" "); try { const node = engine.parse(tail), syms = node.filter((n) => n.isSymbolNode).map((n) => n.name);
           if (node.isOperatorNode && syms.length && syms.every((x) => x === "x") && PROBES.every((x) => engine.equal(node.evaluate({ x }), engine[d.name](x)) === true)) found = tail; } catch { /* not an expression */ } }
       if (found) { defs.set(d.name, found); break; } } }
+  const takesExpr = new Set(docs.filter((d) => d.syntax.some((x) => x.startsWith(`${d.name}(expr`))).map((d) => d.name));
   return { name: `mathjs ${engine.version}`, fns: functionsOf(docs), arith: MATHJS_ARITH, quote: true,
     // an expression that holds an unknown is not worked to a number: math.js rewrites it (its simplify). A function math.js's own documentation defines in its
     // own notation ("The square of x is x * x.") is first written out by that definition, so "square(x)" is "x ^ 2" and can be differentiated.
     symbolic(text) { return engine.simplify(engine.parse(text).transform((n) => (n.isFunctionNode && defs.has(n.fn?.name) && n.args.length === 1 ? engine.parse(defs.get(n.fn.name)).transform((y) => (y.isSymbolNode && y.name === "x" ? new engine.ParenthesisNode(n.args[0]) : y)) : n))).toString(); },
-    evaluate(expression) { let v; try { v = engine.evaluate(expression); } catch (e) { if (!String(e?.message).startsWith("Undefined symbol")) throw e; return { value: this.symbolic(expression), type: "other" }; }
+    defined: (name) => defs.has(name),
+    evaluate(expression) { let v; try { v = engine.evaluate(expression); } catch (e) { if (!String(e?.message).startsWith("Undefined symbol")) throw e;
+        // rewritten, not worked: if a function that takes a whole expression (its documentation calls the argument `expr`) is still standing, nothing was done
+        const out = this.symbolic(expression), undone = engine.parse(out).filter((n) => n.isFunctionNode && takesExpr.has(n.fn?.name)).map((n) => n.fn.name);
+        return undone.length ? { refused: `${undone[0]} was left standing: ${out}` } : { value: out, type: "other" }; }
       if (v && typeof v === "object" && v.isNode) return { value: engine.simplify(v).toString(), type: "other" }; return { value: engine.format(v, { precision: 14, lowerExp: -9, upperExp: 15 }), type: typeof v === "boolean" ? "boolean" : typeof v === "number" ? "number" : "other", ...(typeof v === "number" ? { number: v } : {}) }; } };
 }
 /** doorInstrument(address of a python-door.py) → the instrument, or throws when the door does not answer */

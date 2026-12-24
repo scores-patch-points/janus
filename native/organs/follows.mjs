@@ -237,7 +237,7 @@ export async function answer(h, { P, engines = [], senses = null, cues = null } 
     if (!sum.gap) { wrote.push(P.weave(h, { cell: KINDS.inference, kind: "inference", addr: addr("affirm"), of: [q.id], body: { key: q.body.key, polarity: "affirm", supports: [{ premises: [] }], asked: q.id, source: q.body.source, method: "computation", row: "Q1", by: sum.engine, expression: sum.expression, value: sum.value, givers: sum.givers, worked: sum.worked, tried: sum.tried } })); continue; }
     // X2, Q2: a claim that is asked, from what the asker said
     // a sum was said but not worked (a word no engine reads, a reach both ways): that is the answer; the numbers are not then reasoned about as beings
-    if (!["no_sum_said", "no_engine_handed_in"].includes(sum.gap) && rec?.meaning.nodes.some((x) => x.upos === "NUM")) { none({ verdict: "unread", gaps: [{ sum }] }); continue; }
+    if (["operation_contested", "reach_contested", "engine_refused", "not_a_yes_or_no"].includes(sum.gap) || (!["no_sum_said", "no_engine_handed_in"].includes(sum.gap) && rec?.meaning.nodes.some((x) => x.upos === "NUM"))) { none({ verdict: "unread", gaps: [{ sum }] }); continue; }
     // Q1 over what was told: HOW MANY of a thing someone has, from the numbers told of each one asked about; several asked about together are added by an engine
     const qa = quantityOf(q.body.meaning, { senses });
     if (qa?.asked) { const mine = clauses.filter((c) => c.body.asserted && c.body.relation === "root" && c.body.source === q.body.source), told = mine.map((c) => ({ c, t: quantityOf(c.body.meaning, { senses }) })).filter((x) => x.t && !x.t.asked && x.t.thing === qa.thing);
