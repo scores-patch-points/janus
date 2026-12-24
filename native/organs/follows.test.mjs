@@ -134,3 +134,12 @@ test("what a thing named was said to be: the asking word read as what is said, t
   const q3 = { nodes: [n("w", "who", "PRON", { PronType: "Int" }), n("a", "man", "NOUN")], markers: [cop("a")], arcs: [{ from: "a", to: "w", rel: "nsubj", karaka: "kartṛ" }, { from: null, to: "a", rel: "root" }] };
   const r3 = follows(P({ one: "socrates", pred: "man", deny: false }, { one: "man", pred: "odd", deny: false }), formOf(q3).form); assert.equal(r3.place, undefined); assert.deepEqual(r3.fillers.map((x) => x.who), ["socrates"]);
 });
+test("round 2: an asking adverb hung on a thing named asks what was said of that very thing (\"when is my birthday?\")", () => {
+  const n = (key, lemma, upos, feats = {}) => ({ key, lemma, upos, feats: Object.entries(feats).map(([name, value]) => ({ name, value })), markers: [] });
+  const q = { nodes: [n("w", "when", "ADV", { PronType: "Int" }), n("m", "my", "PRON", { Person: "1", PronType: "Prs" }), n("b", "birthday", "NOUN")], markers: [{ key: "c", attachedTo: "b", upos: "AUX", rel: "cop", lemma: "be" }], arcs: [{ from: "b", to: "w", rel: "advmod", karaka: "kāla" }, { from: "b", to: "m", rel: "nmod:poss" }, { from: null, to: "b", rel: "root" }] };
+  const f = formOf(q).form; assert.equal(f.saidOnly, true); assert.equal(f.ofOne, "birthday(nmod:my)");
+  const r = follows(P({ one: "birthday(nmod:my)", pred: "march", deny: false }), f); assert.equal(r.place, "said"); assert.deepEqual(r.fillers.map((x) => x.who), ["march"]);
+  // FALSIFIER: with a doing in it ("when did Tom leave?") it is still a place this organ does not fill
+  const q2 = { nodes: [n("w", "when", "ADV", { PronType: "Int" }), n("t", "tom", "PROPN"), n("l", "leave", "VERB")], markers: [], arcs: [{ from: "l", to: "w", rel: "advmod" }, { from: "l", to: "t", rel: "nsubj", karaka: "kartṛ" }, { from: null, to: "l", rel: "root" }] };
+  assert.equal(formOf(q2).gap, "asks_what_fills_a_place");
+});
