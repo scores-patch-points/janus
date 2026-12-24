@@ -1,6 +1,6 @@
 // follows.test.mjs — what follows from told forms, by proof-search.js. Run: node --test native/organs/follows.test.mjs
 import { test } from "node:test"; import assert from "node:assert/strict";
-import { follows, formOf } from "./follows.mjs";
+import { follows, formOf, quantityOf } from "./follows.mjs";
 const P = (...forms) => forms.map((form, i) => ({ id: `p${i}`, form }));
 const one = (who, pred, deny = false) => ({ one: who, pred, deny }), every = (kind, pred, deny = false) => ({ every: kind, pred, deny });
 test("it follows, its denial follows, or neither: and the answer rests on the fewest premises that give it", () => {
@@ -32,7 +32,8 @@ test("a clause's EOT meaning becomes a form by roles and features; an asking wor
   const rain = { nodes: [n("i", "it", "PRON"), n("r", "rain", "VERB"), n("g", "ground", "NOUN"), n("w", "wet", "ADJ")], markers: [{ key: "m", lemma: "if", rel: "mark", attachedTo: "r", feats: [] }, { key: "d", lemma: "the", rel: "det", attachedTo: "g", feats: [{ name: "Definite", value: "Def" }] }], arcs: [{ from: "r", to: "i", rel: "nsubj", karaka: "kartṛ" }, { from: "w", to: "r", rel: "advcl", karaka: "hetu" }, { from: "w", to: "g", rel: "nsubj", karaka: "kartṛ" }, { from: null, to: "w", rel: "root" }] };
   assert.equal(formOf(rain).gap, "no_reasoning_cues");
   assert.deepEqual(formOf(rain, { cues: { connectives: new Map([["if", ["condition"]]]) } }).form, { when: { one: "it", pred: "rain", deny: false }, then: { one: "the ground", pred: "wet", deny: false }, unless: false });
-  assert.equal(formOf(rain, { cues: { connectives: new Map([["if", ["cause"]]]) } }).gap, "connective_not_a_condition");
+  assert.equal(formOf(rain, { cues: { connectives: new Map([["if", ["temporal", "condition"]]]) } }).gap, "connective_not_a_condition", "a word with two senses is not taken as either");
+  const bc = formOf(rain, { cues: { connectives: new Map([["if", ["cause"]]]) } }).form; assert.equal(bc.because, true); assert.equal(bc.all.length, 2, "a reason: both are said to be so");
 });
 test("N3: sayings of kinds that cannot all hold are taken as rules, and the more specific wins; where neither is, nothing follows", () => {
   const rule = (kind, pred, deny = false) => ({ every: kind, pred, deny, generic: true });
@@ -61,4 +62,19 @@ test("puzzles: who fills the place, one of two, and an order that carries over",
   assert.deepEqual(follows(ages, who("old", { order: "old", most: true })).fillers.map((f) => f.who), ["alice"]);
   assert.equal(follows(P(older("alice", "bob"), older("carol", "bob")), who("old", { order: "old", most: true })).verdict, "open", "FALSIFIER: two each older than a third: which is oldest was not told");
   assert.equal(follows(P(older("alice", "bob"), older("bob", "alice")), older("alice", "bob")).verdict, "clash");
+});
+test("a modal makes another claim than the bare one; only what is so can be so", () => {
+  const may = { one: "tom", pred: "may: leave", bare: "leave", can: false, deny: false }, might = { one: "tom", pred: "might: leave", bare: "leave", can: true, deny: false };
+  assert.equal(follows(P(may), one("tom", "leave")).verdict, "open", "FALSIFIER: 'Tom may leave' does not give 'Tom leaves'");
+  assert.equal(follows(P(may), may).verdict, "follows");
+  assert.equal(follows(P(one("tom", "leave")), might).verdict, "follows"); assert.equal(follows(P(one("tom", "leave")), may).verdict, "open", "'may' can also be a permission: nothing is drawn");
+});
+test("how many: a count told and a count asked are read from the clause's own roles", () => {
+  const n = (key, lemma, upos, feats = []) => ({ key, lemma, upos, feats }), arc = (from, to, rel, karaka = null) => ({ from, to, rel, karaka });
+  const has = { nodes: [n("a", "Tom", "PROPN"), n("b", "have", "VERB"), n("c", "3", "NUM"), n("d", "apple", "NOUN")], arcs: [arc("b", "a", "nsubj", "kartṛ"), arc(null, "b", "root"), arc("d", "c", "nummod"), arc("b", "d", "obj", "karman")], markers: [] };
+  assert.deepEqual(quantityOf(has), { pred: "have", of: ["tom"], thing: "apple", plain: true, value: "3" });
+  const ask = { nodes: [n("h", "how", "ADV", [{ name: "PronType", value: "Int" }]), n("m", "many", "ADJ"), n("d", "apple", "NOUN"), n("a", "Tom", "PROPN"), n("e", "Mary", "PROPN"), n("b", "have", "VERB")], arcs: [arc("m", "h", "advmod"), arc("d", "m", "amod"), arc("b", "d", "obj", "karman"), arc("b", "a", "nsubj", "kartṛ"), arc("a", "e", "conj", "kartṛ"), arc(null, "b", "root")], markers: [] };
+  assert.deepEqual(quantityOf(ask), { pred: "have", of: ["tom", "mary"], thing: "apple", plain: true, asked: true });
+  const gave = { nodes: [n("a", "Tom", "PROPN"), n("b", "give", "VERB"), n("e", "Mary", "PROPN"), n("c", "2", "NUM"), n("d", "apple", "NOUN")], arcs: [arc("b", "a", "nsubj", "kartṛ"), arc(null, "b", "root"), arc("b", "e", "iobj", "sampradāna"), arc("d", "c", "nummod"), arc("b", "d", "obj", "karman")], markers: [] };
+  assert.equal(quantityOf(gave).plain, false, "a count with more to it (given to someone) is not a plain count of what one has");
 });
