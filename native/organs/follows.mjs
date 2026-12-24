@@ -209,6 +209,8 @@ export async function answer(h, { P, engines = [], senses = null, cues = null } 
     if (engines.length && senses && rec) { try { sum = await reckon(rowsOf(rec), { engines, senses, whether }); } catch (e) { sum = { gap: "reckoning_failed", why: String(e?.message ?? e).slice(0, 160) }; } }
     if (!sum.gap) { wrote.push(P.weave(h, { cell: KINDS.inference, kind: "inference", addr: addr("affirm"), of: [q.id], body: { key: q.body.key, polarity: "affirm", supports: [{ premises: [] }], asked: q.id, source: q.body.source, method: "computation", row: "Q1", by: sum.engine, expression: sum.expression, value: sum.value, givers: sum.givers, worked: sum.worked, tried: sum.tried } })); continue; }
     // X2, Q2: a claim that is asked, from what the asker said
+    // a sum was said but not worked (a word no engine reads, a reach both ways): that is the answer; the numbers are not then reasoned about as beings
+    if (!["no_sum_said", "no_engine_handed_in"].includes(sum.gap) && rec?.meaning.nodes.some((x) => x.upos === "NUM")) { none({ verdict: "unread", gaps: [{ sum }] }); continue; }
     const f = formOf(q.body.meaning, { cues, polarity: q.body.polarity });
     if (f.gap) { none({ verdict: "unread", gaps: [f, ...(sum.gap === "no_sum_said" ? [] : [{ sum }])] }); continue; }
     const said = clauses.filter((c) => c.body.asserted && c.body.relation === "root" && c.body.source === q.body.source), premises = [], unread = [];

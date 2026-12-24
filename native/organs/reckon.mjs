@@ -64,14 +64,16 @@ export function namedOf({ form, lemma }, { fns, senses, whether = false, describ
   const verb = ws.some((w) => (senses(w) ?? []).some((x) => x.pos === "verb" && (x.tags ?? []).some((t) => MATH_TAGS.has(t)))); // only a verb of mathematics is taken as the word a description opens with ("Differentiate f ...")
   if (!whether && verb && opens.length && opens.length <= MANY) return { fns: opens, by: `the engine's description of ${opens.map((f) => f.name).join(", ")}` };
   if (!described) return whether && own.length ? { fns: [own[0]], by: "the engine's own name for it" } : null;
-  const within = plainest([...new Set([...own, ...opens, ...[...fns.values()].filter((f) => words(f.first).some((x) => ws.includes(x)))])]);
+  const within = plainest([...new Set([...own, ...opens, ...[...fns.values()].filter((f) => words(f.first).some((x) => ws.includes(x)))])], ws, senses);
   return !within.length ? null : within.length > MANY ? { several: within.map((f) => f.name) } : { fns: within, by: `the engine's description of ${within.map((f) => f.name).join(", ")}` };
 }
-/** of functions described with the same word, the ones described most plainly: one whose description (after its first word, the engine's verb) holds all the
- *  words of another's and more ("the inverse sine of a value" beside "the sine of a value") is the other with something added, and was not what was said */
-const plainest = (list) => { const w = new Map(list.map((f) => [f, new Set(words(f.first).slice(1))])), inside = (a, b) => w.get(a).size < w.get(b).size && [...w.get(a)].every((x) => w.get(b).has(x)); return list.filter((f) => !list.some((g) => g !== f && w.get(g).size && inside(g, f))); };
+/** of functions described with the same word, the ones that describe it plainly: where one description has the word bare ("the sine of x") and another has
+ *  a word of an open class put before it ("the inverse sine", "the hyperbolic sine"), the second is the word with something added, and was not what was said.
+ *  DECLARED: CLOSED, the dictionary's parts of speech that add nothing to a word they stand before; a description's first word is the engine's verb. */
+const CLOSED = new Set(["article", "det", "prep", "particle", "conj", "pron"]);
+const plainest = (list, ws, senses) => { const bare = (f) => { const w = words(f.first), i = w.findIndex((x) => ws.includes(x)); return i <= 1 || (senses(w[i - 1]) ?? []).some((x) => CLOSED.has(x.pos)); }, plain = list.filter(bare); return plain.length ? plain : list; };
 /** phraseOf(words said together, { fns }) → every function whose description's first sentence holds them together ("square root"), or null */
-export function phraseOf(said, { fns, arith = null }) { const p = said.map(lo).join(" "), hit = [...fns.values()].filter((f) => (!arith || arith.has(f.category)) && ` ${words(f.first).join(" ")} `.includes(` ${p} `)); hit.splice(0, hit.length, ...plainest(hit)); return hit.length && hit.length <= MANY ? { fns: hit, by: `the engine's description of ${hit.map((f) => f.name).join(" and ")}` } : null; }
+export function phraseOf(said, { fns, arith = null, senses = () => [] }) { const p = said.map(lo).join(" "), hit = [...fns.values()].filter((f) => (!arith || arith.has(f.category)) && ` ${words(f.first).join(" ")} `.includes(` ${p} `)); hit.splice(0, hit.length, ...plainest(hit, [lo(said[0])], senses)); return hit.length && hit.length <= MANY ? { fns: hit, by: `the engine's description of ${hit.map((f) => f.name).join(" and ")}` } : null; }
 
 /** valueOf(row, { senses }) → a numeral string | null */
 function valueOf(r, { senses }) {
@@ -87,7 +89,7 @@ function readWith(rows, E, { senses, whether, described }) {
   const toks = [], givers = [], fns = E.fns;
   for (let i = 0; i < rows.length; i++) { const r = rows[i];
     let n = 0; while (rows[i + n] && OPEN.has(rows[i + n].upos) && rows[i + n].upos !== "NUM") n++;
-    let two = null; for (; described && n >= 2 && !two; n--) two = phraseOf(rows.slice(i, i + n).map((x) => x.form), { fns, arith: E.arith }); n++;
+    let two = null; for (; described && n >= 2 && !two; n--) two = phraseOf(rows.slice(i, i + n).map((x) => x.form), { fns, arith: E.arith, senses }); n++;
     if (two && two.fns.every((f) => !f.infix)) { const said = rows.slice(i, i + n).map((x) => x.form).join(" "); toks.push({ among: two.fns }); givers.push({ word: said, names: two.fns.map((f) => f.name).join(" or "), by: two.by }); i += n - 1; continue; }
     if (r.upos === "NUM") { const v = valueOf(r, { senses }); if (v == null) return { gap: "number_unread", word: r.form }; toks.push({ num: v, syms: [], from: r.karaka === "apādāna" }); continue; }
     const sym = symbolOf(r); if (sym) { toks.push({ num: sym, syms: [sym], from: r.karaka === "apādāna" }); continue; }
