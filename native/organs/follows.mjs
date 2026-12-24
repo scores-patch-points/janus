@@ -140,6 +140,14 @@ function told(f, beings, fresh) {
   const w = fresh(); return [{ and: [atom(f.some, w), lit(f.pred, w, f.deny)] }];
 }
 
+/** THE LINES A PROOF RESTS ON, and no others: what was handed to the search and never drawn on (the ways an order goes, written out for every pair named) is
+ *  not part of the argument. Lines are kept when the last line reaches them through what each line cites (a cited sub-proof keeps all its lines), then renumbered. */
+function onlyUsed(proof) {
+  const keep = new Set(), walk = (n) => { if (keep.has(n)) return; keep.add(n); for (const r of proof[n - 1].refs ?? []) { if (Array.isArray(r)) { for (let i = r[0]; i <= r[1]; i++) walk(i); } else walk(r); } };
+  walk(proof.length); const no = new Map([...keep].sort((a, b) => a - b).map((n, i) => [n, i + 1]));
+  return proof.filter((_, i) => keep.has(i + 1)).map((l) => ({ ...l, refs: (l.refs ?? []).map((r) => (Array.isArray(r) ? r.map((x) => no.get(x)) : no.get(r))) }));
+}
+
 /** follows(premises: [{ id, form }], asked: form) → { verdict: "follows" | "denied" | "open" | "clash" | "unread", used, proof } */
 export function follows(premises, asked) {
   let n = 0; const witnesses = [], fresh = () => { const w = `${NAMELESS}${++n}`; witnesses.push(w); return w; };
@@ -175,7 +183,7 @@ export function follows(premises, asked) {
   if (!yes && !no) return { verdict: "open", used: [] };
   const g = yes ? goal : { not: goal }, used = least(premises, (l) => gives(l, g) === true);
   si = 0; let proof = null; try { proof = findProof([...fs(used), ...extra], g); } catch { proof = null; }
-  return { verdict: (yes ? !asked.deny : asked.deny) ? "follows" : "denied", holds: yes, used: used.map((p) => p.id), proof: proof ? proof.map((l) => ({ says: show(l.f), by: l.rule, from: l.refs ?? [], depth: l.depth ?? 0 })) : null };
+  return { verdict: (yes ? !asked.deny : asked.deny) ? "follows" : "denied", holds: yes, used: used.map((p) => p.id), proof: proof ? onlyUsed(proof).map((l) => ({ says: show(l.f), by: l.rule, from: l.refs ?? [], depth: l.depth ?? 0 })) : null };
 }
 /** whoFills: each one named is tried in the asked place. The ones of whom it follows are the answer; that it follows of no other NAMED one is said, never that
  *  there is no other. "The oldest" is the one of whom it follows that it is more than every other named. */
