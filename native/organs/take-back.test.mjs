@@ -49,3 +49,8 @@ test("a definition the parser failed on is not read as one that says nothing", (
   const down = ties(() => { throw new Error("parser down"); }), empty = ties(() => []);
   assert.equal(down.slot("buy", "obtain", "verb").gaps[0].gap, "definitions_unread"); assert.equal(down.unread().size, 1); assert.deepEqual(empty.slot("buy", "obtain", "verb"), { v: "OPEN" });
 });
+test("where a record says what a word nobody had met was taken for, the claim is cut from that meaning and the record keeps what was typed", needs, () => {
+  const w = heard(), typed = { ...eot("dawg", "sleep"), taken: { took: [{ from: "dawgs", to: "dogs" }], meaning: eot("dog", "sleep").meaning } };
+  const obs = P.weave(w.k, { cell: "INS·Figure", kind: "observation", addr: "obs:1", body: { source: "x", act: "statement", doc: "cd", language: "eng", records: [typed], gaps: [] } });
+  const [c] = segment(w.j, { only: "cd" }), lemmas = c.body.meaning.nodes.map((n) => n.lemma); assert.ok(lemmas.includes("dog") && !lemmas.includes("dawg")); assert.equal(P.entries(w.j).find((e) => e.id === obs.id).body.records[0].meaning.nodes.some((n) => n.lemma === "dawg"), true);
+});
