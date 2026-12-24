@@ -9,6 +9,11 @@ janus owns the **Relate** mode of the Fold's three-body spine: khora
 *Relates* (what follows from the record), penelope *Generates* (the artifact,
 the record, the mouth).
 
+## Talking with Elinor
+There is one way: `node chat.mjs` in an installed Elinor ([scores-patch-points/elinor](https://github.com/scores-patch-points/elinor)). No repo holds Elinor: she is the instance that joins the parts, and she is the hub of every capacity. Every saying goes through Khōra, Janus and Penelope by that instance's one Pharos log. A chat page found anywhere else (the-fold, foldchat, holodeck, Tekne's story page run by itself) is not her.
+
+Here, Janus answers what was asked from what was said: `native/organs/follows.mjs` (a claim, by `proof-search.js`) and `native/organs/reckon.mjs` (a sum, by the engine handed in: math.js in `native/vendor/mathjs`). Both read the log and write `inference` entries to it for Penelope to weigh.
+
 ## What it hosts
 
 The reasoning closure moved out of the khora (`JANUS-EXTRACTION.md`, 2026-10-04):
