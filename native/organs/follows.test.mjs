@@ -78,3 +78,18 @@ test("how many: a count told and a count asked are read from the clause's own ro
   const gave = { nodes: [n("a", "Tom", "PROPN"), n("b", "give", "VERB"), n("e", "Mary", "PROPN"), n("c", "2", "NUM"), n("d", "apple", "NOUN")], arcs: [arc("b", "a", "nsubj", "kartṛ"), arc(null, "b", "root"), arc("b", "e", "iobj", "sampradāna"), arc("d", "c", "nummod"), arc("b", "d", "obj", "karman")], markers: [] };
   assert.equal(quantityOf(gave).plain, false, "a count with more to it (given to someone) is not a plain count of what one has");
 });
+test("a bare common noun in a clause that marks no number anywhere is read as its kind; where number is marked, a bare singular is one thing", () => {
+  const n = (key, lemma, upos, feats = {}) => ({ key, lemma, upos, feats: Object.entries(feats).map(([name, value]) => ({ name, value })), markers: [] });
+  const arcs = [{ from: "b", to: "a", rel: "nsubj", karaka: "kartṛ" }, { from: null, to: "b", rel: "root" }];
+  assert.deepEqual(formOf({ nodes: [n("a", "犬", "NOUN"), n("b", "動物", "NOUN")], markers: [], arcs }).form, { every: "犬", pred: "動物", deny: false, generic: true });
+  assert.deepEqual(formOf({ nodes: [n("a", "ポチ", "PROPN"), n("b", "犬", "NOUN")], markers: [], arcs }).form, { one: "ポチ", pred: "犬", deny: false }, "a name is one, in any language");
+  assert.deepEqual(formOf({ nodes: [n("a", "dog", "NOUN", { Number: "Sing" }), n("b", "animal", "NOUN", { Number: "Sing" })], markers: [], arcs }).form, { one: "dog", pred: "animal", deny: false });
+});
+test("a proof shows the lines it rests on and no others, and each line cites lines that are there", () => {
+  const older = (a, b) => ({ one: a, pred: "old", deny: false, order: "old", than: b });
+  const a = follows(P(older("ann", "bob"), older("bob", "cy"), older("cy", "dee"), { if: [{ one: "it", pred: "rain", deny: false }], then: { one: "street", pred: "wet", deny: false } }), older("ann", "cy"));
+  assert.equal(a.verdict, "follows");
+  assert.ok(a.proof.length < 12, `the ways the order goes for pairs never drawn on are left out (${a.proof.length} lines)`);
+  a.proof.forEach((l, i) => l.from.flat().forEach((r) => assert.ok(Number.isInteger(r) && r >= 1 && r <= i, `line ${i + 1} cites an earlier line`)));
+  assert.ok(a.proof.slice(0, -1).every((l, i) => a.proof.some((m) => m.from.flat().includes(i + 1) || m.from.some((r) => Array.isArray(r) && r[0] <= i + 1 && i + 1 <= r[1]))), "every line but the last is drawn on");
+});
