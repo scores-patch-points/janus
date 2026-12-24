@@ -133,6 +133,10 @@ const entryFor = (o, rec, i, c, j, joins, prior = null) => {
 // a clause goes into the log as referents and roles; what it was said with goes beside it (aliases.mjs)
 const put = (h, o, { body, ...entry }, prior = null) => writeClause(P, h, body, entry, { prior, doc: o.body.doc ?? null });
 
+// A record may carry what a word nobody had met was taken for (`taken`: whoever holds beliefs decided it before the saying was logged, and says so in an entry of their own). The claim is cut from that meaning; what was typed
+// stays in the record beside it. It is on the observation itself, so whichever process cuts the saying first cuts the same claim.
+const meant = (rec) => rec.taken?.meaning ?? rec.meaning;
+
 /** segment(h) -> clause entries written for every observation not yet cut. */
 export function segment(h, { refer = null, only = null } = {}) {
   const all = P.entries(h), gone = P.takenBack(all), done = new Set(all.filter((e) => e.kind === "clause").map((e) => e.body.observation));
@@ -140,7 +144,7 @@ export function segment(h, { refer = null, only = null } = {}) {
   for (const o of all.filter((e) => e.kind === "observation" && !gone.has(e.id) && !done.has(e.id) && (!only || e.body.doc === only))) {
     // `refer` (janus referents) may write who each pronoun or name is into the meaning; the clauses then rest on the joins it used as well
     const who = refer?.(o) ?? null;
-    o.body.records.forEach((rec, i) => clausesOf(who?.[i]?.meaning ?? rec.meaning, rec.language).forEach((c, j) => wrote.push(put(h, o, entryFor(o, rec, i, c, j, who?.[i]?.of ?? [])))));
+    o.body.records.forEach((rec, i) => clausesOf(who?.[i]?.meaning ?? meant(rec), rec.language).forEach((c, j) => wrote.push(put(h, o, entryFor(o, rec, i, c, j, who?.[i]?.of ?? [])))));
   }
   return wrote;
 }
@@ -151,7 +155,7 @@ export function resegment(h, o, { records, refer, stands = (a, b) => a === b }) 
   const have = new Map(currentClauses(P.entries(h)).filter((e) => e.body.observation === o.id).map((e) => [e.addr, e]));
   const who = refer(o, records), wrote = []; let cut = 0, held = 0;
   for (const i of [...records].sort((a, b) => a - b)) {
-    const rec = o.body.records[i], found = clausesOf(who[i]?.meaning ?? rec.meaning, rec.language), joins = who[i]?.of ?? [];
+    const rec = o.body.records[i], found = clausesOf(who[i]?.meaning ?? meant(rec), rec.language), joins = who[i]?.of ?? [];
     if (found.length !== [...have.values()].filter((e) => e.body.record === i).length) throw new Error(`record ${i} cuts into another number of clauses than before`);
     found.forEach((c, j) => {
       cut++; const prior = have.get(`clause:${o.id}:${i}:${j}`), next = entryFor(o, rec, i, c, j, joins, prior);
