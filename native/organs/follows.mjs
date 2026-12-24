@@ -22,6 +22,12 @@
 //   sense `default` ("usually") or `default_negative` ("rarely": the rule is of the denial), is said AS A RULE. While everything told can hold together it
 //   is reasoned with as if it had no exception, and the answer says it rests on a rule. When what was told cannot all hold, the sayings become a skeptical
 //   inheritance network and the more specific rule wins (Tweety the penguin does not fly); where neither is more specific, nothing follows.
+// MODALS (M1, M2). A helping verb the cue table reads as a modal ("may", "must", "should", "will") makes another claim than the bare one: "Tom may leave"
+//   does not say that Tom leaves. Only a word with the one sense `possibility` licenses a step: what is so can be so. The others wait for their organs.
+// BECAUSE. A clause hung by a connective whose one sense is `cause` says both are so; the reason is kept on the form and nothing more is drawn from it.
+// HOW MANY (Q1 over what was told). quantityOf reads a count told of someone ("Tom has 3 apples") and a count asked ("how many apples do Tom and Mary
+//   have?"); the answer is the told number, or an engine's sum of each one's, said to be read that way. A told saying that may have changed a count
+//   (another verb, more to it) stops the answer, and is named.
 // PUZZLES (X2 by search). "Who ...?" asks which one fills the place of the one it is said of: every one named is tried, and the answer is each of whom it
 //   follows, with what it rests on. Several it is said of, joined by "or" or "and" (the cue table's coordinators), are one of them at least, or each.
 //   A comparative (Degree=Cmp) with the one it is compared to is a tie in an order; what an order is (it carries over; no two are each more than the other)
@@ -33,7 +39,7 @@
 //   DECLARED: in that network a saying with "every" is a link like any other (the network has no strict links).
 import { proves, findProof, resolve, cnf } from "./proof-search.js";
 import { inherits } from "./default-logic.js";
-import { reckon } from "./reckon.mjs";
+import { reckon, valueOf } from "./reckon.mjs";
 import { currentClauses } from "./clauses.mjs";
 import { worded } from "./aliases.mjs";
 
@@ -61,6 +67,9 @@ export function formOf(m, { cues = null, polarity = null } = {}) {
     // a sentence adverb the cue table gives the sense `default` ("usually") is not part of what is said: it says the saying holds as a rule
     const asRule = out.filter((a) => node.get(a.to).upos === "ADV" && (cues?.adverbs?.get(lo(node.get(a.to).lemma)) ?? []).some((x) => x === "default" || x === "default_negative"));
     const ruleDenies = asRule.filter((a) => cues.adverbs.get(lo(node.get(a.to).lemma)).includes("default_negative")).length % 2 === 1;
+    // a helping verb the cue table reads as a modal ("may", "must", "will") says how the saying holds, not that it does: what is said under it is another
+    // claim than the bare one. Only where the table gives the word one sense, possibility, is anything drawn: what is so, can be so (follows).
+    const modal = marks(k).filter((x) => base(x.rel) === "aux" && cues?.modals?.has(lo(x.lemma))).map((x) => lo(x.lemma)).sort(), under0 = modal.length ? `${modal.join("+")}: ` : "";
     const under = (x, acc = new Set()) => { acc.add(x); for (const a of m.arcs) if (a.from === x && !acc.has(a.to)) under(a.to, acc); return acc; };
     let body;
     // a clause said of a NUMBER ("97 is prime", "17 times 3 is more than 50") is a sum: whether it holds is for the engines (reckon.mjs), wherever in the reasoning it stands
@@ -91,10 +100,13 @@ export function formOf(m, { cues = null, polarity = null } = {}) {
     else body = { one: kind, pred, deny };
     if (asRule.length && body.every) { body.generic = true; body.flip = ruleDenies; } else if (asRule.length) return { gap: "a_rule_said_of_one", word: lo(node.get(asRule[0].to).lemma) };
     }
+    if (modal.length) { for (const b of body.any ?? body.all ?? [body]) { if (b.calc || b.order) return { gap: "a_modal_on_a_sum_or_an_order", word: modal[0] }; b.bare = b.pred; b.pred = under0 + b.pred; b.can = modal.length === 1 && (cues.modals.get(modal[0]) ?? []).join() === "possibility"; } }
     for (const h of hung) {
       const mk = marks(h.to).find((x) => base(x.rel) === "mark"), senses = mk ? cues?.connectives?.get(lo(mk.lemma)) ?? null : null;
       if (!mk) return { gap: "hung_clause_unmarked" };
       if (!cues) return { gap: "no_reasoning_cues", word: lo(mk.lemma) };
+      // "because": both are said to be so, and the one is given as the reason of the other (the reason is kept; nothing is drawn from it yet)
+      if (senses?.length === 1 && senses[0] === "cause") { const why = at(h.to); if (why.gap) return why; body = { all: [body, why], because: true }; continue; }
       if (!senses || senses.length !== 1 || !["condition", "condition_negative"].includes(senses[0])) return { gap: "connective_not_a_condition", word: lo(mk.lemma), senses: senses ?? [] };
       const when = at(h.to); if (when.gap) return when;
       body = { when, then: body, unless: senses[0] === "condition_negative" };
@@ -104,7 +116,7 @@ export function formOf(m, { cues = null, polarity = null } = {}) {
   const form = at(head);
   if (form.gap) return form;
   // whether the clause as a whole denies was settled where it was marked off (clauses.mjs); it is not decided twice
-  const main = form.when ? form.then : form; if (polarity && !main.calc) main.deny = polarity === "deny";
+  const main = form.when ? form.then : form.because ? form.all[0] : form; if (polarity && !main.calc && !main.any && !main.all) main.deny = polarity === "deny";
   if (main.flip) main.deny = !main.deny; // "rarely": the rule is of the denial
   return { form };
 }
@@ -118,10 +130,10 @@ export const MAX_ORDERED = 7; // declared bound: an order is written out for eve
 function told(f, beings, fresh) {
   if (f.when) { const a = told(f.when, beings, fresh), c = told(f.then, beings, fresh); if (a.length !== 1 || c.length !== 1) return null; return [{ imp: [f.unless ? { not: a[0] } : a[0], c[0]] }]; }
   if (f.calc) return [lit(f.pred, SUM, f.deny)];
-  if (f.any || f.all) { const parts = (f.any ?? f.all).map((g) => told(g, beings, fresh)); if (parts.some((x) => !x || x.length !== 1)) return null; return f.all ? parts.flat() : [parts.map((x) => x[0]).reduce((a, b) => ({ or: [a, b] }))]; }
+  if (f.any || f.all) { const parts = (f.any ?? f.all).map((g) => told(g, beings, fresh)); if (parts.some((x) => !x || (f.any && x.length !== 1))) return null; return f.all ? parts.flat() : [parts.map((x) => x[0]).reduce((a, b) => ({ or: [a, b] }))]; }
   if (f.order && f.one) return f.most ? beings.filter((b) => b !== f.one).map((b) => lit(more(f.order), `${f.one} | ${b}`, f.deny)) : [lit(more(f.order), `${f.one} | ${f.than}`, f.deny)];
   if (f.fact) return [lit(f.fact, SUM, !f.holds)];
-  if (f.one) return [lit(f.pred, f.one, f.deny)];
+  if (f.one) return [lit(f.pred, f.one, f.deny), ...(f.can && !f.deny ? [{ imp: [atom(f.bare, f.one), atom(f.pred, f.one)] }] : [])];
   if (f.every) return beings.map((b) => ({ imp: [atom(f.every, b), lit(f.pred, b, f.deny)] }));
   const w = fresh(); return [{ and: [atom(f.some, w), lit(f.pred, w, f.deny)] }];
 }
@@ -135,6 +147,7 @@ export function follows(premises, asked) {
   if (asked.when) return { verdict: "unread", gap: "a_condition_asked" };
   if (asked.calc) return { verdict: "unread", gap: "a_sum_no_engine_worked" };
   if (asked.any || asked.all) return { verdict: "unread", gap: "a_joined_saying_asked" };
+  if (asked.can && asked.one) extra.push({ imp: [atom(asked.bare, asked.one), atom(asked.pred, asked.one)] });
   // what an order IS, written out for the beings named: if a is more than b and b more than c, a is more than c; and no two are each more than the other
   const os = new Set(); for (const p of premises) orders(p.form, os); orders(asked, os);
   if (os.size) { if (named.size > MAX_ORDERED) return { verdict: "unread", gap: "too_many_to_order" }; const B = [...named];
@@ -187,6 +200,20 @@ function byDefault(premises, asked) {
 function least(list, still) { let keep = [...list]; for (const p of list) { const without = keep.filter((x) => x !== p); if (still(without)) keep = without; } return keep; }
 export const show = (f) => (f.atom ? f.atom : f.bot ? "a contradiction" : f.not ? `not (${show(f.not)})` : f.and ? `(${show(f.and[0])}) and (${show(f.and[1])})` : f.or ? `(${show(f.or[0])}) or (${show(f.or[1])})` : `if (${show(f.imp[0])}) then (${show(f.imp[1])})`);
 
+/** quantityOf(meaning) → { pred, of: [names], thing, value | asked } | null — a clause that says, or asks, HOW MANY of a thing the one(s) it is said of have:
+ *  the thing is what the clause acts on (karman, or the object), and its number is a numeral hung on it, or an asking word under it ("how many"). */
+export function quantityOf(m, { senses = null } = {}) {
+  const node = new Map(m.nodes.map((n) => [n.key, n])), head = m.nodes.find((n) => !m.arcs.some((a) => a.to === n.key && node.has(a.from)))?.key; if (!head) return null;
+  const out = (k) => m.arcs.filter((a) => a.from === k), s = out(head).find((a) => a.karaka === "kartṛ") ?? out(head).find((a) => base(a.rel) === "nsubj"), o = out(head).find((a) => a.karaka === "karman") ?? out(head).find((a) => base(a.rel) === "obj");
+  if (!s || !o || node.get(o.to).upos !== "NOUN" || (m.markers ?? []).some((x) => x.attachedTo === head && feat(x, "Polarity") === "Neg") || out(head).some((a) => feat(node.get(a.to), "Polarity") === "Neg")) return null;
+  const under = (x, acc = []) => { for (const a of out(x)) { acc.push(node.get(a.to)); under(a.to, acc); } return acc; }, below = under(o.to), num = out(o.to).map((a) => node.get(a.to)).filter((n) => n.upos === "NUM");
+  const asked = below.some((n) => feat(n, "PronType") === "Int") || (m.markers ?? []).some((x) => feat(x, "PronType") === "Int" && (x.attachedTo === o.to || below.some((n) => n.key === x.attachedTo)));
+  const of = [s.to, ...out(s.to).filter((a) => base(a.rel) === "conj").map((a) => a.to)].map((k) => lo(node.get(k).lemma)), rest = out(head).filter((a) => a !== s && a !== o);
+  if (!asked && num.length !== 1) return null; if (below.some((n) => n.upos !== "NUM" && !asked) ) return null;
+  const value = asked ? null : valueOf({ form: num[0].lemma }, { senses: senses ?? (() => []) }); if (!asked && value == null) return null;
+  return { pred: lo(node.get(head).lemma), of, thing: lo(node.get(o.to).lemma), plain: rest.length === 0, ...(asked ? { asked: true } : { value }) };
+}
+
 /** the words of one record in the order they were said, off the observation on the log (khora's record: meaning, and the surface's order) */
 function rowsOf(rec) {
   const idOf = new Map(Object.entries(rec.surface.keyOfId).map(([id, key]) => [key, Number(id)])), form = new Map(rec.surface.lines.map((l) => l.split("\t")).map((c) => [Number(c[0]), c[1]]));
@@ -211,6 +238,17 @@ export async function answer(h, { P, engines = [], senses = null, cues = null } 
     // X2, Q2: a claim that is asked, from what the asker said
     // a sum was said but not worked (a word no engine reads, a reach both ways): that is the answer; the numbers are not then reasoned about as beings
     if (!["no_sum_said", "no_engine_handed_in"].includes(sum.gap) && rec?.meaning.nodes.some((x) => x.upos === "NUM")) { none({ verdict: "unread", gaps: [{ sum }] }); continue; }
+    // Q1 over what was told: HOW MANY of a thing someone has, from the numbers told of each one asked about; several asked about together are added by an engine
+    const qa = quantityOf(q.body.meaning, { senses });
+    if (qa?.asked) { const mine = clauses.filter((c) => c.body.asserted && c.body.relation === "root" && c.body.source === q.body.source), told = mine.map((c) => ({ c, t: quantityOf(c.body.meaning, { senses }) })).filter((x) => x.t && !x.t.asked && x.t.thing === qa.thing);
+      const same = told.filter((x) => x.t.pred === qa.pred && x.t.plain && x.t.of.length === 1), other = told.filter((x) => !same.includes(x)), per = qa.of.map((who) => ({ who, said: same.filter((x) => x.t.of[0] === who) }));
+      const lacking = per.filter((p) => !p.said.length).map((p) => p.who), differing = per.filter((p) => new Set(p.said.map((x) => x.t.value)).size > 1).map((p) => p.who);
+      // a saying of the same thing with a number in it, under another verb or with more to it ("gave Mary 2 apples"), may have changed the count: it is not reasoned with yet, so nothing is answered past it
+      if (other.length) { none({ verdict: "unread", gaps: [{ gap: "a_count_may_have_changed" }], unread: other.map((x) => ({ clause: x.c.id, gap: "not_reasoned_with_yet" })) }); continue; }
+      if (lacking.length || differing.length) { none({ verdict: lacking.length ? "open" : "clash", gaps: [{ gap: lacking.length ? "no_number_told_of" : "two_numbers_told_of", word: (lacking.length ? lacking : differing).join(", ") }], heard: same.length, ...(differing.length ? { clash: per.flatMap((p) => p.said.map((x) => x.c.id)) } : {}) }); continue; }
+      const vals = per.map((p) => p.said[0].t.value), used = per.map((p) => p.said[0].c); let total = { value: vals[0], expression: vals[0], by: "what was told" };
+      if (vals.length > 1) { const E = engines.find((e) => e.fns.get("add")?.infix); if (!E) { none({ verdict: "unread", gaps: [{ gap: "no_engine_adds" }] }); continue; } const expression = vals.join(` ${E.fns.get("add").infix} `); let v; try { v = await E.evaluate(expression); } catch (e) { v = { refused: String(e?.message ?? e) }; } if (v.refused) { none({ verdict: "unread", gaps: [{ gap: "engine_refused" }] }); continue; } total = { value: v.value, expression, by: E.name }; }
+      wrote.push(P.weave(h, { cell: KINDS.inference, kind: "inference", addr: addr("affirm"), of: [q.id, ...used.map((c) => c.id)], body: { key: q.body.key, polarity: "affirm", supports: [{ premises: used.map((c) => ({ key: c.body.key, polarity: c.body.polarity })) }], asked: q.id, source: q.body.source, method: "quantity", row: "Q1", by: total.by, thing: qa.thing, expression: total.expression, value: total.value, each: per.map((p) => ({ who: p.who, value: p.said[0].t.value })), rests: used.map((c) => c.id), reading: vals.length > 1 ? "each one's count taken as their own, and added" : null } })); continue; }
     const f = formOf(q.body.meaning, { cues, polarity: q.body.polarity });
     if (f.gap) { none({ verdict: "unread", gaps: [f, ...(sum.gap === "no_sum_said" ? [] : [{ sum }])] }); continue; }
     const said = clauses.filter((c) => c.body.asserted && c.body.relation === "root" && c.body.source === q.body.source), premises = [], unread = [];

@@ -76,7 +76,7 @@ const plainest = (list, ws, senses) => { const bare = (f) => { const w = words(f
 export function phraseOf(said, { fns, arith = null, senses = () => [] }) { const p = said.map(lo).join(" "), hit = [...fns.values()].filter((f) => (!arith || arith.has(f.category)) && ` ${words(f.first).join(" ")} `.includes(` ${p} `)); hit.splice(0, hit.length, ...plainest(hit, [lo(said[0])], senses)); return hit.length && hit.length <= MANY ? { fns: hit, by: `the engine's description of ${hit.map((f) => f.name).join(" and ")}` } : null; }
 
 /** valueOf(row, { senses }) → a numeral string | null */
-function valueOf(r, { senses }) {
+export function valueOf(r, { senses }) {
   if (/^\p{Nd}[\p{Nd}.,]*$/u.test(r.form)) return r.form.replace(/(\p{Nd}),(?=\p{Nd}{3}(\P{Nd}|$))/gu, "$1"); // regex-ok: digits, and a comma that groups thousands
   const got = new Set((senses(lo(r.form)) ?? []).filter((s) => s.pos === "num").flatMap((s) => (s.glosses ?? []).flatMap((g) => g.match(/\p{Nd}+/gu) ?? []))); // regex-ok: the numerals a dictionary sense writes
   return got.size === 1 ? [...got][0] : null;
