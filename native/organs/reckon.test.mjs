@@ -11,7 +11,7 @@ const v = (g, tags = []) => ({ pos: "verb", glosses: [g], of: [], tags }), D = {
   squared: [{ pos: "verb", glosses: [], of: ["square"], tags: [] }], divided: [{ pos: "verb", glosses: [], of: ["divide"], tags: [] }], root: [v("To fix firmly; to establish.")], and: [{ pos: "noun", glosses: ["In rhythm, the second half of a divided beat."], of: [], tags: [] }],
   multiply: [v("To perform multiplication on (a number).", ["arithmetic"])], add: [v("To sum up.", ["arithmetic"])], subtract: [v("To remove or reduce.", ["arithmetic"])], divide: [v("To calculate the number of times one number fits in another.", ["arithmetic"])], square: [v("To multiply by itself.", ["mathematics"])],
   fix: [v("To attach; to affix.")], prime: [{ pos: "adj", glosses: ["Having exactly two integral factors: itself and unity."], of: [], tags: ["number theory"] }], factorial: [{ pos: "noun", glosses: ["The result of multiplying a given number of consecutive integers."], of: [], tags: ["mathematics"] }],
-  power: [{ pos: "noun", glosses: ["A product of equal factors."], of: [], tags: ["mathematics"] }], logarithm: [{ pos: "noun", glosses: ["The power to which a base must be raised."], of: [], tags: ["mathematics"] }], differentiate: [v("To calculate the derivative of a function.", ["mathematics"])], sign: [v("To make a mark.")], the: [{ pos: "article", glosses: ["The definite article."], of: [], tags: [] }], derivative: [{ pos: "noun", glosses: ["The derived function of a function."], of: [], tags: ["calculus"] }], to: [{ pos: "particle", glosses: ["Marks the infinitive."], of: [], tags: [] }], twelve: [{ pos: "num", glosses: ["The cardinal number occurring after eleven and before thirteen, represented in Arabic numerals as 12 and in Roman numerals as XII."], of: [], tags: [] }],
+  power: [{ pos: "noun", glosses: ["A product of equal factors."], of: [], tags: ["mathematics"] }], logarithm: [{ pos: "noun", glosses: ["The power to which a base must be raised."], of: [], tags: ["mathematics"] }], differentiate: [v("To calculate the derivative of a function.", ["mathematics"])], sign: [v("To make a mark.")], integral: [{ pos: "noun", glosses: ["A number, the limit of the sums."], of: [], tags: ["calculus"] }], the: [{ pos: "article", glosses: ["The definite article."], of: [], tags: [] }], derivative: [{ pos: "noun", glosses: ["The derived function of a function."], of: [], tags: ["calculus"] }], to: [{ pos: "particle", glosses: ["Marks the infinitive."], of: [], tags: [] }], twelve: [{ pos: "num", glosses: ["The cardinal number occurring after eleven and before thirteen, represented in Arabic numerals as 12 and in Roman numerals as XII."], of: [], tags: [] }],
 }, senses = (w) => D[w] ?? [];
 const rows = (s) => s.split(" ").map((t) => { const [form, upos, karaka] = t.split("/"); return { form, lemma: form.toLowerCase(), upos, karaka: karaka ?? null }; });
 const R = (s, o = {}) => reckon(rows(s), { engines: [M], senses, ...o });
@@ -49,7 +49,7 @@ test("a word the dictionary labels mathematics is found in the engine's own docu
 test("every engine handed in is tried: one that reads the words works the sum, and each refusal is named", async () => {
   const none = { name: "an engine with nothing in it", fns: new Map(), arith: null, quote: false, evaluate: () => ({ refused: "nothing" }) };
   const r = await reckon(rows("What/PRON is/AUX 17/NUM times/NOUN 24/NUM"), { engines: [none, M], senses });
-  assert.equal(r.value, "408"); assert.equal(r.tried[0].engine, "an engine with nothing in it"); assert.equal(r.tried[0].gap, "word_names_no_operation");
+  assert.equal(r.value, "408"); assert.equal(r.tried[0].engine, "an engine with nothing in it"); assert.equal(r.tried[0].gap, "engine_refused", "it is handed the sum in the shared notation (math.js writes times as *), and refuses it");
   const liar = { ...M, name: "an engine that is wrong", evaluate: () => ({ value: "409", type: "number", number: 409 }) };
   assert.equal((await reckon(rows("What/PRON is/AUX 17/NUM times/NOUN 24/NUM"), { engines: [M, liar], senses })).gap, "operation_contested", "two engines that do not agree give no answer");
 });
@@ -61,6 +61,14 @@ test("a Python tool behind the loopback door is one more engine: calculus in wor
     const f = await both("What/PRON is/AUX the/DET factorial/NOUN of/ADP 5/NUM"); assert.equal(f.value, "120"); assert.equal(f.worked.length, 2, "both worked it and agree");
     const d = await both("What/PRON is/AUX the/DET derivative/NOUN of/ADP x/SYM to/ADP the/DET power/NOUN of/ADP 3/NUM"); assert.equal(d.value, "3*x^2"); assert.equal(d.worked[0].engine, S.name);
     assert.equal((await reckon(rows("Differentiate/VERB x/SYM to/ADP the/DET power/NOUN of/ADP 3/NUM"), { engines: [S], senses })).gap, "operation_contested", "the tool describes two functions with the verb and they differ, so nothing is picked");
+    const dx = await both("What/PRON is/AUX the/DET derivative/NOUN of/ADP x/SYM squared/VERB"); assert.equal(dx.worked.length, 2, "math.js says 2 * x and the tool 2*x: one answer, since their difference is worked to nothing");
+    const ix = await both("What/PRON is/AUX the/DET integral/NOUN of/ADP x/SYM squared/VERB"); assert.equal(ix.value, "x^3/3", "the tool has no word for squared; math.js writes it out and the tool integrates");
     assert.equal((await S.evaluate('__import__("os")')).refused, "no function __import__ in the modules handed in", "the door walks a parsed expression; it runs no code");
   } finally { child.kill(); }
+});
+test("an unknown: math.js writes out the functions its own documentation defines, so calculus said in words is worked", async () => {
+  const d = await R("What/PRON is/AUX the/DET derivative/NOUN of/ADP x/SYM squared/VERB"); assert.equal(d.expression, 'derivative("x ^ 2", "x")'); assert.equal(d.value, "2 * x");
+  assert.equal((await R("What/PRON is/AUX x/SYM plus/CCONJ x/SYM")).value, "2 * x");
+  assert.equal((await R("What/PRON is/AUX x/SYM squared/VERB")).value, "x ^ 2");
+  assert.equal(M.symbolic("cube(x) + 1"), "x ^ 3 + 1"); assert.equal((await R("What/PRON is/AUX 3/NUM squared/VERB")).value, "9", "a number is still worked by the function itself");
 });
