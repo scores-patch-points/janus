@@ -99,3 +99,19 @@ test("the oldest is asked among those the order was told of, whoever else was na
   assert.deepEqual(a.fillers.map((f) => f.who), ["ann"]);
   assert.equal(follows(P(older("ann", "bob"), older("cy", "bob"), one("dee", "tired")), who).verdict, "open", "FALSIFIER: two each older than a third stays open");
 });
+test("a clash among rules with exceptions does not stop a question it has nothing to do with", () => {
+  const rule = (kind, pred, deny = false) => ({ every: kind, pred, deny, generic: true });
+  const birds = P(rule("bird", "fly"), every("penguin", "fly", true), every("penguin", "bird"), one("opus", "penguin"), every("poet", "dreamer"), one("lena", "poet"), { when: one("door", "locked"), then: one("cat", "inside") }, one("door", "locked"));
+  const a = follows(birds, one("cat", "inside")); assert.equal(a.verdict, "follows"); assert.deepEqual([...a.used].sort(), ["p6", "p7"]); assert.deepEqual(a.setAside, ["p0"]);
+  assert.equal(follows(birds, one("lena", "dreamer")).verdict, "follows");
+  assert.deepEqual(follows(birds, { who: true, pred: "dreamer", deny: false }).fillers.map((f) => f.who), ["lena"]);
+  const o = follows(birds, one("opus", "fly")); assert.equal(o.verdict, "denied", "the question the clash is about: the saying with no exceptions stands, the rule gives way");
+  assert.ok(o.method === "default" || o.setAside?.includes("p0"));
+  assert.equal(follows(P(one("a", "red"), one("a", "red", true), one("b", "tall")), one("b", "tall")).verdict, "clash", "FALSIFIER: sayings that flatly contradict, none of them a rule, are still a clash");
+});
+test("one or another said of one, and one of them denied: the other follows; a denied or is neither", () => {
+  const or = { any: [one("sam", "baker"), one("sam", "singer")], joined: "said" };
+  assert.equal(follows(P(or, one("sam", "baker", true)), one("sam", "singer")).verdict, "follows");
+  assert.equal(follows(P(or), one("sam", "singer")).verdict, "open", "FALSIFIER: the or alone settles neither half");
+  assert.equal(follows(P({ all: [one("sam", "baker", true), one("sam", "singer", true)], joined: "said" }), one("sam", "singer")).verdict, "denied");
+});
