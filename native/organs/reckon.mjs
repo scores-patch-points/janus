@@ -134,9 +134,10 @@ async function reckonWith(rows, E, { senses, whether, described }) {
   return { ...got[0], ...(got.length > 1 ? { agreed: got.map((r) => r.expression) } : {}), givers: read.givers };
 }
 async function work(toks, E) {
-  const arg = (t) => (E.quote && t.syms.length ? JSON.stringify(t.num) : t.num), call = (f, as) => { const syms = [...new Set(as.flatMap((a) => a.syms))];
-    const args = as.map(arg); if (f.arity === 2 && as.length === 1 && syms.length === 1) args.push(E.quote ? JSON.stringify(syms[0]) : syms[0]);
-    return { num: `${f.name}(${args.join(", ")})`, syms: E.quote ? [] : syms, handed: as.length === 1 ? as[0].num : null }; };
+  const call = (f, as) => { const syms = [...new Set(as.flatMap((a) => a.syms))], args = as.map((a) => a.num), also = f.arity === 2 && as.length === 1 && syms.length === 1 ? [syms[0]] : [];
+    // an engine that takes an expression with an unknown as quoted text is handed it so, written out by the engine's own definitions first
+    const quoted = E.quote && syms.length ? `${f.name}(${[...as.map((a) => (a.syms.length ? JSON.stringify(E.symbolic ? E.symbolic(a.num) : a.num) : a.num)), ...also.map((x) => JSON.stringify(x))].join(", ")})` : null;
+    return { num: `${f.name}(${[...args, ...also].join(", ")})`, syms, quoted, plainOf: as.length === 1 && !also.length ? f : null }; };
   // a function said after its number and with none after it ("3 squared")
   for (let i = 0; i < toks.length; i++) { const t = toks[i]; if (!t.fn || t.fn.infix || toks[i + 1]?.num || !toks[i - 1]?.num) continue; if (t.fn.arity != null && t.fn.arity !== 1) continue; toks.splice(i - 1, 2, call(t.fn, [toks[i - 1]])); i--; }
   // from the last said to the first: a function takes the numbers said after it; one the engine writes between its numbers is left there when it stands between two
@@ -148,6 +149,8 @@ async function work(toks, E) {
     let as = toks.slice(i + 1, i + 1 + n); if (n === 2 && as[1].from) as = [as[1], as[0]]; // the one taken from goes first
     toks.splice(i, n + 1, call(t.fn, as)); }
   const parts = []; for (const [i, t] of toks.entries()) { if (t.num) { if (toks[i - 1]?.num) return { gap: "two_numbers_and_nothing_between", at: t.num }; parts.push(t.num); } else parts.push(t.fn.infix); }
-  const expression = parts.join(" ");
+  // the outermost function of a sum with an unknown is handed its expression as quoted text, where the engine takes it so; one that only names what to do
+  // to the unknown itself ("x squared") is left to the engine's rewriting
+  const expression = toks.length === 1 && toks[0].quoted && !(toks[0].plainOf && E.symbolic && E.symbolic(toks[0].num) !== toks[0].num) ? toks[0].quoted : parts.join(" ");
   try { const v = await E.evaluate(expression); return v.refused ? { gap: "engine_refused", expression, why: String(v.refused).slice(0, 160) } : { expression, ...v, same: toks.length === 1 && toks[0].handed === v.value }; } catch (e) { return { gap: "engine_refused", expression, why: String(e?.message ?? e).slice(0, 160) }; }
 }

@@ -64,3 +64,9 @@ test("a Python tool behind the loopback door is one more engine: calculus in wor
     assert.equal((await S.evaluate('__import__("os")')).refused, "no function __import__ in the modules handed in", "the door walks a parsed expression; it runs no code");
   } finally { child.kill(); }
 });
+test("an unknown: math.js writes out the functions its own documentation defines, so calculus said in words is worked", async () => {
+  const d = await R("What/PRON is/AUX the/DET derivative/NOUN of/ADP x/SYM squared/VERB"); assert.equal(d.expression, 'derivative("x ^ 2", "x")'); assert.equal(d.value, "2 * x");
+  assert.equal((await R("What/PRON is/AUX x/SYM plus/CCONJ x/SYM")).value, "2 * x");
+  assert.equal((await R("What/PRON is/AUX x/SYM squared/VERB")).value, "x ^ 2");
+  assert.equal(M.symbolic("cube(x) + 1"), "x ^ 3 + 1"); assert.equal((await R("What/PRON is/AUX 3/NUM squared/VERB")).value, "9", "a number is still worked by the function itself");
+});

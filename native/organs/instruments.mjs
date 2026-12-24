@@ -2,15 +2,27 @@
 //   { name, fns (reckon.mjs functionsOf, off the engine's own documentation), arith (the categories its arithmetic lives in, or null for all of it),
 //     quote (it takes an expression that holds a symbol as quoted text), evaluate(expression) → { value, type: "boolean" | "number" | "other", number? } | { refused } }
 // Janus imports no engine: math.js is handed in as the loaded library, a Python tool as the address of its door (native/instruments/python-door.py), which
-// whoever runs janus starts. DECLARED, typed in: MATHJS_ARITH (math.js's own names for the categories its arithmetic lives in); 14 digits shown, written out in full between 1e-9 and 1e15.
+// whoever runs janus starts. DECLARED, typed in: PROBES (the numbers a found definition is checked at); MATHJS_ARITH (math.js's own names for the categories its arithmetic lives in); 14 digits shown, written out in full between 1e-9 and 1e15.
 import { functionsOf } from "./reckon.mjs";
 const MATHJS_ARITH = new Set(["Operators", "Arithmetic"]);
 
 /** mathjsInstrument(the loaded math.js) */
 export function mathjsInstrument(engine) {
   const docs = []; for (const name of Object.keys(engine)) { let d; try { d = engine.help(name).doc; } catch { continue; } if (typeof engine[name] === "function" && d?.syntax?.length) docs.push({ name, category: d.category, syntax: d.syntax, description: d.description }); }
+  // DEFINITIONS, found and checked, never typed: the end of a sentence of a function's description that math.js itself parses as an expression in x alone, and
+  // that gives what the function gives at PROBES. The longest such ending is the definition.
+  const defs = new Map(), PROBES = [2, 3, 5];
+  for (const d of docs) { if (!d.syntax.includes(`${d.name}(x)`)) continue;
+    for (const sentence of String(d.description ?? "").split(". ")) { const w = sentence.replace(/\.$/, "").split(" "); let found = null; // regex-ok: the full stop that ends a line of documentation, not a word
+      for (let i = 1; i < w.length - 1 && !found; i++) { const tail = w.slice(i).join(" "); try { const node = engine.parse(tail), syms = node.filter((n) => n.isSymbolNode).map((n) => n.name);
+          if (node.isOperatorNode && syms.length && syms.every((x) => x === "x") && PROBES.every((x) => engine.equal(node.evaluate({ x }), engine[d.name](x)) === true)) found = tail; } catch { /* not an expression */ } }
+      if (found) { defs.set(d.name, found); break; } } }
   return { name: `mathjs ${engine.version}`, fns: functionsOf(docs), arith: MATHJS_ARITH, quote: true,
-    evaluate(expression) { const v = engine.evaluate(expression); return { value: engine.format(v, { precision: 14, lowerExp: -9, upperExp: 15 }), type: typeof v === "boolean" ? "boolean" : typeof v === "number" ? "number" : "other", ...(typeof v === "number" ? { number: v } : {}) }; } };
+    // an expression that holds an unknown is not worked to a number: math.js rewrites it (its simplify). A function math.js's own documentation defines in its
+    // own notation ("The square of x is x * x.") is first written out by that definition, so "square(x)" is "x ^ 2" and can be differentiated.
+    symbolic(text) { return engine.simplify(engine.parse(text).transform((n) => (n.isFunctionNode && defs.has(n.fn?.name) && n.args.length === 1 ? engine.parse(defs.get(n.fn.name)).transform((y) => (y.isSymbolNode && y.name === "x" ? new engine.ParenthesisNode(n.args[0]) : y)) : n))).toString(); },
+    evaluate(expression) { let v; try { v = engine.evaluate(expression); } catch (e) { if (!String(e?.message).startsWith("Undefined symbol")) throw e; return { value: this.symbolic(expression), type: "other" }; }
+      if (v && typeof v === "object" && v.isNode) return { value: engine.simplify(v).toString(), type: "other" }; return { value: engine.format(v, { precision: 14, lowerExp: -9, upperExp: 15 }), type: typeof v === "boolean" ? "boolean" : typeof v === "number" ? "number" : "other", ...(typeof v === "number" ? { number: v } : {}) }; } };
 }
 /** doorInstrument(address of a python-door.py) → the instrument, or throws when the door does not answer */
 export async function doorInstrument(address) {
