@@ -1,6 +1,6 @@
 // follows.test.mjs — what follows from told forms, by proof-search.js. Run: node --test native/organs/follows.test.mjs
 import { test } from "node:test"; import assert from "node:assert/strict";
-import { follows, formOf, quantityOf } from "./follows.mjs";
+import { follows, formOf, quantityOf, cannotStand } from "./follows.mjs";
 const P = (...forms) => forms.map((form, i) => ({ id: `p${i}`, form }));
 const one = (who, pred, deny = false) => ({ one: who, pred, deny }), every = (kind, pred, deny = false) => ({ every: kind, pred, deny });
 test("it follows, its denial follows, or neither: and the answer rests on the fewest premises that give it", () => {
@@ -17,9 +17,29 @@ test("a condition, an unless, a chain of kinds, and what is asked of every one o
   assert.equal(follows(P(every("square", "rectangle")), every("rectangle", "square")).verdict, "open");
   assert.equal(follows(P({ some: "cat", pred: "black", deny: false }, every("cat", "animal")), { some: "animal", pred: "black", deny: false }).verdict, "follows");
 });
-test("FALSIFIER: sayings that cannot all be true are reported as a clash, never used to prove whatever was asked", () => {
-  const c = follows(P(every("bird", "fly"), one("tweety", "bird"), one("tweety", "fly", true), one("rex", "dog")), one("rex", "cat"));
-  assert.equal(c.verdict, "clash"); assert.deepEqual(c.used, ["p0", "p1", "p2"]);
+test("FALSIFIER: sayings that cannot all be true are never used to prove whatever was asked; they stop only a question whose answer rests on them", () => {
+  const told = P(every("bird", "fly"), one("tweety", "bird"), one("tweety", "fly", true), one("rex", "dog"), every("dog", "animal"));
+  const c = follows(told, one("rex", "cat")); assert.equal(c.verdict, "open", "FALSIFIER: from a contradiction nothing is proved of anything else"); assert.deepEqual(c.apart, ["p0", "p1", "p2"]);
+  for (const asked of [one("tweety", "fly"), one("tweety", "bird"), every("bird", "fly"), { who: true, pred: "fly", deny: false }]) { const r = follows(told, asked); assert.equal(r.verdict, "clash", JSON.stringify(asked)); assert.deepEqual(r.used, ["p0", "p1", "p2"]); assert.ok(r.bears); }
+  const a = follows(told, one("rex", "animal")); assert.equal(a.verdict, "follows", "a question the contradiction has nothing to do with is answered"); assert.deepEqual(a.used, ["p3", "p4"]); assert.deepEqual(a.apart, ["p0", "p1", "p2"]);
+  assert.deepEqual(follows(told, { who: true, pred: "animal", deny: false }).fillers.map((f) => f.who), ["rex"]);
+  // the answer is the one the same tellings give with the contradiction never said
+  const without = follows(P(one("rex", "dog"), every("dog", "animal")), one("rex", "animal")); assert.equal(without.verdict, a.verdict); assert.deepEqual(without.proof, a.proof);
+  // a question that is drawn THROUGH one of them rests on them, though it names none of them
+  const more = P(every("bird", "fly"), one("tweety", "bird"), one("tweety", "fly", true), one("polly", "bird"));
+  assert.equal(follows(more, one("polly", "fly")).verdict, "clash", "polly flies only by the saying that cannot stand with the others"); assert.equal(follows(more, one("polly", "fly")).bears, "through");
+  assert.equal(follows(more, one("polly", "bird")).verdict, "follows");
+  // two contradictions that have nothing to do with each other: each stops only its own questions
+  const two = P(one("a", "red"), one("a", "red", true), one("b", "tall"), one("c", "old"), one("c", "old", true));
+  assert.equal(follows(two, one("b", "tall")).verdict, "follows"); assert.deepEqual(follows(two, one("b", "tall")).apart.sort(), ["p0", "p1", "p3", "p4"]);
+  assert.equal(follows(two, one("a", "red")).verdict, "clash"); assert.equal(follows(two, one("c", "old")).verdict, "clash");
+});
+test("the fewest tellings that cannot all hold are found, each set once; rules with exceptions are not such a set", () => {
+  const ids = (told) => cannotStand(told).map((core) => core.map((p) => p.id));
+  assert.deepEqual(ids(P(every("bird", "fly"), one("tweety", "bird"), one("rex", "dog"))), []);
+  assert.deepEqual(ids(P(every("bird", "fly"), one("tweety", "bird"), one("rex", "dog"), one("tweety", "fly", true))), [["p0", "p1", "p3"]]);
+  assert.deepEqual(ids(P(one("a", "red"), one("a", "red", true), one("b", "tall"), one("c", "old"), one("c", "old", true))), [["p0", "p1"], ["p3", "p4"]]);
+  assert.deepEqual(ids(P({ every: "bird", pred: "fly", deny: false, generic: true }, one("tweety", "bird"), one("tweety", "fly", true))), [], "a rule and its exception is not a contradiction");
 });
 test("a clause's EOT meaning becomes a form by roles and features; an asking word, or a connective no table reads, is a gap", () => {
   const n = (key, lemma, upos, feats = {}) => ({ key, lemma, upos, feats: Object.entries(feats).map(([name, value]) => ({ name, value })), markers: [] });
@@ -107,7 +127,8 @@ test("a clash among rules with exceptions does not stop a question it has nothin
   assert.deepEqual(follows(birds, { who: true, pred: "dreamer", deny: false }).fillers.map((f) => f.who), ["lena"]);
   const o = follows(birds, one("opus", "fly")); assert.equal(o.verdict, "denied", "the question the clash is about: the saying with no exceptions stands, the rule gives way");
   assert.ok(o.method === "default" || o.setAside?.includes("p0"));
-  assert.equal(follows(P(one("a", "red"), one("a", "red", true), one("b", "tall")), one("b", "tall")).verdict, "clash", "FALSIFIER: sayings that flatly contradict, none of them a rule, are still a clash");
+  assert.equal(follows(P(one("a", "red"), one("a", "red", true), one("b", "tall")), one("a", "red")).verdict, "clash", "FALSIFIER: sayings that flatly contradict, none of them a rule, are still a clash for what rests on them");
+  assert.equal(follows(P(one("a", "red"), one("a", "red", true), one("b", "tall")), one("b", "tall")).verdict, "follows", "and do not stop what does not");
 });
 test("one or another said of one, and one of them denied: the other follows; a denied or is neither", () => {
   const or = { any: [one("sam", "baker"), one("sam", "singer")], joined: "said" };
@@ -142,4 +163,27 @@ test("round 2: an asking adverb hung on a thing named asks what was said of that
   // FALSIFIER: with a doing in it ("when did Tom leave?") it is still a place this organ does not fill
   const q2 = { nodes: [n("w", "when", "ADV", { PronType: "Int" }), n("t", "tom", "PROPN"), n("l", "leave", "VERB")], markers: [], arcs: [{ from: "l", to: "w", rel: "advmod" }, { from: "l", to: "t", rel: "nsubj", karaka: "kartṛ" }, { from: null, to: "l", rel: "root" }] };
   assert.equal(formOf(q2).gap, "asks_what_fills_a_place");
+});
+
+// ON THE LOG: whether what one asker told can all be true is kept there, looked at again only when what they told has changed. The records are made by hand; needs PHAROS_LIB.
+const LOG = process.env.PHAROS_LIB ? await import(process.env.PHAROS_LIB) : null, needsLog = { skip: LOG ? false : "PHAROS_LIB was not given" };
+test("told_together: a contradiction is written when it is first told, not again for the same claims, and is gone when a telling is taken back", needsLog, async () => {
+  const fs = await import("node:fs"), os = await import("node:os"), path = await import("node:path"), { segment } = await import("./clauses.mjs"), { answer } = await import("./follows.mjs");
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "janus-together-")), k = LOG.open("reading", { dir, writer: "khora" }), j = () => LOG.open("reading", { dir, writer: "janus" });
+  LOG.weave(k, { cell: "DEF·Figure", kind: "kind", addr: "kind:observation", body: { name: "observation", cell: "INS·Figure" } }); LOG.weave(j(), { cell: "DEF·Figure", kind: "kind", addr: "kind:clause", body: { name: "clause", cell: "SEG·Figure" } });
+  const F = (o) => Object.entries(o).map(([name, value]) => ({ name, value }));
+  const says = (who, does, deny = false) => ({ language: "eng", surface: { text: `${who} ${deny ? "not " : ""}${does}`, keyOfId: { 1: "n1", 2: "n2", 3: "x1" }, lines: [`1\t${who}`, `2\t${does}`] },
+    meaning: { nodes: [{ key: "n2", lemma: does, upos: "VERB", markers: deny ? ["x1"] : [], feats: F({ VerbForm: "Fin", Mood: "Ind", Tense: "Pres" }) }, { key: "n1", lemma: who, upos: "PROPN", markers: [], feats: [] }],
+      markers: deny ? [{ key: "x1", attachedTo: "n2", rel: "advmod", lemma: "not", upos: "PART", feats: F({ Polarity: "Neg" }) }] : [], arcs: [{ from: null, to: "n2", rel: "root" }, { from: "n2", to: "n1", rel: "nsubj", panini: "kartṛ", karaka: "kartṛ" }] } });
+  let n = 0; const tell = (source, rec) => LOG.weave(k, { cell: "INS·Figure", kind: "observation", addr: `obs:${n++}`, body: { source, act: "statement", language: "eng", records: [rec], gaps: [] } });
+  const look = async () => { segment(j()); await answer(j(), { P: LOG }); return LOG.entries(j()).filter((e) => e.kind === "told_together"); };
+  tell("a", says("rex", "bark")); tell("a", says("tom", "sleep")); tell("b", says("rex", "bark", true));
+  let T = await look(); assert.deepEqual(T.map((e) => [e.body.source, e.body.stands]), [["a", true], ["b", true]], "what another asker told is no part of it");
+  const second = tell("a", says("rex", "bark", true)); T = await look(); const first = T.at(-1);
+  assert.equal(first.body.stands, false); assert.equal(first.body.clash.length, 1); assert.equal(first.body.clash[0].length, 2); assert.equal(first.body.found.length, 1);
+  assert.equal(LOG.entries(j()).find((e) => e.id === first.body.found[0].completed).body.observation, second.id, "the telling that completed it is named");
+  assert.equal((await look()).length, T.length, "nothing new told: nothing written");
+  tell("a", says("rex", "bark", true)); T = await look(); assert.equal(T.at(-1).body.stands, false); assert.deepEqual(T.at(-1).body.found, [], "the same claim told again is no new contradiction");
+  for (const o of LOG.entries(j()).filter((e) => e.kind === "observation" && e.body.source === "a" && e.body.records[0].surface.text === "rex not bark")) LOG.weave(k, { cell: "NUL·Figure", kind: "retract", addr: `retract:${o.id}`, body: null, of: [o.id] });
+  T = await look(); assert.equal(T.at(-1).body.stands, true, "taken back: what is left can all be true"); assert.deepEqual(T.at(-1).body.clash, []);
 });
