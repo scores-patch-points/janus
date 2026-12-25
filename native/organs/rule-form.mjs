@@ -68,13 +68,13 @@ function elements(F, dom, c) {
 }
 /** the ways two elements of a domain may stand to each other before anything is said of their marks */
 export function standings(F, dom) {
-  const o = [{ k: "both" }]; if (dom.placed) { F.dirs.forEach((n, d) => { if (F.D > 1 && n > 1) o.push({ k: "line", d }); if (n > 1) o.push({ k: "next", d, dir: true }); if (n > 2 && F.D === 1) o.push({ k: "ahead", d, dir: true }); }); if (F.D > 1) o.push({ k: "touch" }, { k: "corner" }); if (F.regions && dom.attrs.some((x) => x.k === "region")) o.push({ k: "region" }); }
+  const o = [{ k: "both" }]; if (dom.placed) { F.dirs.forEach((n, d) => { if (F.D > 1 && n > 1) o.push({ k: "line", d }); if (n > 1) o.push({ k: "next", d, dir: true }); if (n > 2) o.push({ k: "ahead", d, dir: true }); }); if (F.D > 1) o.push({ k: "touch" }, { k: "corner" }); if (F.regions && dom.attrs.some((x) => x.k === "region")) o.push({ k: "region" }); }
   if (dom.timed) o.push({ k: "then", dir: true }, { k: "after", dir: true }); if (dom.timed && dom.placed) o.push({ k: "place" }); return o;
 }
 function standRows(F, s, X) {
   const r = new Int32Array(X.n);
   for (let x = 0; x < X.n; x++) for (let y = 0; y < X.n; y++) { if (x === y) continue; const p = X.E[x].p, q = X.E[y].p; let ok = false;
-    switch (s.k) { case "both": ok = x < y; break; case "line": ok = x < y && F.at[p][s.d] === F.at[q][s.d]; break; case "next": ok = F.at[q].every((v, i) => v - F.at[p][i] === (i === s.d ? 1 : 0)); break; case "ahead": ok = F.at[q][s.d] > F.at[p][s.d]; break;
+    switch (s.k) { case "both": ok = x < y; break; case "line": ok = x < y && F.at[p][s.d] === F.at[q][s.d]; break; case "next": ok = F.at[q].every((v, i) => v - F.at[p][i] === (i === s.d ? 1 : 0)); break; case "ahead": ok = F.at[q].every((v, i) => (i === s.d ? v > F.at[p][i] : v === F.at[p][i])); break;
       case "touch": ok = x < y && !!F.touches(p, q); break; case "corner": ok = x < y && F.at[p].every((v, i) => Math.abs(v - F.at[q][i]) === 1); break; case "region": ok = x < y && F.region[p] === F.region[q]; break; case "place": ok = x < y && p === q; break; case "then": ok = y === x + 1; break; case "after": ok = y > x; break; default: }
     if (ok) r[x] |= 1 << y; }
   return r;
