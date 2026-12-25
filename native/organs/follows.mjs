@@ -224,8 +224,8 @@ export function follows(premises, asked) {
   si = 0; let clash; try { clash = resolve([...fs(premises), ...extra].flatMap(cnf)).unsat === true; } catch { return { verdict: "unread", gap: "search_bound_passed" }; }
   // N3: what was told cannot all hold without exception, and some of it was said as a rule ("birds fly"): the rules are defaults, and the more specific wins
   if (clash) {
-    const core = least(premises, (l) => { si = 0; try { return resolve([...fs(l), ...extra].flatMap(cnf)).unsat === true; } catch { return false; } }), rules = core.filter((p) => p.form.generic);
-    if (!rules.length) return apart(premises, asked, core);
+    const cannot = (l) => { si = 0; try { return resolve([...fs(l), ...extra].flatMap(cnf)).unsat === true; } catch { return false; } }, core = least(premises, cannot), rules = core.filter((p) => p.form.generic);
+    if (!rules.length) return apart(premises, asked, core, cannot);
     const d = asked.one || asked.every ? byDefault(premises, asked) : null; if (d && d.verdict !== "open") return d;
     // WHAT THE CLASH DOES NOT TOUCH. The rules among the sayings that cannot all hold are rules with exceptions: nothing is drawn from them as if they had none.
     // Everything else told still stands, and a question the clash has nothing to do with is answered from it; the rules set aside are named with the answer.
@@ -250,18 +250,32 @@ export function follows(premises, asked) {
   return { verdict: (yes ? !asked.deny : asked.deny) ? "follows" : "denied", holds: yes, used: used.map((p) => p.id), proof: proof ? onlyUsed(proof).map((l) => ({ says: show(l.f), by: l.rule, from: l.refs ?? [], depth: l.depth ?? 0 })) : null };
 }
 /** WHAT A CONTRADICTION AMONG TELLINGS BEARS ON. `core` is the fewest of the premises that cannot all hold (none of them said as a rule). Everything can be proved from
- *  them, so nothing is: but a question is only stopped by them when its answer RESTS on them. That is tried, not guessed: each of the tellings in the core is left out in
- *  turn (what is left of the core can hold), and the question is put to the rest. It rests on the contradiction when, some way round, the answer is not the one the
- *  tellings outside the core give: it is drawn through one of the core's tellings (`through`), or it changes with which one is left out (`differs`). Then the verdict is `clash`, with the tellings (`bears`: why). Otherwise the question is
- *  answered from the tellings outside the core, as if the core had not been said, and the core is named beside the answer (`apart`); it changes nothing in it.
- *  → { verdict: "clash", used: [ids of the core], bears } | the verdict of follows() over the rest, with `apart: [ids of the core]` */
-function apart(premises, asked, core) {
-  const inCore = new Set(core), ids = core.map((p) => p.id), rest = premises.filter((p) => !inCore.has(p)), r0 = follows(rest, asked);
+ *  them, so nothing is: but a question is only stopped by them when its answer RESTS on them. That is tried, not guessed.
+ *  ALL SUCH SETS ARE TAKEN ONCE, HERE: after `core`, each further set of the fewest tellings that cannot all hold (none a rule) is found among what is left, the way
+ *  cannotStand() finds them, and left out too. `rest` is what was told outside every one of them. Then, for each set by itself, each of its tellings is left out in turn
+ *  (what is left of the set can hold) and the question is put to `rest` with what is left of that one set: the other sets are not in it. The question rests on a set
+ *  when, some way round, the answer is not the one `rest` gives: it is drawn through one of the set's tellings (`through`), or it changes with which one is left out
+ *  (`differs`). Then the verdict is `clash`, and `used` holds the tellings of the sets it rests on and of no other. Otherwise the question is answered from `rest`, as
+ *  if the sets had not been said, and they are named beside the answer (`apart`); they change nothing in it.
+ *  COST: the tries are one for each telling in a set, each over `rest` and that one set. (Before, each try was put to everything but the one telling, and every other
+ *  set in it was taken apart again inside the try: the work multiplied with each further set.)
+ *  NOT DONE: when `rest` itself gives `clash` (rules with exceptions in it, and a contradiction found only once they are set aside), that verdict is returned as it is.
+ *  → { verdict: "clash", used: [ids of the sets it rests on], bears } | the verdict of follows() over the rest, with `apart: [ids of every set]` */
+function apart(premises, asked, core, cannot) {
+  const at = new Map(premises.map((p, i) => [p, i])), told = (a, b) => at.get(a) - at.get(b), idsOf = (list) => [...new Set(list)].sort(told).map((p) => p.id);
+  const cores = [core]; let rest = premises.filter((p) => !core.includes(p)), scan = rest;
+  // a set that holds a saying made as a rule is no such set (follows() reasons with it by default): its rules are looked past, and stay in `rest`
+  while (scan.length && cannot(scan)) { const c = least(scan, cannot); if (!c.length) break; const rules = c.filter((p) => p.form.generic);
+    if (rules.length) scan = scan.filter((p) => !rules.includes(p)); else { cores.push(c); scan = scan.filter((p) => !c.includes(p)); rest = rest.filter((p) => !c.includes(p)); } }
+  cores.sort((a, b) => Math.min(...a.map((p) => at.get(p))) - Math.min(...b.map((p) => at.get(p)))); // in the order they were told: the set whose first telling came first, first
+  const r0 = follows(rest, asked); if (r0.verdict === "clash") return r0;
   const drawn = (r) => ["follows", "denied", "filled"].includes(r.verdict), sign = (r) => JSON.stringify([r.verdict, r.holds ?? null, (r.fillers ?? []).map((f) => f.who).sort()]);
-  for (const out of core) { const r = follows(premises.filter((p) => p !== out), asked);
-    if (r.verdict === "clash") return { verdict: "clash", used: [...new Set([...ids, ...r.used])], bears: r.bears ?? "through" }; // the rest holds a contradiction of its own that the question rests on
-    if (sign(r) !== sign(r0)) return { verdict: "clash", used: ids, bears: drawn(r) && !drawn(r0) ? "through" : "differs" }; }
-  return { ...r0, apart: [...new Set([...ids, ...(r0.apart ?? [])])] };
+  const inRest = new Set(rest), byId = new Map(premises.map((p) => [p.id, p])), on = []; let bears = null;
+  for (const c of cores) for (const out of c) { const r = follows(premises.filter((p) => inRest.has(p) || (c.includes(p) && p !== out)), asked);
+    if (r.verdict === "clash") { on.push(...c, ...r.used.map((id) => byId.get(id)).filter(Boolean)); bears ??= r.bears ?? "through"; break; } // what is left of the set cannot hold with the rest, and the question rests on that
+    if (sign(r) !== sign(r0)) { on.push(...c); bears ??= drawn(r) && !drawn(r0) ? "through" : "differs"; break; } }
+  if (on.length) return { verdict: "clash", used: idsOf(on), bears };
+  return { ...r0, apart: [...new Set([...idsOf(cores.flat()), ...(r0.apart ?? [])])] };
 }
 /** cannotStand(premises) → [[premise, ...], ...]: each set of the fewest tellings that cannot all hold, found one after another (a set found is left out before the next is
  *  looked for), none of them holding a saying made as a rule (those are rules with exceptions: follows() reasons with them by default). Empty when all can hold. */
@@ -355,8 +369,10 @@ export async function answer(h, { P, engines = [], senses = null, cues = null } 
     return { meaning: { ...m, nodes }, taken, open, many }; };
   // WHAT ONE ASKER TOLD, as premises: every asserted main clause of theirs that stands, as a formula; with what could not be read, and what the engines settled of the sums in it.
   // Worked once for each asker in one call.
+  const toldOf = new Map(); // asker -> the asserted main clauses of theirs that stand, in the order they were told
+  for (const c of clauses) if (c.body.asserted && c.body.relation === "root") { if (!toldOf.has(c.body.source)) toldOf.set(c.body.source, []); toldOf.get(c.body.source).push(c); }
   const toldMemo = new Map(), toldBy = (source) => { if (!toldMemo.has(source)) toldMemo.set(source, (async () => {
-    const said = clauses.filter((c) => c.body.asserted && c.body.relation === "root" && c.body.source === source), premises = [], unread = [];
+    const said = toldOf.get(source) ?? [], premises = [], unread = [];
     const toldWhom = new Map(); // premise id -> whom its pronouns were taken for; named in the answer only when that premise is one it rests on
     for (const c of said) { const cm = meant(c); if (cm.open.length) { unread.push({ clause: c.id, gap: "whom_is_open", word: cm.open.map((x) => x.word).join(", ") }); continue; } if (cm.taken.length) toldWhom.set(c.id, cm.taken); const pf = formOf(cm.meaning, { cues, polarity: c.body.polarity }); if (pf.gap) unread.push({ clause: c.id, ...pf }); else premises.push({ id: c.id, form: pf.form, key: c.body.key, polarity: c.body.polarity }); }
     // every clause of what was told that is said of a number is handed to the engines; what they settle is a premise like any other, named as computed
@@ -370,9 +386,14 @@ export async function answer(h, { P, engines = [], senses = null, cues = null } 
   // WHETHER WHAT EACH ASKER TOLD CAN ALL BE TRUE TOGETHER is looked at whenever what they told has changed (a new telling, or one taken back), with no question needed, and kept on
   // the log: `told_together`, the newest for an asker stands. `clash` is each set of the fewest tellings that cannot all hold; `found` those not in the entry before (the
   // contradiction is new), each with the telling that completed it. Whether a question rests on such a set is settled when the question is asked (apart(), above).
-  for (const source of new Set(clauses.filter((c) => c.body.asserted && c.body.relation === "root").map((c) => c.body.source))) {
-    const last = entries.findLast((e) => e.kind === "told_together" && e.body.source === source), now = clauses.filter((c) => c.body.asserted && c.body.relation === "root" && c.body.source === source).map((c) => c.id);
-    const whomOf = [...whomAt.values()].filter((e) => now.some((id) => byId.get(id)?.body.observation === e.body.observation)).map((e) => e.id); // a changed belief about whom a word is on changes what was told
+  // COST: the log is gone through once for all askers (what each told, the newest entry for each, the beliefs about whom by the observation they are of), not once for
+  // each asker: an asker whose tellings have not changed costs a fingerprint of their own tellings and no more. What is written, and the fingerprint, are as before.
+  const lastTogether = new Map(), whomOfObs = new Map(), whomNo = new Map();
+  for (const e of entries) if (e.kind === "told_together") lastTogether.set(e.body.source, e);
+  for (const e of whomAt.values()) { whomNo.set(e, whomNo.size); if (!whomOfObs.has(e.body.observation)) whomOfObs.set(e.body.observation, []); whomOfObs.get(e.body.observation).push(e); }
+  for (const [source, mine] of toldOf) {
+    const last = lastTogether.get(source), now = mine.map((c) => c.id);
+    const whomOf = [...new Set(mine.map((c) => c.body.observation))].flatMap((o) => whomOfObs.get(o) ?? []).sort((a, b) => whomNo.get(a) - whomNo.get(b)).map((e) => e.id); // a changed belief about whom a word is on changes what was told
     const over = createHash("sha256").update(JSON.stringify([now, whomOf])).digest("hex"); if (last?.body.over === over) continue;
     const t = await toldBy(source), at = new Map(t.premises.map((p, i) => [p.id, i])), told_ = (id) => !String(id).startsWith("computed:");
     // a set is the same set when it holds the same claims (the claim's fingerprint and polarity), whichever sayings made them: the same thing told again is no new contradiction

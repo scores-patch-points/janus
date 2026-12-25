@@ -33,6 +33,19 @@ test("FALSIFIER: sayings that cannot all be true are never used to prove whateve
   const two = P(one("a", "red"), one("a", "red", true), one("b", "tall"), one("c", "old"), one("c", "old", true));
   assert.equal(follows(two, one("b", "tall")).verdict, "follows"); assert.deepEqual(follows(two, one("b", "tall")).apart.sort(), ["p0", "p1", "p3", "p4"]);
   assert.equal(follows(two, one("a", "red")).verdict, "clash"); assert.equal(follows(two, one("c", "old")).verdict, "clash");
+  // and it is said to rest on its own contradiction only: the other one, about something else, is not named with it
+  assert.deepEqual(follows(two, one("a", "red")).used, ["p0", "p1"], "FALSIFIER: a question about one contradiction is not said to rest on another"); assert.deepEqual(follows(two, one("c", "old")).used, ["p3", "p4"]);
+  assert.deepEqual(follows(two, one("b", "tall")).apart, ["p0", "p1", "p3", "p4"], "set apart, in the order they were told");
+  // the same thing told twice and denied once: the question rests on all three, since whichever telling is left out the other two still cannot both hold
+  assert.deepEqual(follows(P(one("a", "red"), one("a", "red", true), one("a", "red"), one("b", "tall")), one("a", "red")).used, ["p0", "p1", "p2"]);
+});
+test("many contradictions that have nothing to do with each other are each taken once: the work does not multiply with each one more", () => {
+  // fourteen of them and one telling beside. (Taken apart again inside every try, as it was, each further one multiplied the work by about four: this would not end.)
+  const fs = []; for (let i = 0; i < 14; i++) fs.push(one(`x${i}`, "red"), one(`x${i}`, "red", true)); fs.push(one("b", "tall")); const told = P(...fs);
+  const b = follows(told, one("b", "tall")); assert.equal(b.verdict, "follows"); assert.deepEqual(b.used, ["p28"]); assert.deepEqual(b.apart, told.slice(0, 28).map((p) => p.id));
+  const x = follows(told, one("x9", "red")); assert.equal(x.verdict, "clash"); assert.deepEqual(x.used, ["p18", "p19"]); assert.equal(x.bears, "through");
+  assert.deepEqual(follows(told, { who: true, pred: "tall", deny: false }).fillers.map((f) => f.who), ["b"]);
+  const w = follows(told, { who: true, pred: "red", deny: false }); assert.equal(w.verdict, "clash"); assert.deepEqual(w.used, told.slice(0, 28).map((p) => p.id), "who is red rests on every one of them");
 });
 test("the fewest tellings that cannot all hold are found, each set once; rules with exceptions are not such a set", () => {
   const ids = (told) => cannotStand(told).map((core) => core.map((p) => p.id));
