@@ -2,10 +2,12 @@
 // (khora.sentence, khora.mention) and deposits its own: every link rests (`of`) on the two mentions it joins, standing "proposed", and a later run
 // that no longer proposes it appends "withdrawn" on the old one. Nothing is merged and nothing is believed here: belief is Penelope's.
 //   same-lemma  two written nouns or names of one lemma and number: the later one rests on the earlier one
-//   presence    an anaphor (a pronoun, a determiner standing as a participant, or an unwritten subject) bound by the canonical presence rung
-//               (resolvePronounsByPresence, INJECTED: janus holds no reader), over beings whose number and gender do not contradict it
+//   presence    an anaphor (a pronoun, a determiner standing as a participant, or an unwritten subject) bound by a presence rung, ONLY when a caller
+//               hands one in (`resolve`), over beings whose number and gender do not contradict it. With none handed in, janus binds no anaphor and says so
+//               (`unbound: { no_rung: n }`, and the run's gap `presence_not_run`): everything such a word may be is in janus.possibilities, and the call is
+//               Penelope's. Janus's own step (relate-mentions.mjs) hands none in.
 //   person      first and second person: one being per person and number in a document. TYPED GAP: who is speaking is not tracked.
-// The rung's dials are the caller's (declared there with their provenance); none is set here.
+// A rung's dials are the caller's (declared there with their provenance); none is set here.
 import { createHash } from "node:crypto";
 
 export const WRITER = "janus";
@@ -27,8 +29,9 @@ export function layerOf(P, h, doc) {
   return { sentences, mentions };
 }
 
-/** linksOf(layer, { resolve, dials, agreement }) → { links: [{ from, to, type, activation?, margin? }], unbound: { reason: n } } — pure */
-export function linksOf({ sentences, mentions }, { resolve, dials, agreement = true, possibilities = false }) {
+/** linksOf(layer, { resolve, dials, agreement }) → { links: [{ from, to, type, activation?, margin? }], unbound: { reason: n } } — pure.
+ *  `resolve` left out: the same-lemma and person lines only, and every anaphor counted under `unbound.no_rung`. */
+export function linksOf({ sentences, mentions }, { resolve = null, dials, agreement = true, possibilities = false } = {}) {
   const rowOf = new Map(), placed = []; let off = 0; const base = new Map();
   for (const s of sentences) { const end = s.rows.reduce((a, r) => Math.max(a, r.end ?? 0), 0); base.set(s.order, off); placed.push({ text: " ".repeat(end), offset: off }); off += end + 1; for (const r of s.rows) rowOf.set(`${s.order}.${r.id}`, r); }
   const links = [], beings = new Map(), features = new Map(), fired = [], anaphors = [], person = new Map(), at = new Map(), byId = new Map(), unbound = {};
@@ -45,11 +48,12 @@ export function linksOf({ sentences, mentions }, { resolve, dials, agreement = t
   // LOW IS POSSIBILITY: every being present at an anaphor is kept, whatever agrees and however faint. Nothing here chooses. The rung's own choices do not
   // re-fire a being (feed 0): a proposal of janus's is not a sighting.
   const possible = [];
-  if (anaphors.length && possibilities) {
+  if (anaphors.length && !resolve) unbound.no_rung = anaphors.length;
+  if (anaphors.length && possibilities && resolve) {
     const all = resolve(placed, fired, { ...dials, feed: 0, pronounClass: new Map(), anaphors, beingFeatures: features, allCandidates: true });
     for (const x of all.anaphorCandidates ?? []) possible.push({ from: x.id, candidates: x.cands.map((c) => ({ to: at.get(c.at), activation: +c.activation.toFixed(6), agrees: c.agrees })).filter((c) => c.to && c.to !== x.id) });
   }
-  if (anaphors.length) {
+  if (anaphors.length && resolve) {
     const out = resolve(placed, fired, { ...dials, pronounClass: new Map(), anaphors, beingFeatures: features });
     for (const b of out.anaphorBindings ?? []) links.push({ from: b.id, to: at.get(b.at), type: "presence", activation: +b.activation.toFixed(4), margin: +b.margin.toFixed(4) });
     for (const u of out.anaphorUnbound ?? []) unbound[u.reason] = (unbound[u.reason] ?? 0) + 1;
@@ -79,8 +83,10 @@ export function offersOf({ sentences, mentions }, { reach, who = "third" }) {
   return out;
 }
 
-/** depositLinks({ P, dir, doc }, { links, unbound, rung, dials }) → { run, added, withdrawn, unchanged } — janus's own entries, on khora's */
-export function depositLinks({ P, dir, doc }, { links, unbound = {}, rung, dials }) {
+/** depositLinks({ P, dir, doc }, { links, unbound, rung, dials, quiet }) → { run, added, withdrawn, unchanged } — janus's own entries, on khora's.
+ *  rung, dials  the presence rung a caller handed to linksOf, and its dials; left out, the run says the presence type was not run
+ *  quiet        true: when nothing was added or withdrawn and a run already stands for this document, no second run is written (a fold run again adds nothing) */
+export function depositLinks({ P, dir, doc }, { links, unbound = {}, rung = null, dials = null, quiet = false }) {
   const h = P.open("reading", { dir, writer: WRITER });
   for (const [name, cell] of Object.entries(KINDS)) if (!P.hasKind(h, name)) P.weave(h, { cell: "DEF·Figure", kind: "kind", addr: `kind:${name}`, body: { name, cell } });
   const have = new Map(), all = P.entries(h), gone = P.takenBack(all); for (const e of all) if (!gone.has(e.id) && e.kind === "janus.mention_link" && e.body.doc === doc && !(have.get(e.addr)?.at > e.at)) have.set(e.addr, e);
@@ -92,8 +98,9 @@ export function depositLinks({ P, dir, doc }, { links, unbound = {}, rung, dials
   }
   for (const [addr, e] of have) if (!seen.has(addr) && e.body.standing === "proposed") { batch.push({ cell: "CON·Figure", kind: "janus.mention_link", addr, body: { ...e.body, standing: "withdrawn" }, of: [e.id] }); withdrawn++; }
   if (batch.length) P.weaveMany(h, batch);
+  if (quiet && !batch.length) { let stood = null; for (const e of all) if (!gone.has(e.id) && e.kind === "janus.link_run" && e.addr === `sha256:${doc}` && !(stood?.at > e.at)) stood = e; if (stood) return { run: stood.id, added, withdrawn, unchanged }; }
   const run = P.weave(h, { cell: "CON·Pattern", kind: "janus.link_run", addr: `sha256:${doc}`, body: { at: new Date().toISOString(), links: links.length, added, withdrawn, unchanged, unbound, rung, dials,
-    gaps: [{ gap: "speaker_not_tracked", detail: "first and second person are one being per document" }, { gap: "typed_dials", detail: "the rung's window, boost, floor and margin are typed numbers, chosen on English" }, { gap: "no_belief", detail: "Penelope holds none of these" }] } });
+    gaps: [{ gap: "speaker_not_tracked", detail: "first and second person are one being per document" }, rung ? { gap: "typed_dials", detail: "the rung's window, boost, floor and margin are typed numbers, chosen on English" } : { gap: "presence_not_run", detail: "no presence rung was handed in: no anaphor is bound here; what each may be is in janus.possibilities" }, { gap: "no_belief", detail: "Penelope holds none of these" }] } });
   return { run: run.id, added, withdrawn, unchanged };
 }
 
