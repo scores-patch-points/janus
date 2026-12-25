@@ -200,3 +200,32 @@ test("told_together: a contradiction is written when it is first told, not again
   for (const o of LOG.entries(j()).filter((e) => e.kind === "observation" && e.body.source === "a" && e.body.records[0].surface.text === "rex not bark")) LOG.weave(k, { cell: "NUL·Figure", kind: "retract", addr: `retract:${o.id}`, body: null, of: [o.id] });
   T = await look(); assert.equal(T.at(-1).body.stands, true, "taken back: what is left can all be true"); assert.deepEqual(T.at(-1).body.clash, []);
 });
+
+// THE KINDS OF QUESTION WIRED IN ON 2026-12-25. Meanings are made by hand in the shapes the reader gave for real sayings; words are fixtures.
+const W = (key, lemma, upos, feats = {}) => ({ key, lemma, upos, feats: Object.entries(feats).map(([name, value]) => ({ name, value })), markers: [] }), M_ = (attachedTo, lemma, rel, upos, feats = {}) => ({ key: `${attachedTo}~${lemma}`, attachedTo, lemma, rel, upos, feats: Object.entries(feats).map(([name, value]) => ({ name, value })) });
+const Arc = (from, to, rel, karaka = null) => ({ from, to, rel, karaka, panini: karaka }), CUES = { giver: "candidate", connectives: new Map([["if", ["condition"]], ["because", ["cause"]], ["porque", ["cause", "temporal", "contrast"]], ["whether", ["alternative"]], ["when", ["temporal", "condition"]]]), coordinators: new Map([["and", ["conjunction"]], ["or", ["disjunction"]]]), quantifiers: new Map([["most", ["MOST"]], ["exactly", ["EXACTLY"]], ["few", ["FEW"]]]), attitudes: new Map([["know", ["knowledge"]], ["say", ["report"]]]) };
+const doing = (who, verb, more = {}) => ({ nodes: [W("v", verb, "VERB", { Tense: "Past", Mood: "Ind", VerbForm: "Fin" }), W("a", who, "PROPN"), ...(more.nodes ?? [])], markers: more.markers ?? [], arcs: [Arc(null, "v", "root"), Arc("v", "a", "nsubj", "kartṛ"), ...(more.arcs ?? [])] });
+const F_ = (m, x = {}) => formOf(m, { cues: CUES, ...x });
+test("no word that changes what is said is left out: another place, another time, whether, or, a denial inside", () => {
+  const place = (w) => doing("omar", "sleep", { nodes: [W("t", "table", "NOUN")], markers: [M_("t", w, "case", "ADP")], arcs: [Arc("v", "t", "obl", "adhikaraṇa")] });
+  const differ = (a, b, why) => assert.equal(follows(P(F_(a).form), F_(b).form).verdict, "open", why), same = (a) => assert.equal(follows(P(F_(a).form), F_(a).form).verdict, "follows");
+  differ(place("on"), place("under"), "FALSIFIER: on the table is not under it"); same(place("on"));
+  const know = (mark, deny) => doing("mina", "know", { nodes: [W("l", "leave", "VERB", { VerbForm: "Fin" }), W("o", "omar", "PROPN")], markers: [M_("l", mark, "mark", "SCONJ"), ...(deny ? [M_("l", "not", "advmod", "PART", { Polarity: "Neg" })] : [])], arcs: [Arc("v", "l", "ccomp", "karman"), Arc("l", "o", "nsubj", "kartṛ")] });
+  differ(know("whether"), know("that"), "FALSIFIER: to know whether is not to know that"); differ(know("that", true), know("that"), "FALSIFIER: a denial inside what is known"); same(know("that"));
+  const two = (w) => doing("omar", "see", { nodes: [W("d", "dog", "NOUN"), W("c", "cat", "NOUN")], markers: [M_("c", w, "cc", "CCONJ")], arcs: [Arc("v", "d", "obj", "karman"), Arc("d", "c", "conj", "karman")] });
+  differ(two("or"), two("and"), "FALSIFIER: a dog or a cat is not both");
+  // a core role's own case word says only the role
+  const obj = (mk) => doing("omar", "see", { nodes: [W("d", "dog", "NOUN")], markers: mk ? [M_("d", "a", "case", "ADP")] : [], arcs: [Arc("v", "d", "obj", "karman")] }); assert.equal(follows(P(F_(obj(true)).form), F_(obj(false)).form).verdict, "follows");
+});
+test("a joining word the reader gave another class or relation stays in the claim, so the bare claim does not follow (Indonesian kecuali, Chinese 如果, Russian если)", () => {
+  const bare = F_(doing("omar", "come")).form, odd = [["ADP", "case", "obl", "kecuali"], ["ADP", "case", "obl", "如果"]].map(([u, r, rel, w]) => doing("omar", "come", { nodes: [W("r", "rain", "NOUN")], markers: [M_("r", w, r, u)], arcs: [Arc("v", "r", rel)] }));
+  odd.push(doing("omar", "come", { nodes: [W("f", "fall", "VERB"), W("r", "rain", "NOUN")], markers: [M_("f", "если", "mark", "SCONJ")], arcs: [Arc("v", "f", "ccomp", "karman"), Arc("f", "r", "nsubj", "kartṛ")] }));
+  for (const m of odd) { const f = F_(m); assert.equal(f.gap ?? follows(P(f.form), bare).verdict, "open"); }
+});
+test("a rule does not give that every one does", () => {
+  const birds = { every: "bird", pred: "fly", deny: false, generic: true }; assert.equal(follows(P(birds), every("bird", "fly")).gap, "said_only_as_a_rule", "FALSIFIER"); assert.equal(follows(P(birds), birds).verdict, "follows"); assert.equal(follows(P(every("bird", "fly")), every("bird", "fly")).verdict, "follows");
+});
+test("this is not that, and a determiner the reader could not read is not dropped", () => {
+  const box = (w, feats) => ({ nodes: [W("v", "red", "ADJ"), W("s", "box", "NOUN", { Number: "Sing" })], markers: w ? [M_("s", w, "det", "DET", feats)] : [], arcs: [Arc(null, "v", "root"), Arc("v", "s", "nsubj", "kartṛ")] }), dem = { PronType: "Dem" }, v = (a, b) => follows(P(F_(a).form), F_(b).form).verdict;
+  assert.equal(v(box("this", dem), box("that", dem)), "open", "FALSIFIER"); assert.equal(v(box("this", dem), box("this", dem)), "follows"); assert.equal(v(box(null), box("每个", {})), "open", "FALSIFIER: one is not each");
+});

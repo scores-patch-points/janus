@@ -3,7 +3,10 @@
 // cut and nothing added. A cut is judged, never assumed harmless:
 //   conjunct   one of a coordinated set. Safe out of an affirmed claim joined by a "both" word, out of a denied one joined by an "either" word, or inside a
 //              total quantifier. Which words are which is the caller's (a grammar pack's `both` / `either`); a set joined by neither is not judged safe.
-//   qualifier  any other modifier or adjunct. Safe only where the claim is not denied and the cut is not inside a total quantifier: there, cutting claims MORE.
+//   qualifier  any other modifier or adjunct. NOT safe by itself: "a fake dog" is no dog, "almost left" is not "left", "rarely eats" is not "eats", and in no language
+//              does the tree tell these from "a big dog". Safe only when a giver the caller hands in (`still`) says that the whole with this modifier is still a case of
+//              the whole without it, and then only where the claim is not denied and the cut is not inside a total quantifier: there, cutting claims MORE. With no such
+//              giver the cut is named and nothing is drawn from it.
 //   condition  an adverbial clause. Never judged safe: a condition cannot be told from a reason without words.
 //   clause     a whole coordinated claim left out. Safe unless the source's claims are joined by other than a "both" word.
 //   gathers    a word that names the whole of a coordinated set ("a parent and a child" -> "a family"), by a tie a named giver states. Never safe: what holds
@@ -21,11 +24,11 @@ const label = (s, a) => s.lemma === a.lemma && s.upos === a.upos && eq(s.feats, 
 const cost = (cuts) => cuts.filter((c) => !c.safe).length * 1000 + cuts.length;
 const better = (x, y) => (y === null || (x !== null && cost(x) < cost(y)) ? x : y);
 
-function judge({ both, either }) {
+function judge({ both, either, still }) {
   const join = (members) => { const w = members.flatMap(cc); return !w.length ? "unmarked" : w.every((x) => both.has(x)) ? "both" : w.every((x) => either.has(x)) ? "either" : "unmarked"; };
   return {
     conjunct: (members, lemma, rel, { denied, inTotal }) => { const j = join(members); return { kind: "conjunct", lemma, rel, joined: j, safe: j !== "unmarked" && (inTotal || j === (denied ? "either" : "both")) }; },
-    qualifier: (lemma, rel, { denied, inTotal }) => ({ kind: kind(rel) === "advcl" ? "condition" : "qualifier", lemma, rel, safe: kind(rel) !== "advcl" && !denied && !inTotal }),
+    qualifier: (lemma, rel, { denied, inTotal }, whole) => { if (kind(rel) === "advcl") return { kind: "condition", lemma, rel, safe: false }; const giver = still?.({ modifier: lemma, whole, rel }) ?? null; return { kind: "qualifier", lemma, rel, ...(giver ? { giver } : {}), safe: !!giver && !denied && !inTotal }; },
     join,
   };
 }
@@ -49,7 +52,7 @@ function embed(s, a, ctx, tools) {
         const peers = a.children.map((x, k) => [x, k]).filter(([x, k]) => k !== i && x.rel === c.rel);
         if (!peers.some(([, k]) => used.has(k))) return null;
         all.push(J.conjunct([a, c.node, ...peers.map(([x]) => x.node)], c.node.lemma, c.rel, inside));
-      } else all.push(J.qualifier(c.node.lemma, c.rel, inside));
+      } else all.push(J.qualifier(c.node.lemma, c.rel, inside, a.lemma));
     }
     return all;
   };
@@ -87,14 +90,15 @@ function embed(s, a, ctx, tools) {
 }
 
 /**
- * partOf(span, anchor, { both, either, ties }) -> { proper, safe, cuts } when every asserted claim of `span` is a part of (or is) an asserted claim of `anchor`;
+ * partOf(span, anchor, { both, either, ties, still }) -> { proper, safe, cuts } when every asserted claim of `span` is a part of (or is) an asserted claim of `anchor`;
  * null otherwise. `span` and `anchor` are clauses as clausesOf gives them ({ identity, polarity, asserted }). ties(partLemma, wholeLemma) -> a giver's name or null.
+ *   still({ modifier, whole, rel }) -> the name of a giver who says that a `whole` so modified is still a `whole`, or null.
  *   proper  something was left out (not a restatement)      safe  everything left out was left out where the claim left still follows
  */
-export function partOf(span, anchor, { both = new Set(), either = new Set(), ties = null } = {}) {
+export function partOf(span, anchor, { both = new Set(), either = new Set(), ties = null, still = null } = {}) {
   const S = span.filter((c) => c.asserted), A = anchor.filter((c) => c.asserted);
   if (!S.length || [...S, ...A].some((c) => !c.identity)) return null;
-  const tools = { J: judge({ both, either }), ties };
+  const tools = { J: judge({ both, either, still }), ties };
   const fits = S.map((s) => A.map((a) => (s.polarity !== a.polarity || s.identity.tense !== a.identity.tense ? null : embed(s.identity.tree, a.identity.tree, { denied: a.polarity === "deny", inTotal: false }, tools))));
   let best = null;
   const taken = new Set();
