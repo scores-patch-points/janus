@@ -45,7 +45,9 @@ const lo = (s) => String(s ?? "").toLowerCase();
 export function cueTable(json) {
   if (!json || json.schema !== "ReasoningCues@1") return null;
   const m = (o) => new Map(Object.entries(o ?? {}));
-  return { language: json.language, connectives: m(json.connectives), coordinators: m(json.coordinators), inference: m(json.inference_adverbs), modals: m(json.modals), adverbs: m(json.sentence_adverbs), attitudes: m(json.attitudes), quantifiers: m(json.quantifiers) };
+  // whose senses these are: carried over from the dictionary, received from a book that was read, or only a candidate (every giver named says that it was not read)
+  const giver = json.standing === "derived" ? "derived" : (json.givers ?? []).some((g) => g.read !== false) ? "received" : "candidate";
+  return { language: json.language, giver, connectives: m(json.connectives), coordinators: m(json.coordinators), inference: m(json.inference_adverbs), modals: m(json.modals), adverbs: m(json.sentence_adverbs), attitudes: m(json.attitudes), quantifiers: m(json.quantifiers) };
 }
 
 // ---------------------------------------------------------------- trails: competency, learned and fading
@@ -228,4 +230,20 @@ export function show(t) {
   const own = t.ops.map((r) => r.kind + (r.quantifier ? ":" + r.quantifier : ""));
   const inner = t.children.map((ch) => `${ch.via ? ch.via.kind : "?unexplained"}(${show(ch.clause)})`);
   return [t.head ?? "?", own.length ? `[${own.join(",")}]` : "", ...inner].filter(Boolean).join(" ");
+}
+
+// ---------------------------------------------------------------- how one clause follows another (clauses.mjs writes it on the log: writeFollowsOn)
+const FOLLOWING = new Set(["advcl", "conj", "parataxis"]);
+/** joinOf(meaning, head, cues) → { key, senses } the joining word on the clause headed at `head`: its marker, its coordinator, or an adverb on it that the table reads or that points back */
+export function joinOf(m, head, cues) {
+  const read = (x) => cues?.connectives?.get(lo(x.lemma)) ?? cues?.coordinators?.get(lo(x.lemma)) ?? null, adverb = (x) => cues?.inference?.get(lo(x.lemma)) ?? null;
+  const marks = (m.markers ?? []).filter((x) => x.attachedTo === head && ["mark", "cc"].includes(base(x.rel))), hung = m.arcs.filter((a) => a.from === head).map((a) => m.nodes.find((n) => n.key === a.to)).filter((n) => n && (["SCONJ", "CCONJ"].includes(n.upos) || (n.upos === "ADV" && (adverb(n) || featOf(n, "PronType") === "Dem"))));
+  const all = [...marks, ...hung].map((x) => ({ key: x.key, senses: read(x) ?? adverb(x) ?? [] })); return all.find((x) => x.senses.length) ?? all[0] ?? null;
+}
+/** joinsOf(meaning, heads, cues) → [{ from, to, rel, key, senses }] of one record: each clause head and the clause head it follows */
+export function joinsOf(m, heads, cues) {
+  const up = new Map(m.arcs.map((a) => [a.to, a])), is = new Set(heads), out = [];
+  for (const to of heads) { const a = up.get(to); if (!a || a.from == null || !FOLLOWING.has(base(a.rel))) continue; let from = a.from; const seen = new Set(); while (from != null && !is.has(from) && !seen.has(from)) { seen.add(from); from = up.get(from)?.from ?? null; } if (from == null || !is.has(from)) continue;
+    const j = joinOf(m, to, cues); out.push({ from, to, rel: a.rel, key: j?.key ?? null, senses: j?.senses ?? [] }); }
+  return out;
 }

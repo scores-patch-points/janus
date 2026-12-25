@@ -7,6 +7,7 @@
 //        FOLD_HELPER_MOOD (helper-mood.json), optional: without it a clause carried by a helper with no mood is not asserted, and says that is unmeasured.
 import { referentIds } from "./referents.mjs";
 import { worded, writeClause, keyDigest } from "./aliases.mjs";
+import { joinOf, joinsOf } from "./reasoning-flow.js";
 const need = (name, how) => { const v = process.env[name]; if (!v) throw new Error(`set ${name}: ${how}`); return v; };
 const P = process.env.PHAROS_LIB ? await import(process.env.PHAROS_LIB) : new Proxy({}, { get: () => need("PHAROS_LIB", "the file URL of the log library's module") });
 // which auxiliaries only carry tense, per language: measured from treebanks, never a word typed here
@@ -165,4 +166,30 @@ export function resegment(h, o, { records, refer, stands = (a, b) => a === b }) 
     });
   }
   return { wrote, cut, held };
+}
+
+// HOW ONE CLAUSE FOLLOWS ANOTHER: `janus.follows_on` (CON·Figure), one for each clause and the one it hangs on or is joined to, and for each saying's main clause and the one said before it
+// by the same teller:
+//   { from, to: clause entry ids, rel: the reader's relation, or null across sayings, at: { observation, record, key } the place of the joining word, or null,
+//     possible: [{ relation, belief: null }], standing, giver }
+//   standing   one      the table gives the joining word one sense            several  more than one: all of them are in `possible`
+//              unread   a joining word stands there and no table reads it     unsaid   no joining word stands there
+//   giver      whose senses they are: "candidate" (the English table: given by a model session, its two books not read), "derived" (cue-transfer.mjs), or "received"
+// Janus does not choose: `belief` is empty for whoever holds beliefs to fill. No word is in the entry; the joining word is where the reader saw it, reached by its place.
+// NOT SEEN: a joining word the reader hangs elsewhere than on the clause it opens, or calls an ordinary adverb ("so", in English, is seen only because the table has it). A clause that is
+// the content of another ("knows that ...") or is said of a thing ("the man who ...") is no thought following another and has no entry.
+export const FOLLOWS_ON = "janus.follows_on", FOLLOWS_ON_CELL = "CON·Figure";
+const headOf = (m) => m?.arcs?.find((a) => a.from == null)?.to ?? null;
+/** writeFollowsOn(h, { P, cues, entries, clauses }) → the entries written; one already on the log for the same two clauses is not written again */
+export function writeFollowsOn(h, { P, cues = null, entries = P.entries(h), clauses = currentClauses(entries) } = {}) {
+  if (!P.hasKind(h, FOLLOWS_ON)) P.weave(h, { cell: "DEF·Figure", kind: "kind", addr: `kind:${FOLLOWS_ON}`, body: { name: FOLLOWS_ON, cell: FOLLOWS_ON_CELL } });
+  const have = new Set(entries.filter((e) => e.kind === FOLLOWS_ON).map((e) => `${e.body.from}>${e.body.to}`)), order = new Map(entries.map((e, i) => [e.id, i])), byId = new Map(entries.map((e) => [e.id, e])), wrote = [], last = new Map(), of = new Map();
+  for (const c of clauses) { const k = `${c.body.observation}:${c.body.record}`; if (!of.has(k)) of.set(k, []); of.get(k).push(c); }
+  const put = (from, to, rel, j, o, record) => { if (have.has(`${from.id}>${to.id}`)) return; const senses = j?.senses ?? [];
+    wrote.push(P.weave(h, { cell: FOLLOWS_ON_CELL, kind: FOLLOWS_ON, addr: `follows_on:${to.addr}`, of: [from.id, to.id], body: { from: from.id, to: to.id, rel, at: j?.key ? { observation: o, record, key: j.key } : null, possible: senses.map((relation) => ({ relation, belief: null })), standing: !j?.key ? "unsaid" : !senses.length ? "unread" : senses.length === 1 ? "one" : "several", giver: senses.length ? cues?.giver ?? null : null } })); };
+  for (const [k, list] of [...of].sort(([, a], [, b]) => order.get(a[0].body.observation) - order.get(b[0].body.observation) || a[0].body.record - b[0].body.record)) {
+    const o = list[0].body.observation, i = list[0].body.record, rec = byId.get(o)?.body.records?.[i], m = rec?.taken?.meaning ?? rec?.meaning; if (!m) continue; const at = new Map(list.map((c) => [headOf(c.body.meaning), c])), root = list.find((c) => c.body.relation === "root");
+    if (root) { const who = list[0].body.doc ?? list[0].body.source, before = last.get(who); if (before) put(before, root, null, joinOf(m, headOf(root.body.meaning), cues), o, i); last.set(who, root); }
+    for (const j of joinsOf(m, [...at.keys()], cues)) put(at.get(j.from), at.get(j.to), j.rel, j, o, i); }
+  return wrote;
 }
