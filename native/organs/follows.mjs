@@ -367,8 +367,10 @@ function saidWords(c, byId) {
   return rows.length && rows.every((x) => x.form) ? rows.map((x) => x.form).join(" ") : null;
 }
 
-/** answer(h, { P, engines, senses, cues }) → the entries written. P is the log library; engines (instruments.mjs) and senses are reckon.mjs's; cues is reasoning-flow.js cueTable's. */
-export async function answer(h, { P, engines = [], senses = null, cues = null } = {}) {
+/** answer(h, { P, engines, senses, cues, known }) → the entries written. P is the log library; engines (instruments.mjs) and senses are reckon.mjs's; cues is reasoning-flow.js cueTable's.
+ *  Where the senses come off the log (saying-step.mjs), `known()` says whether every word looked up was there: it throws, marked `pending`, when a word was looked up whose senses are not there yet. It is called after each
+ *  sum is worked and before anything resting on it is written, so nothing is written from a word that was not known; the call is made again when the answer is on the log. */
+export async function answer(h, { P, engines = [], senses = null, cues = null, known = null } = {}) {
   for (const [kind, cell] of Object.entries(KINDS)) if (!P.hasKind(h, kind)) P.weave(h, { cell: "DEF·Figure", kind: "kind", addr: `kind:${kind}`, body: { name: kind, cell } });
   const entries = worded(P.entries(h)), byId = new Map(entries.map((e) => [e.id, e])), clauses = currentClauses(entries);
   writeFollowsOn(h, { P, cues, entries, clauses }); // how one clause follows another, for whoever weighs who is spoken of next
@@ -398,7 +400,7 @@ export async function answer(h, { P, engines = [], senses = null, cues = null } 
     const computed = [], sums = (g, c, acc = []) => { if (g.when) { sums(g.when, c, acc); sums(g.then, c, acc); } else if (g.calc) acc.push({ g, c }); return acc; };
     for (const { g, c } of premises.flatMap((p) => sums(p.form, byId.get(p.id)))) { if (computed.some((x) => x.form.fact === g.pred)) continue;
       const r0 = byId.get(c.body.observation)?.body.records?.[c.body.record], keys = new Set(g.calc), rows = r0 ? rowsOf(r0).filter((x) => (keys.has(x.key) || keys.has(x.at)) && feat(x, "Polarity") !== "Neg") : [];
-      let w = { gap: "no_engine_handed_in" }; if (engines.length && senses) { try { w = await reckon(rows, { engines, senses, whether: true }); } catch (e) { w = { gap: "reckoning_failed", why: String(e?.message ?? e).slice(0, 160) }; } }
+      let w = { gap: "no_engine_handed_in" }; if (engines.length && senses) { try { w = await reckon(rows, { engines, senses, whether: true }); known?.(); } catch (e) { if (e?.pending) throw e; w = { gap: "reckoning_failed", why: String(e?.message ?? e).slice(0, 160) }; } }
       if (w.gap) unread.push({ clause: c.id, gap: "sum_not_worked", sum: w.gap, word: w.word }); else computed.push({ id: `computed:${computed.length}`, form: { fact: g.pred, holds: w.value === "true" }, of: c.id, expression: w.expression, value: w.value, by: w.engine }); }
     premises.push(...computed);
     return { premises, unread, toldWhom, computed, heard: said.map((c) => c.id) }; })()); return toldMemo.get(source); };
@@ -435,14 +437,14 @@ export async function answer(h, { P, engines = [], senses = null, cues = null } 
     // Q1: a sum that was said
     let sum = { gap: "no_engine_handed_in" };
     const whether = (q.body.act ?? "") === "question" && ![...rec?.meaning.nodes ?? [], ...rec?.meaning.markers ?? []].some((x) => feat(x, "PronType") === "Int");
-    if (engines.length && senses && rec) { try { sum = await reckon(rowsOf(rec), { engines, senses, whether }); } catch (e) { sum = { gap: "reckoning_failed", why: String(e?.message ?? e).slice(0, 160) }; } }
+    if (engines.length && senses && rec) { try { sum = await reckon(rowsOf(rec), { engines, senses, whether }); known?.(); } catch (e) { if (e?.pending) throw e; sum = { gap: "reckoning_failed", why: String(e?.message ?? e).slice(0, 160) }; } }
     if (!sum.gap) { wrote.push(P.weave(h, { cell: KINDS.inference, kind: "inference", addr: addr("affirm"), of: [q.id], body: { key: q.body.key, polarity: "affirm", supports: [{ premises: [] }], asked: q.id, source: q.body.source, method: "computation", row: "Q1", by: sum.engine, expression: sum.expression, value: sum.value, givers: sum.givers, worked: sum.worked, tried: sum.tried } })); continue; }
     // X2, Q2: a claim that is asked, from what the asker said
     // a sum was said but not worked (a word no engine reads, a reach both ways): that is the answer; the numbers are not then reasoned about as beings
     if (["operation_contested", "reach_contested", "engine_refused", "not_a_yes_or_no"].includes(sum.gap) || (!["no_sum_said", "no_engine_handed_in"].includes(sum.gap) && rec?.meaning.nodes.some((x) => x.upos === "NUM"))) { none({ verdict: "unread", gaps: [{ sum }] }); continue; }
     // Q1 over what was told: HOW MANY of a thing someone has, from the numbers told of each one asked about; several asked about together are added by an engine
-    const qa = quantityOf(qm.meaning, { senses });
-    if (qa?.asked) { const mine = clauses.filter((c) => c.body.asserted && c.body.relation === "root" && c.body.source === q.body.source), told = mine.map((c) => ({ c, t: quantityOf(c.body.meaning, { senses }) })).filter((x) => x.t && !x.t.asked && x.t.thing === qa.thing);
+    const qa = quantityOf(qm.meaning, { senses }); known?.();
+    if (qa?.asked) { const mine = clauses.filter((c) => c.body.asserted && c.body.relation === "root" && c.body.source === q.body.source), told = mine.map((c) => ({ c, t: quantityOf(c.body.meaning, { senses }) })).filter((x) => x.t && !x.t.asked && x.t.thing === qa.thing); known?.();
       const same = told.filter((x) => x.t.pred === qa.pred && x.t.plain && x.t.of.length === 1), other = told.filter((x) => !same.includes(x));
       // a word that may stand for more than one ("they"): of those Penelope keeps as possible, the ones a count of this thing was told of are the ones it is read as, and that reading is named
       const mq = qm.meaning, nq = new Map(mq.nodes.map((n) => [n.key, n])), hq = mq.nodes.find((n) => !mq.arcs.some((a) => a.to === n.key && nq.has(a.from)))?.key, sq = mq.arcs.filter((a) => a.from === hq).find((a) => a.karaka === "kartṛ") ?? mq.arcs.filter((a) => a.from === hq).find((a) => base(a.rel) === "nsubj"), ofKeys = sq ? [sq.to, ...mq.arcs.filter((a) => a.from === sq.to && base(a.rel) === "conj").map((a) => a.to)] : []; // the keys of the ones it is asked of, in quantityOf's own order

@@ -13,13 +13,16 @@ const P = process.env.PHAROS_LIB ? await import(process.env.PHAROS_LIB) : new Pr
 // which auxiliaries only carry tense, per language: measured from treebanks, never a word typed here
 const { readFileSync } = await import("node:fs");
 let support_ = null;
-const supportAux = () => (support_ ??= JSON.parse(readFileSync(need("FOLD_SUPPORT_AUX", "the measured support-aux.json"), "utf8")).languages);
+const supportAux = () => (support_ ??= JSON.parse(readFileSync(need("FOLD_SUPPORT_AUX", "the measured support-aux.json, or the reader's table off the log (tablesFrom)"), "utf8")).languages);
 
 // which languages never write the indicative, measured from their treebanks: there a missing mood says nothing
-const UNMARKED = process.env.FOLD_MOOD_MARKING ? JSON.parse(readFileSync(process.env.FOLD_MOOD_MARKING, "utf8")).languages : null;
+let UNMARKED = process.env.FOLD_MOOD_MARKING ? JSON.parse(readFileSync(process.env.FOLD_MOOD_MARKING, "utf8")).languages : null;
 // helpers a language never writes a mood on, counted from its treebanks, each marked a hedge or not by the reader's grammar pack (Panini reading/helper-mood.mjs):
 // under one of these the missing mood says nothing, and the grammar's mark decides
-const HELPERS = process.env.FOLD_HELPER_MOOD ? JSON.parse(readFileSync(process.env.FOLD_HELPER_MOOD, "utf8")).languages : null;
+let HELPERS = process.env.FOLD_HELPER_MOOD ? JSON.parse(readFileSync(process.env.FOLD_HELPER_MOOD, "utf8")).languages : null;
+/** tablesFrom({ "support-aux": table, "mood-marking": table, "helper-mood": table }): the three measured tables as the reader wrote them on the log (`panini.table`), for a
+ *  janus that is handed no file of the reader's. Whoever folds the log for janus (saying-step.mjs) reads the newest of each and gives them here; one that is not given stays as it was. */
+export function tablesFrom(t = {}) { if (t["support-aux"]?.languages) support_ = t["support-aux"].languages; if (t["mood-marking"]?.languages) UNMARKED = t["mood-marking"].languages; if (t["helper-mood"]?.languages) HELPERS = t["helper-mood"].languages; }
 // the UD values of VerbForm that are not finite, and the classes of word that can be what is predicated: closed sets of the annotation, declared
 const NONFINITE = new Set(["Inf", "Ger", "Conv", "Sup", "Vnoun", "Part"]), PREDICATIVE = new Set(["VERB", "AUX", "ADJ"]);
 
