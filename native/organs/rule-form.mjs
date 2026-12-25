@@ -10,10 +10,10 @@ export const MOST = 32; // elements a domain may hold; beyond, refused and never
 
 export function frameOf(f) {
   const at = f.places.map((p) => p.at), no = new Map(f.places.map((p, i) => [p.id, i])), n = at.length, dirs = f.directions.map((d) => d[1]), D = dirs.length;
-  const adj = new Int32Array(n); for (const [a, b] of f.sides) { adj[no.get(a)] |= 1 << no.get(b); adj[no.get(b)] |= 1 << no.get(a); }
+  const near = at.map(() => new Set()); for (const [a, b] of f.sides) { near[no.get(a)].add(no.get(b)); near[no.get(b)].add(no.get(a)); }
   const region = new Int32Array(n).fill(-1); f.regions.forEach((r, i) => r.places.forEach((p) => { region[no.get(p)] = i; }));
   const byAt = new Map(at.map((a, i) => [a.join(), i])), marks = f.marks.map((m) => ({ ...m, no: new Map(m.values.map((v, i) => [v, i])) }));
-  const F = { n, D, dirs, at, no, ids: f.places.map((p) => p.id), adj, region, regions: f.regions.length, byAt, marks, doers: new Map((f.doers ?? []).map((d, i) => [d.who, { i, has: d.has }])), ground: null };
+  const F = { n, D, dirs, at, no, ids: f.places.map((p) => p.id), touches: (p, q) => near[p]?.has(q) ? 1 : 0, region, regions: f.regions.length, byAt, marks, doers: new Map((f.doers ?? []).map((d, i) => [d.who, { i, has: d.has }])), ground: null };
   F.occ = (things) => { const o = new Array(n).fill(null); for (const t of things) if (t.at != null) o[no.get(t.at)] = t; return o; };
   F.go = (p, d) => byAt.get(at[p].map((v, i) => v + d[i]).join()) ?? -1; // the place a displacement leads to
   F.round = (p, d) => byAt.get(at[p].map((v, i) => (((v + d[i]) % dirs[i]) + dirs[i]) % dirs[i]).join()) ?? -1; // the same, coming round again
@@ -24,7 +24,7 @@ const val = (m, t) => { const v = t?.marks?.[m.id]; return v === undefined ? -1 
 
 /** the domains a thing has, from its frame and the cases met: which there are, and the attributes of each. Order is the frame's, never a name's. */
 export function domainsOf(F, cases) {
-  const out = [], some = cases[0], placed = cases.some((c) => c.things.some((t) => t.at != null)), stepped = cases.some((c) => c.steps?.length), froms = cases.some((c) => c.steps?.some((s) => s.from != null)), later = cases.some((c) => c.after);
+  const out = [], some = cases[0], placed = cases.some((c) => c.things.some((t) => t.at != null)), stepped = cases.some((c) => c.steps?.length), froms = cases.some((c) => c.steps?.length) && cases.every((c) => (c.steps ?? []).every((s) => F.no.has(s.from) && F.no.has(s.to))), later = cases.some((c) => c.after);
   const markA = F.marks.map((m, i) => ({ k: `mark${i}`, num: !!m.ordered, vals: m.ordered ? m.values.map(Number) : m.values.map((_, j) => j), cmp: true }));
   const where = placed || stepped ? F.dirs.map((n, d) => ({ k: `along${d}`, num: true, vals: [...Array(n).keys()], place: true })).filter((a) => a.vals.length > 1) : [];
   const reg = F.regions ? [{ k: "region", num: false, vals: [...Array(F.regions).keys()], place: true }] : [], own = F.doers.size ? [{ k: "own", num: false, vals: [0, 1], cmp: true }] : [];
@@ -39,7 +39,9 @@ export function domainsOf(F, cases) {
     const span = [...Array(Math.max(...F.dirs)).keys()];
     out.push({ k: "steps", timed: most > 1, attrs: [...(disp.length <= 8 ? [{ k: "way", num: false, vals: disp.map((_, i) => i), cmp: true }] : []), ...F.dirs.flatMap((n, d) => [{ k: `far${d}`, num: true, vals: span }, { k: `gain${d}`, num: true, vals: [-1, 0, 1] }]), { k: "farAll", num: true, vals: span }, { k: "farMost", num: true, vals: span }, { k: "farLeast", num: true, vals: span },
       ...F.marks.flatMap((m, i) => [{ k: `from${i}`, num: !!m.ordered, vals: markA[i].vals }, { k: `to${i}`, num: !!m.ordered, vals: markA[i].vals }]), ...(F.ground ? [] : [{ k: "toHolds", num: false, vals: [0, 1, 2] }]), ...(F.doers.size > 1 ? [{ k: "who", num: false, vals: [...Array(F.doers.size).keys()] }] : []), ...time] });
-  } else if (stepped) out.push({ k: "visits", placed: true, attrs: [...markA, ...where, ...reg] });
+  } else if (stepped && cases.some((c) => c.steps?.some((s) => F.no.has(s.to)))) out.push({ k: "visits", placed: true, attrs: [...markA, ...where, ...reg] });
+  if (stepped) { const most = Math.max(...cases.map((c) => c.steps?.length ?? 0)), names = {}; for (const c of cases) for (const s of c.steps ?? []) for (const k of ["what", "who", "from", "to"]) if (s[k] != null && !F.no.has(s[k])) { const l = (names[k] ??= []); if (!l.includes(s[k])) l.push(s[k]); }
+    const some = Object.keys(names).filter((k) => names[k].length > 1 && names[k].length <= 12); F.said = names; if (some.length) out.push({ k: "doings", timed: most > 1, attrs: [...some.map((k) => ({ k: `said:${k}`, num: false, vals: names[k].map((_, i) => i), cmp: true })), ...(most > 1 ? [{ k: "turn", num: true, vals: [0, 1], time: true }, { k: "turnBack", num: true, vals: [0, 1], time: true }] : [])] }); }
   return out;
 }
 
@@ -49,13 +51,15 @@ function elements(F, dom, c) {
   const own = (t) => { const w = c.steps?.[0] && F.doers.get(c.steps[0].who); return !w ? NONE : Object.entries(w.has).every(([k, v]) => t.marks[k] === v) ? 1 : 0; };
   let E;
   if (dom.k === "things" || dom.k === "later") E = (dom.k === "later" ? c.after ?? [] : c.things).map((t) => ({ t, p: t.at != null ? F.no.get(t.at) : -1 }));
+  else if (dom.k === "doings") E = (c.steps ?? []).map((s, i, S) => ({ s, i, j: S.length - 1 - i, p: -1 }));
   else { const occ = (c.occ ??= F.occ(F.ground ?? c.things)), S = c.steps ?? [];
-    if (dom.k === "visits") { const P = []; S.forEach((s, i) => { if (i === 0 && s.from != null) P.push(F.no.get(s.from)); if (s.to != null) P.push(F.no.get(s.to)); }); E = P.map((p, i) => ({ t: occ[p], p, i, j: P.length - 1 - i })); }
+    if (dom.k === "visits") { const P = []; S.forEach((s, i) => { if (i === 0 && F.no.has(s.from)) P.push(F.no.get(s.from)); if (F.no.has(s.to)) P.push(F.no.get(s.to)); }); E = P.map((p, i) => ({ t: occ[p], p, i, j: P.length - 1 - i })); }
     else E = S.map((s, i) => ({ s, i, j: S.length - 1 - i, f: F.no.get(s.from), p: F.no.get(s.to), ft: occ[F.no.get(s.from)], tt: occ[F.no.get(s.to)] })); }
   if (E.length > MOST) throw new Error(`refused: ${E.length} elements; at most ${MOST}`);
   const n = E.length, a = dom.attrs.map((x) => { const o = new Int32Array(n), i = Number(x.k.at(-1));
     for (let e = 0; e < n; e++) { const y = E[e]; let v = NONE;
-      if (dom.k === "steps") { const d = F.at[y.p].map((q, k) => q - F.at[y.f][k]), ab = d.map(Math.abs);
+      if (x.k.startsWith("said:")) v = F.said[x.k.slice(5)].indexOf(y.s[x.k.slice(5)]);
+      else if (dom.k === "steps") { const d = F.at[y.p].map((q, k) => q - F.at[y.f][k]), ab = d.map(Math.abs);
         v = x.k === "way" ? F.disp.get(d.join()) ?? NONE : x.k === "farAll" ? ab.reduce((s, q) => s + q, 0) : x.k === "farMost" ? Math.max(...ab) : x.k === "farLeast" ? Math.min(...ab) : x.k.startsWith("far") ? ab[i] : x.k.startsWith("gain") ? Math.sign(d[i]) : x.k.startsWith("from") ? val(F.marks[i], y.ft) : x.k === "toHolds" ? (!y.tt ? 0 : own(y.tt) === 1 ? 1 : 2) : x.k === "who" ? F.doers.get(y.s.who)?.i ?? NONE : x.k === "turn" ? y.i : x.k === "turnBack" ? y.j : val(F.marks[i], y.tt); }
       else v = x.k.startsWith("mark") ? val(F.marks[i], y.t) : x.k.startsWith("along") ? (y.p < 0 ? NONE : F.at[y.p][i]) : x.k === "region" ? (y.p < 0 ? NONE : F.region[y.p]) : x.k === "own" ? own(y.t) : x.k === "turn" ? y.i : y.j;
       o[e] = v === -1 && !x.k.startsWith("gain") ? NONE : v; }
@@ -71,7 +75,7 @@ function standRows(F, s, X) {
   const r = new Int32Array(X.n);
   for (let x = 0; x < X.n; x++) for (let y = 0; y < X.n; y++) { if (x === y) continue; const p = X.E[x].p, q = X.E[y].p; let ok = false;
     switch (s.k) { case "both": ok = x < y; break; case "line": ok = x < y && F.at[p][s.d] === F.at[q][s.d]; break; case "next": ok = F.at[q].every((v, i) => v - F.at[p][i] === (i === s.d ? 1 : 0)); break; case "ahead": ok = F.at[q][s.d] > F.at[p][s.d]; break;
-      case "touch": ok = x < y && !!((F.adj[p] >>> q) & 1); break; case "corner": ok = x < y && F.at[p].every((v, i) => Math.abs(v - F.at[q][i]) === 1); break; case "region": ok = x < y && F.region[p] === F.region[q]; break; case "place": ok = x < y && p === q; break; case "then": ok = y === x + 1; break; case "after": ok = y > x; break; default: }
+      case "touch": ok = x < y && !!F.touches(p, q); break; case "corner": ok = x < y && F.at[p].every((v, i) => Math.abs(v - F.at[q][i]) === 1); break; case "region": ok = x < y && F.region[p] === F.region[q]; break; case "place": ok = x < y && p === q; break; case "then": ok = y === x + 1; break; case "after": ok = y > x; break; default: }
     if (ok) r[x] |= 1 << y; }
   return r;
 }
