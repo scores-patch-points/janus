@@ -38,14 +38,23 @@
 //   "if"), is handed to the engines as a yes-or-no sum (reckon.mjs). What they settle joins the premises, and an answer that rests on it names the
 //   expression, the value and the engine (`computed`). One no engine works is left unread and named; it is never taken as true or false.
 //   DECLARED: in that network a saying with "every" is a link like any other (the network has no strict links).
+// TELLINGS THAT CANNOT ALL BE TRUE (none of them said as a rule). Everything could be proved from them, so nothing is. But they stop only a question whose answer RESTS on
+//   them: each of the fewest that cannot all hold is left out in turn, and when, some way round, the answer is not the one the other tellings give, the question rests on
+//   them and is not answered (`unanswered`, verdict `clash`, with the tellings and `bears`). Any other question is answered from the tellings outside them, as if they had
+//   not been said, and they are named beside the answer (`apart`). That they cannot all be true is written when it is first told, with no question needed (`told_together`,
+//   the newest for an asker stands; looked at again only when what they told has changed). Which of them to give up is not janus's to choose: a teller may take one back
+//   (the log's `retract`), and whether a later saying does that is a belief of whoever holds beliefs.
+//   DECLARED: the fewest are found one set after another, each left out before the next is looked for; two sets that share a telling are found as one and then the other
+//   only as far as the search over what is left shows them.
 import { proves, findProof, resolve, cnf } from "./proof-search.js";
 import { inherits } from "./default-logic.js";
 import { reckon, valueOf } from "./reckon.mjs";
 import { currentClauses } from "./clauses.mjs";
 import { worded } from "./aliases.mjs";
+import { createHash } from "node:crypto";
 
 const base = (r) => String(r ?? "").split(":")[0], lo = (s) => String(s ?? "").toLowerCase(), feat = (x, n) => x?.feats?.find((f) => f.name === n)?.value ?? null;
-export const KINDS = Object.freeze({ inference: "SYN·Figure", unanswered: "NUL·Figure" });
+export const KINDS = Object.freeze({ inference: "SYN·Figure", unanswered: "NUL·Figure", told_together: "EVA·Figure" });
 const NAMELESS = "▢", SUM = "the numbers";
 
 /** formOf(meaning, { cues }) → { form } | { gap }. form: { one, pred, deny } | { every | some: kind, pred, deny } | { when: form, then: form, unless } */
@@ -216,7 +225,7 @@ export function follows(premises, asked) {
   // N3: what was told cannot all hold without exception, and some of it was said as a rule ("birds fly"): the rules are defaults, and the more specific wins
   if (clash) {
     const core = least(premises, (l) => { si = 0; try { return resolve([...fs(l), ...extra].flatMap(cnf)).unsat === true; } catch { return false; } }), rules = core.filter((p) => p.form.generic);
-    if (!rules.length) return { verdict: "clash", used: core.map((p) => p.id) };
+    if (!rules.length) return apart(premises, asked, core);
     const d = asked.one || asked.every ? byDefault(premises, asked) : null; if (d && d.verdict !== "open") return d;
     // WHAT THE CLASH DOES NOT TOUCH. The rules among the sayings that cannot all hold are rules with exceptions: nothing is drawn from them as if they had none.
     // Everything else told still stands, and a question the clash has nothing to do with is answered from it; the rules set aside are named with the answer.
@@ -239,6 +248,33 @@ export function follows(premises, asked) {
   const g = yes ? goal : { not: goal }, used = least(premises, (l) => gives(l, g) === true);
   si = 0; let proof = null; try { proof = findProof([...fs(used), ...extra], g); } catch { proof = null; }
   return { verdict: (yes ? !asked.deny : asked.deny) ? "follows" : "denied", holds: yes, used: used.map((p) => p.id), proof: proof ? onlyUsed(proof).map((l) => ({ says: show(l.f), by: l.rule, from: l.refs ?? [], depth: l.depth ?? 0 })) : null };
+}
+/** WHAT A CONTRADICTION AMONG TELLINGS BEARS ON. `core` is the fewest of the premises that cannot all hold (none of them said as a rule). Everything can be proved from
+ *  them, so nothing is: but a question is only stopped by them when its answer RESTS on them. That is tried, not guessed: each of the tellings in the core is left out in
+ *  turn (what is left of the core can hold), and the question is put to the rest. It rests on the contradiction when, some way round, the answer is not the one the
+ *  tellings outside the core give: it is drawn through one of the core's tellings (`through`), or it changes with which one is left out (`differs`). Then the verdict is `clash`, with the tellings (`bears`: why). Otherwise the question is
+ *  answered from the tellings outside the core, as if the core had not been said, and the core is named beside the answer (`apart`); it changes nothing in it.
+ *  → { verdict: "clash", used: [ids of the core], bears } | the verdict of follows() over the rest, with `apart: [ids of the core]` */
+function apart(premises, asked, core) {
+  const inCore = new Set(core), ids = core.map((p) => p.id), rest = premises.filter((p) => !inCore.has(p)), r0 = follows(rest, asked);
+  const drawn = (r) => ["follows", "denied", "filled"].includes(r.verdict), sign = (r) => JSON.stringify([r.verdict, r.holds ?? null, (r.fillers ?? []).map((f) => f.who).sort()]);
+  for (const out of core) { const r = follows(premises.filter((p) => p !== out), asked);
+    if (r.verdict === "clash") return { verdict: "clash", used: [...new Set([...ids, ...r.used])], bears: r.bears ?? "through" }; // the rest holds a contradiction of its own that the question rests on
+    if (sign(r) !== sign(r0)) return { verdict: "clash", used: ids, bears: drawn(r) && !drawn(r0) ? "through" : "differs" }; }
+  return { ...r0, apart: [...new Set([...ids, ...(r0.apart ?? [])])] };
+}
+/** cannotStand(premises) → [[premise, ...], ...]: each set of the fewest tellings that cannot all hold, found one after another (a set found is left out before the next is
+ *  looked for), none of them holding a saying made as a rule (those are rules with exceptions: follows() reasons with them by default). Empty when all can hold. */
+export function cannotStand(premises) {
+  const named = new Set(); for (const p of premises) ones(p.form, named); const os = new Set(); for (const p of premises) orders(p.form, os); const extra = [];
+  if (os.size) { if (named.size > MAX_ORDERED) return []; const B = [...named];
+    for (const o of os) for (const a of B) for (const b of B) { if (a === b) continue; extra.push({ not: { and: [atom(more(o), `${a} | ${b}`), atom(more(o), `${b} | ${a}`)] } }); for (const c of B) if (c !== a && c !== b) extra.push({ imp: [{ and: [atom(more(o), `${a} | ${b}`), atom(more(o), `${b} | ${c}`)] }, atom(more(o), `${a} | ${c}`)] }); } }
+  let n = 0; const some = premises.filter((p) => p.form.some).map(() => `${NAMELESS}${++n}`), beings = [...named, ...some]; let si = 0;
+  const unsat = (list) => { si = 0; try { return resolve([...list.flatMap((p) => told(p.form, beings, () => some[si++ % Math.max(1, some.length)]) ?? []), ...extra].flatMap(cnf)).unsat === true; } catch { return false; } };
+  const found = []; let left = [...premises];
+  while (left.length && unsat(left)) { const core = least(left, unsat); if (!core.length) break; if (!core.some((p) => p.form.generic)) found.push(core); left = left.filter((p) => !core.includes(p)); }
+  const at = new Map(premises.map((p, i) => [p, i])); // in the order they were told: the set whose first telling came first, first
+  return found.map((core) => [...core].sort((a, b) => at.get(a) - at.get(b))).sort((a, b) => at.get(a[0]) - at.get(b[0]));
 }
 /** whoFills: each one named is tried in the asked place. The ones of whom it follows are the answer; that it follows of no other NAMED one is said, never that
  *  there is no other. "The oldest" is the one of whom it follows that it is more than every other named. */
@@ -317,6 +353,35 @@ export async function answer(h, { P, engines = [], senses = null, cues = null } 
       if (e.body.standing === "many") { many.set(n.key, e); return n; } if (!e.body.to) { open.push({ word: e.body.word, possible: e.body.possible.map((x) => x.word), entry: e.id }); return n; }
       const as = lemmaOfForm(c.body.source, e.body.to); taken.push({ word: e.body.word, as, said: e.body.to, standing: e.body.standing, belief: e.body.possible[0]?.belief ?? null, entry: e.id }); return { ...n, lemma: as }; });
     return { meaning: { ...m, nodes }, taken, open, many }; };
+  // WHAT ONE ASKER TOLD, as premises: every asserted main clause of theirs that stands, as a formula; with what could not be read, and what the engines settled of the sums in it.
+  // Worked once for each asker in one call.
+  const toldMemo = new Map(), toldBy = (source) => { if (!toldMemo.has(source)) toldMemo.set(source, (async () => {
+    const said = clauses.filter((c) => c.body.asserted && c.body.relation === "root" && c.body.source === source), premises = [], unread = [];
+    const toldWhom = new Map(); // premise id -> whom its pronouns were taken for; named in the answer only when that premise is one it rests on
+    for (const c of said) { const cm = meant(c); if (cm.open.length) { unread.push({ clause: c.id, gap: "whom_is_open", word: cm.open.map((x) => x.word).join(", ") }); continue; } if (cm.taken.length) toldWhom.set(c.id, cm.taken); const pf = formOf(cm.meaning, { cues, polarity: c.body.polarity }); if (pf.gap) unread.push({ clause: c.id, ...pf }); else premises.push({ id: c.id, form: pf.form, key: c.body.key, polarity: c.body.polarity }); }
+    // every clause of what was told that is said of a number is handed to the engines; what they settle is a premise like any other, named as computed
+    const computed = [], sums = (g, c, acc = []) => { if (g.when) { sums(g.when, c, acc); sums(g.then, c, acc); } else if (g.calc) acc.push({ g, c }); return acc; };
+    for (const { g, c } of premises.flatMap((p) => sums(p.form, byId.get(p.id)))) { if (computed.some((x) => x.form.fact === g.pred)) continue;
+      const r0 = byId.get(c.body.observation)?.body.records?.[c.body.record], keys = new Set(g.calc), rows = r0 ? rowsOf(r0).filter((x) => (keys.has(x.key) || keys.has(x.at)) && feat(x, "Polarity") !== "Neg") : [];
+      let w = { gap: "no_engine_handed_in" }; if (engines.length && senses) { try { w = await reckon(rows, { engines, senses, whether: true }); } catch (e) { w = { gap: "reckoning_failed", why: String(e?.message ?? e).slice(0, 160) }; } }
+      if (w.gap) unread.push({ clause: c.id, gap: "sum_not_worked", sum: w.gap, word: w.word }); else computed.push({ id: `computed:${computed.length}`, form: { fact: g.pred, holds: w.value === "true" }, of: c.id, expression: w.expression, value: w.value, by: w.engine }); }
+    premises.push(...computed);
+    return { premises, unread, toldWhom, computed, heard: said.map((c) => c.id) }; })()); return toldMemo.get(source); };
+  // WHETHER WHAT EACH ASKER TOLD CAN ALL BE TRUE TOGETHER is looked at whenever what they told has changed (a new telling, or one taken back), with no question needed, and kept on
+  // the log: `told_together`, the newest for an asker stands. `clash` is each set of the fewest tellings that cannot all hold; `found` those not in the entry before (the
+  // contradiction is new), each with the telling that completed it. Whether a question rests on such a set is settled when the question is asked (apart(), above).
+  for (const source of new Set(clauses.filter((c) => c.body.asserted && c.body.relation === "root").map((c) => c.body.source))) {
+    const last = entries.findLast((e) => e.kind === "told_together" && e.body.source === source), now = clauses.filter((c) => c.body.asserted && c.body.relation === "root" && c.body.source === source).map((c) => c.id);
+    const whomOf = [...whomAt.values()].filter((e) => now.some((id) => byId.get(id)?.body.observation === e.body.observation)).map((e) => e.id); // a changed belief about whom a word is on changes what was told
+    const over = createHash("sha256").update(JSON.stringify([now, whomOf])).digest("hex"); if (last?.body.over === over) continue;
+    const t = await toldBy(source), at = new Map(t.premises.map((p, i) => [p.id, i])), told_ = (id) => !String(id).startsWith("computed:");
+    // a set is the same set when it holds the same claims (the claim's fingerprint and polarity), whichever sayings made them: the same thing told again is no new contradiction
+    const name = (ids) => [...new Set(ids.map((id) => `${byId.get(id)?.body.filed ?? byId.get(id)?.body.key}:${byId.get(id)?.body.polarity}`))].sort().join("|");
+    const cores = cannotStand(t.premises).map((core) => core.map((p) => p.id).sort((a, b) => at.get(a) - at.get(b))), was = new Set((last?.body.clash ?? []).map(name));
+    const found = cores.filter((ids, i) => !was.has(name(ids.filter(told_))) && cores.findIndex((x) => name(x.filter(told_)) === name(ids.filter(told_))) === i).map((ids) => ({ clash: ids.filter(told_), completed: ids.filter(told_).at(-1) ?? null }));
+    const sums = t.computed.filter((x) => cores.some((ids) => ids.includes(x.id))).map((x) => ({ expression: x.expression, value: x.value, by: x.by, of: x.of }));
+    wrote.push(P.weave(h, { cell: KINDS.told_together, kind: "told_together", addr: `told_together:${source}`, of: [...new Set(cores.flat().filter(told_))], body: { source, over, heard: now.length, read: t.premises.length - t.computed.length, stands: !cores.length, clash: cores.map((ids) => ids.filter(told_)), found, ...(sums.length ? { computed: sums } : {}), by: "janus proof-search.js (resolution over what the asker told; the fewest that cannot all hold)" } }));
+  }
   for (const q of clauses.filter((c) => (c.body.act ?? "statement") !== "statement" && c.body.relation === "root" && !done.has(c.id))) {
     const obs = byId.get(q.body.observation), rec = obs?.body.records?.[q.body.record], addr = (pol) => `inference:${pol}|${q.body.key}`;
     // WHAT KIND OF THING IS ASKED, when nothing told settles it (read from features only; it changes no verdict, it says why there is nothing to answer from):
@@ -352,23 +417,14 @@ export async function answer(h, { P, engines = [], senses = null, cues = null } 
       wrote.push(P.weave(h, { cell: KINDS.inference, kind: "inference", addr: addr("affirm"), of: [q.id, ...used.map((c) => c.id), ...new Set(whom.map((x) => x.entry))], body: { key: q.body.key, polarity: "affirm", supports: [{ premises: used.map((c) => ({ key: c.body.key, polarity: c.body.polarity })) }], asked: q.id, source: q.body.source, ...(whom.length ? { whom } : {}), method: "quantity", row: "Q1", by: total.by, thing: qa.thing, expression: total.expression, value: total.value, each: per.map((p) => ({ who: p.who, value: p.said[0].t.value })), rests: used.map((c) => c.id), reading: vals.length > 1 ? "each one's count taken as their own, and added" : null } })); continue; }
     const f = formOf(qm.meaning, { cues, polarity: q.body.polarity });
     if (f.gap) { none({ verdict: "unread", gaps: [f, ...(sum.gap === "no_sum_said" ? [] : [{ sum }])] }); continue; }
-    const said = clauses.filter((c) => c.body.asserted && c.body.relation === "root" && c.body.source === q.body.source), premises = [], unread = [];
-    const toldWhom = new Map(); // premise id -> whom its pronouns were taken for; named in the answer only when that premise is one it rests on
-    for (const c of said) { const cm = meant(c); if (cm.open.length) { unread.push({ clause: c.id, gap: "whom_is_open", word: cm.open.map((x) => x.word).join(", ") }); continue; } if (cm.taken.length) toldWhom.set(c.id, cm.taken); const pf = formOf(cm.meaning, { cues, polarity: c.body.polarity }); if (pf.gap) unread.push({ clause: c.id, ...pf }); else premises.push({ id: c.id, form: pf.form, key: c.body.key, polarity: c.body.polarity }); }
-    // every clause of what was told that is said of a number is handed to the engines; what they settle is a premise like any other, named as computed
-    const computed = [], sums = (g, c, acc = []) => { if (g.when) { sums(g.when, c, acc); sums(g.then, c, acc); } else if (g.calc) acc.push({ g, c }); return acc; };
-    for (const { g, c } of premises.flatMap((p) => sums(p.form, byId.get(p.id)))) { if (computed.some((x) => x.form.fact === g.pred)) continue;
-      const r0 = byId.get(c.body.observation)?.body.records?.[c.body.record], keys = new Set(g.calc), rows = r0 ? rowsOf(r0).filter((x) => (keys.has(x.key) || keys.has(x.at)) && feat(x, "Polarity") !== "Neg") : [];
-      let w = { gap: "no_engine_handed_in" }; if (engines.length && senses) { try { w = await reckon(rows, { engines, senses, whether: true }); } catch (e) { w = { gap: "reckoning_failed", why: String(e?.message ?? e).slice(0, 160) }; } }
-      if (w.gap) unread.push({ clause: c.id, gap: "sum_not_worked", sum: w.gap, word: w.word }); else computed.push({ id: `computed:${computed.length}`, form: { fact: g.pred, holds: w.value === "true" }, of: c.id, expression: w.expression, value: w.value, by: w.engine }); }
-    premises.push(...computed);
+    const { premises, unread, toldWhom, computed } = await toldBy(q.body.source);
     const r = follows(premises, f.form), pk = new Map(premises.map((p) => [p.id, p]));
     for (const id of r.used ?? []) for (const t of toldWhom.get(id) ?? []) if (!whom.some((x) => x.entry === t.entry)) whom.push(t);
-    const W = whom.length ? { whom } : {}, restsOn = [...new Set(whom.map((x) => x.entry))];
+    const W = { ...(whom.length ? { whom } : {}), ...(r.apart ? { apart: r.apart.filter((id) => !pk.get(id)?.form.fact) } : {}) }, restsOn = [...new Set(whom.map((x) => x.entry))]; // `apart`: tellings that cannot all be true, which this answer does not rest on
     if (r.verdict === "filled") { wrote.push(P.weave(h, { cell: KINDS.inference, kind: "inference", addr: addr("affirm"), of: [q.id, ...r.used.filter((id) => !pk.get(id).form.fact), ...restsOn], body: { key: q.body.key, polarity: "affirm", supports: [{ premises: r.used.filter((id) => !pk.get(id).form.fact).map((id) => ({ key: pk.get(id).key, polarity: pk.get(id).polarity })) }], asked: q.id, source: q.body.source, ...W, method: "search", row: "X2", by: r.place === "said" ? "janus follows.mjs (what the asker said of the thing named)" : "janus proof-search.js (each one named was tried in the asked place)", ...(r.place ? { place: r.place, saidOf: r.of } : {}), fillers: r.fillers.map((f) => ({ who: f.who, ...(r.place === "said" ? { words: saidWords(byId.get(f.used[0]), byId) } : {}), rests: f.used.filter((id) => !pk.get(id).form.fact) })), tried: r.tried, rests: r.used.filter((id) => !pk.get(id).form.fact), unread } })); continue; }
     if (r.verdict === "follows" || r.verdict === "denied") { const polarity = r.verdict === "follows" ? "affirm" : "deny";
       wrote.push(P.weave(h, { cell: KINDS.inference, kind: "inference", addr: addr(polarity), of: [q.id, ...r.used.filter((id) => !pk.get(id).form.fact), ...restsOn], body: { key: q.body.key, polarity, ...W, computed: r.used.filter((id) => pk.get(id).form.fact).map((id) => { const x = pk.get(id); return { expression: x.expression, value: x.value, by: x.by, of: x.of }; }), supports: [{ premises: r.used.filter((id) => !pk.get(id).form.fact).map((id) => ({ key: pk.get(id).key, polarity: pk.get(id).polarity })) }], asked: q.id, source: q.body.source, ...(r.setAside ? { setAside: r.setAside } : {}), ...(r.method === "default" ? { method: "default", row: "N3", by: "janus default-logic.js (skeptical inheritance: the more specific rule wins)", path: r.path, sign: r.sign, overridden: r.overridden } : { method: "deduction", row: f.form.every || f.form.some ? "Q2" : "X2", by: "janus proof-search.js (resolution; the steps by its proof finder)", asRule: r.used.some((id) => pk.get(id).form.generic) }), rests: r.used.filter((id) => !pk.get(id).form.fact), proof: r.proof, unread } })); }
-    else none({ verdict: r.verdict, ...(r.method ? { method: r.method } : {}), ...(r.gap ? { gaps: [{ gap: r.gap }] } : {}), ...(r.verdict === "clash" ? { clash: r.used } : {}), heard: premises.length - computed.length, unread });
+    else none({ verdict: r.verdict, ...(r.method ? { method: r.method } : {}), ...(r.gap ? { gaps: [{ gap: r.gap }] } : {}), ...(r.verdict === "clash" ? { clash: r.used.filter((id) => !pk.get(id)?.form.fact), bears: r.bears ?? null } : {}), ...(r.apart ? { apart: W.apart } : {}), heard: premises.length - computed.length, unread });
   }
   return wrote;
 }
