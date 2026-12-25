@@ -96,7 +96,7 @@ export function measure(F, q, tables) {
   switch (q.t) {
     case "count": return pop(maskOf(T, q.u));
     case "gap": return pop(maskOf(T, q.u)) - pop(maskOf(T, q.w));
-    case "pairs": { const R = T.stand[q.s], P = q.p == null ? null : T.pair[q.p], ux = maskOf(T, q.u), uy = maskOf(T, q.w); let k = 0; for (let x = 0; x < T.n; x++) if ((ux >>> x) & 1) k += pop(R[x] & (P ? P[x] : -1) & uy); return k; }
+    case "pairs": { const R = T.stand[q.s], P = q.p == null ? null : T.pair[q.p], ux = maskOf(T, q.u), uy = maskOf(T, q.w); let k = 0; for (let x = 0; x < T.n; x++) if ((ux >>> x) & 1) k += pop(R[x] & (P ? P[x] : -1) & uy); if (q.either) for (let x = 0; x < T.n; x++) if ((uy >>> x) & 1) k += pop(R[x] & ux); return k; } // either: a standing with no direction holds whichever of the two is named first
     case "without": { const R = T.stand[q.s], ux = maskOf(T, q.u), uy = maskOf(T, q.w); let met = 0; for (let y = 0; y < T.n; y++) if ((uy >>> y) & 1) met |= R[y]; return pop(ux & ~met); } // in u, with none of w standing so before it
     case "different": { const m = maskOf(T, q.u), s = new Set(); for (let e = 0; e < T.n; e++) if ((m >>> e) & 1 && T.a[q.a][e] !== NONE) s.add(T.a[q.a][e]); return s.size; }
     case "together": { const m = maskOf(T, q.u); let s = 0; for (let e = 0; e < T.n; e++) if ((m >>> e) & 1 && T.a[q.a][e] !== NONE) s += T.a[q.a][e]; return s; }
