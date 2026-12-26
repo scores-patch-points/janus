@@ -23,7 +23,7 @@
 // WHAT THIS IS NOT. It checks what holds in a DECLARED model; it does not build a model from a description of an action, does not read an action
 // sentence (SEP §2.2 is linguistics, not here), and does not decide validity in general (the test checks the axioms on seeded finite models, which can
 // refute a schema but only illustrates one). Branching time across moments, intentions (§1.3) and the special kinds of action (§1.4) are out of reach.
-export const MAX_STATES = 64;
+export const MAX_STATES = 196;   // declared bound: 14 by 14 places (was 64; a 9 by 9 plan has 81). Work grows with its cube
 
 // ---------- PDL ----------
 function checkModel(m) {
