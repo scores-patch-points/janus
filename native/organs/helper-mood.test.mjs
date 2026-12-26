@@ -1,21 +1,12 @@
 // helper-mood.test.mjs — a clause carried by a helper its language never writes a mood on ("Everyone shall …") is stated unless the reader's grammar takes the helper
 // as a hedge ("may"); the helper stays part of what is claimed; everything else is as before. The meanings and the table are hand-made: no parser, no real words needed.
-//   FOLD_SUPPORT_AUX: the measured table if given, else the two rows written here (only "do" carries tense alone)
+//   the tables are given as they come off the log: only "do" carries tense alone
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { mkdtempSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { clausesOf, tablesFrom } from "./clauses.mjs";
 
-const table = join(mkdtempSync(join(tmpdir(), "helper-")), "helper-mood.json");
-writeFileSync(table, JSON.stringify({ languages: { eng: { helpers: { shall: { hedge: false }, may: { hedge: true } } }, mar: { helpers: { h: { hedge: null } } } } }));
-if (!process.env.FOLD_SUPPORT_AUX) {
-  process.env.FOLD_SUPPORT_AUX = join(mkdtempSync(join(tmpdir(), "support-")), "support-aux.json");
-  writeFileSync(process.env.FOLD_SUPPORT_AUX, JSON.stringify({ languages: { eng: { support: { do: true } }, mar: { support: {} } } }));
-}
-delete process.env.FOLD_MOOD_MARKING;
-process.env.FOLD_HELPER_MOOD = table;
-const { clausesOf } = await import("./clauses.mjs");
+const support = { languages: { eng: { support: { do: true } }, mar: { support: {} } } };
+tablesFrom({ "support-aux": support, "helper-mood": { languages: { eng: { helpers: { shall: { hedge: false }, may: { hedge: true } } }, mar: { helpers: { h: { hedge: null } } } } } });
 
 const f = (pairs) => pairs.map(([name, value]) => ({ name, value }));
 const FIN = [["VerbForm", "Fin"]], IND = [["Mood", "Ind"], ["VerbForm", "Fin"]];
@@ -60,8 +51,7 @@ test("an embedded clause under a stated helper is still embedded", () => {
   assert.equal(inner.asserted, false); assert.ok(gap(inner, "embedded"));
 });
 test("without the table nothing is newly asserted, and it says the helper is unmeasured", async () => {
-  delete process.env.FOLD_HELPER_MOOD;
-  const bare = (await import("./clauses.mjs?without-the-table")).clausesOf;
+  const { clausesOf: bare, tablesFrom: given } = await import("./clauses.mjs?without-the-table"); given({ "support-aux": support });
   const c = cut({ helper: ["shall", FIN] }, "eng", bare);
   assert.equal(c.asserted, false); assert.ok(gap(c, "helper_mood_unmeasured"));
 });

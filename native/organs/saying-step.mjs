@@ -19,12 +19,11 @@
 //   node native/organs/saying-step.mjs --stay                        one stage for every line `{ "dir", "stage", "saying" }` on stdin; answers `{ "done": true }` or
 //                                                                    `{ "refused": true, "why" }`. The line names what to fold and carries no hand-off.
 // Run again on the same log a stage adds nothing.
-// env: PHAROS_LIB (the log library's module; no default). The reader's three tables for cutting clauses are read off the log (`panini.table`); FOLD_SUPPORT_AUX,
-// FOLD_MOOD_MARKING, FOLD_HELPER_MOOD (files) are used only where they are handed in. KHORA_PRIORS_DIR and HYPERLEXICON_BIN only
+// env: PHAROS_LIB (the log library's module; no default). The reader's three tables for cutting clauses are read off the log (`panini.table`, clauses.mjs). KHORA_PRIORS_DIR and HYPERLEXICON_BIN only
 // for a language with no received table of connectives; JANUS_KEEP (a folder) keeps a derived one. MATH_DOOR, or ELINOR_PYTHON with ELINOR_PY_MODULES, for a second engine.
 // No dictionary and no reader of one is handed in: what a word means reaches janus as the reader's answer on the log, and each such use of the dictionary stands there.
 import fs from "node:fs"; import path from "node:path"; import zlib from "node:zlib"; import readline from "node:readline"; import { spawn } from "node:child_process"; import { createRequire } from "node:module"; import { createHash } from "node:crypto"; import { fileURLToPath, pathToFileURL } from "node:url";
-import { segment, openJanus, tablesFrom } from "./clauses.mjs"; import { answer } from "./follows.mjs"; import { mathjsInstrument, doorInstrument } from "./instruments.mjs"; import { cueTable } from "./reasoning-flow.js"; import { worded } from "./aliases.mjs";
+import { segment, openJanus, tablesOff } from "./clauses.mjs"; import { answer } from "./follows.mjs"; import { mathjsInstrument, doorInstrument } from "./instruments.mjs"; import { cueTable } from "./reasoning-flow.js"; import { worded } from "./aliases.mjs";
 const HERE = path.dirname(fileURLToPath(import.meta.url)), own = (...p) => path.join(HERE, "..", ...p), LOG = "khora";
 export const KINDS = Object.freeze({ "janus.worded": "SIG·Figure", "janus.instruments": "INS·Ground", "janus.to_sense": "DEF·Ground" });
 const lib = () => { if (!process.env.PHAROS_LIB) throw new Error("set PHAROS_LIB to the log library's module: janus holds no log library of its own"); return import(process.env.PHAROS_LIB.startsWith("file:") ? process.env.PHAROS_LIB : pathToFileURL(path.resolve(process.env.PHAROS_LIB)).href); };
@@ -78,15 +77,6 @@ export function wordClauses(P, h) {
   return bare.length;
 }
 
-// THE READER'S THREE MEASURED TABLES (which auxiliaries only carry tense; which languages never write the indicative; which helpers never carry a mood) reach janus as the
-// reader's entries on the log (`panini.table { name, sha256, table: blob }`), the newest of each name. No path into the reader's checkout is handed in.
-const tabled = new Map();
-export function tablesOff(P, h) {
-  const newest = new Map(); for (const e of P.entries(h)) if (e.kind === "panini.table" && (e.by ?? e.writer) === "panini") newest.set(e.body.name, e);
-  const give = {}; for (const [name, e] of newest) { if (tabled.get(name) === e.body.sha256) continue; const b = P.getBlob(h, e.body.table); if (!b) continue; give[name] = JSON.parse(b.toString("utf8")); tabled.set(name, e.body.sha256); }
-  if (Object.keys(give).length) tablesFrom(give);
-}
-
 // WHAT THE DICTIONARY SAYS OF A WORD, off the log: the reader's answers (`panini.senses`) to janus's own asks under the instance's newest record, so a dictionary of another
 // start is never mixed in. A word not there yet is noted and read as nothing said of it for the moment; known() then throws, and whoever was working with it writes nothing.
 const heardOf = new Map(); // log, record and language → { taken: the answers taken in, words: Map(word → senses) }
@@ -96,9 +86,9 @@ function sensesOff(P, h, language) {
   for (const e of all) { if (e.kind !== "panini.senses" || (e.by ?? e.writer) !== "panini" || !asks.has(e.body.ask)) continue; if (e.body.refused) { refused = e.body.refused; continue; } if (taken.has(e.id)) continue;
     const b = P.getBlob(h, e.body.senses); if (!b) throw new Error("what the dictionary said is not in the log"); for (const [w, s] of Object.entries(JSON.parse(b.toString("utf8")))) words.set(w, s); taken.add(e.id); }
   if (refused) return { refused };
-  const senses = (w) => { if (words.has(w)) return words.get(w); lacking.add(w); return []; };
+  const answers = { get: (w) => { if (words.has(w)) return words.get(w); lacking.add(w); return []; } }; // the answers on the log, and a note of each word that is not among them
   const known = () => { if (lacking.size) throw Object.assign(new Error("waiting for the dictionary's answer on the log"), { pending: true }); };
-  return { senses, known, lacking, record };
+  return { answers, known, lacking, record };
 }
 
 /** fold({ dir, stage, saying }): one stage on the log at `dir` */
@@ -110,7 +100,7 @@ export async function fold({ dir, stage, saying = null }) {
   if (stage === "answer") {
     const h = openJanus(dir, LOG), language = languageOf(P, h, saying), I = await instruments(language), D = sensesOff(P, h, language); tablesOff(P, h);
     if (D.refused) noteInstruments(P, h, language, [...I.gaps, D.refused]); // with no dictionary no sum is worked, and the reply carries why
-    try { await answer(openJanus(dir, LOG), { P, engines: I.engines, senses: D.senses ?? null, known: D.known ?? null, cues: I.cues }); }
+    try { await answer(openJanus(dir, LOG), { P, engines: I.engines, answers: D.answers ?? null, known: D.known ?? null, cues: I.cues }); }
     catch (e) { if (!e?.pending) throw e; declare(P, h); const words = [...D.lacking].sort();
       P.weave(h, { cell: KINDS["janus.to_sense"], kind: "janus.to_sense", addr: `to_sense:${saying}:${createHash("sha256").update(JSON.stringify(words)).digest("hex").slice(0, 32)}`, of: [saying, D.record].filter(Boolean), body: { saying, record: D.record, language, words } }); }
     return;

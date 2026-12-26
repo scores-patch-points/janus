@@ -7,7 +7,7 @@
 //                                                                  that source. A claim that comes out the same is left as it is; the others are superseded at the same address
 // Run again on the same log it adds nothing. env: PHAROS_LIB (the log library's module; no default).
 import path from "node:path"; import { existsSync, realpathSync } from "node:fs"; import { fileURLToPath, pathToFileURL } from "node:url";
-import { openJanus, resegment, segment } from "./clauses.mjs"; import { layerOf } from "./mention-links.mjs"; import { referentsOf } from "./referents.mjs"; import { tablesOff, wordClauses } from "./saying-step.mjs";
+import { openJanus, resegment, segment, tablesOff } from "./clauses.mjs"; import { layerOf } from "./mention-links.mjs"; import { referentsOf } from "./referents.mjs"; import { wordClauses } from "./saying-step.mjs";
 const newest = (list) => { const m = new Map(); for (const e of list) if (!(m.get(e.addr)?.at > e.at)) m.set(e.addr, e); return [...m.values()]; };
 /** cutHeld({ P, dir, source, again }) → what was done, in numbers */
 export function cutHeld({ P, dir, source = null, again = false }) {

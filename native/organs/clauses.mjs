@@ -1,28 +1,33 @@
 // janus/native/organs/clauses.mjs — SEG·Figure: A STAND-IN, kept outside Penelope. From each stored EOT record's MEANING layer only (never surface, words in order, or parser
 // rows), every clause is marked off with the part of the meaning that belongs to it. Which marks count comes from UD relation and feature names, never from a word list.
-// Handed in by whoever runs janus, with no default (janus looks for no other repo):
-//   env: PHAROS_LIB (the log library's module), needed only to open, segment or write a log; FOLD_SUPPORT_AUX (support-aux.json: which auxiliaries only carry
-//        tense), needed only when a clause is carried by a helper. Either one missing where it is needed is a refusal.
-//        FOLD_MOOD_MARKING (mood-marking.json), optional: without it a clause with no mood anywhere on it is not asserted, and says that is unmeasured.
-//        FOLD_HELPER_MOOD (helper-mood.json), optional: without it a clause carried by a helper with no mood is not asserted, and says that is unmeasured.
+// env: PHAROS_LIB (the log library's module), needed only to open, segment or write a log. The reader's three measured tables are read off the log (tablesOff, below), never from a file of the reader's:
+//   support-aux   which auxiliaries only carry tense, needed only when a clause is carried by a helper: missing there, it is a refusal
+//   mood-marking  without it a clause with no mood anywhere on it is not asserted, and says that is unmeasured
+//   helper-mood   without it a clause carried by a helper with no mood is not asserted, and says that is unmeasured
 import { referentIds } from "./referents.mjs";
 import { worded, writeClause, keyDigest } from "./aliases.mjs";
 import { joinOf, joinsOf } from "./reasoning-flow.js";
 const need = (name, how) => { const v = process.env[name]; if (!v) throw new Error(`set ${name}: ${how}`); return v; };
 const P = process.env.PHAROS_LIB ? await import(process.env.PHAROS_LIB) : new Proxy({}, { get: () => need("PHAROS_LIB", "the file URL of the log library's module") });
 // which auxiliaries only carry tense, per language: measured from treebanks, never a word typed here
-const { readFileSync } = await import("node:fs");
-let support_ = null;
-const supportAux = () => (support_ ??= JSON.parse(readFileSync(need("FOLD_SUPPORT_AUX", "the measured support-aux.json, or the reader's table off the log (tablesFrom)"), "utf8")).languages);
-
+let support_ = null; const supportAux = () => { if (!support_) throw new Error("the reader's table support-aux is not on this log (panini.table): what only carries tense cannot be told, so nothing is cut"); return support_; };
 // which languages never write the indicative, measured from their treebanks: there a missing mood says nothing
-let UNMARKED = process.env.FOLD_MOOD_MARKING ? JSON.parse(readFileSync(process.env.FOLD_MOOD_MARKING, "utf8")).languages : null;
+let UNMARKED = null;
 // helpers a language never writes a mood on, counted from its treebanks, each marked a hedge or not by the reader's grammar pack (Panini reading/helper-mood.mjs):
 // under one of these the missing mood says nothing, and the grammar's mark decides
-let HELPERS = process.env.FOLD_HELPER_MOOD ? JSON.parse(readFileSync(process.env.FOLD_HELPER_MOOD, "utf8")).languages : null;
-/** tablesFrom({ "support-aux": table, "mood-marking": table, "helper-mood": table }): the three measured tables as the reader wrote them on the log (`panini.table`), for a
- *  janus that is handed no file of the reader's. Whoever folds the log for janus (saying-step.mjs) reads the newest of each and gives them here; one that is not given stays as it was. */
+let HELPERS = null;
+/** tablesFrom({ "support-aux": table, "mood-marking": table, "helper-mood": table }): the three measured tables as the reader wrote them on the log. One that is not given stays as it was. */
 export function tablesFrom(t = {}) { if (t["support-aux"]?.languages) support_ = t["support-aux"].languages; if (t["mood-marking"]?.languages) UNMARKED = t["mood-marking"].languages; if (t["helper-mood"]?.languages) HELPERS = t["helper-mood"].languages; }
+// THE READER'S THREE MEASURED TABLES (which auxiliaries only carry tense; which languages never write the indicative; which helpers never carry a mood) reach janus as the
+// reader's entries on the log (`panini.table { name, sha256, table: blob }`), the newest of each name (the reader writes one again only when it has changed). No path into the reader's checkout is handed in.
+const TABLES = ["support-aux", "mood-marking", "helper-mood"], tabled = new Map();
+/** tablesOff(P, h) → the names of the three that are not on that log: janus has them, as they stand there, for every clause cut after */
+export function tablesOff(P, h) {
+  const newest = new Map(); for (const e of P.entries(h)) if (e.kind === "panini.table" && (e.by ?? e.writer) === "panini") newest.set(e.body.name, e);
+  const give = {}; for (const [name, e] of newest) { if (tabled.get(name) === e.body.sha256) continue; const b = P.getBlob(h, e.body.table); if (!b) continue; give[name] = JSON.parse(b.toString("utf8")); tabled.set(name, e.body.sha256); }
+  if (Object.keys(give).length) tablesFrom(give);
+  return TABLES.filter((n) => !newest.has(n));
+}
 // the UD values of VerbForm that are not finite, and the classes of word that can be what is predicated: closed sets of the annotation, declared
 const NONFINITE = new Set(["Inf", "Ger", "Conv", "Sup", "Vnoun", "Part"]), PREDICATIVE = new Set(["VERB", "AUX", "ADJ"]);
 
