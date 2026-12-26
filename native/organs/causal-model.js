@@ -16,6 +16,7 @@
 // shows what FOLLOWS from them (Relate). It is not a calibration claim about any population. Lewis-style similarity semantics (C1) is a different row.
 import { add, mul, div, sub, eq, ZERO, ONE } from "./bayes.js";
 
+import { lg, lfact } from "./abduction.js";
 const isProb = (x) => Array.isArray(x) && x.length === 2 && typeof x[0] === "bigint" && x[0] >= 0n && x[0] <= x[1];
 export function makeModel({ exogenous = {}, endogenous = [] }) {
   const exo = Object.keys(exogenous).sort(), names = new Set(exo);
@@ -101,3 +102,44 @@ export function backdoorAdjust(model, { event, x, Z }) {
   }
   return total;
 }
+
+// ═══ RULES OF A THING NOBODY EXPLAINED: what a doing changes, found from cases: from where a place stands to the doing, onto what becomes of it
+// prob() above takes a graph the caller declares over yes-or-no variables; it does not find one. This finds the tables that agree with every case met.
+export function changeSpace(F, cases) {
+  const nv = F.marks.reduce((a, m) => a * m.values.length, 1), code = (t) => (t ? F.marks.reduce((a, m) => a * m.values.length + (m.no.get(t.marks[m.id]) ?? 0), 0) : nv), some = cases.every((c) => F.no.has(c.steps?.[0]?.to)), from = cases.every((c) => F.no.has(c.steps?.[0]?.from)), empty = cases.some((c) => c.things.length < F.n), V = nv + (empty ? 1 : 0);
+  const K = [], D = (p, q) => F.at[p].map((v, i) => v - F.at[q][i]).join(), Dr = (p, q) => F.at[p].map((v, i) => (((v - F.at[q][i]) % F.dirs[i]) + F.dirs[i]) % F.dirs[i]).join();
+  const to = (c) => F.no.get(c.steps[0].to), fr = (c) => F.no.get(c.steps[0].from), units = F.dirs.flatMap((_, d) => [1, -1].map((s) => F.dirs.map((__, j) => (j === d ? s : 0))));
+  if (some) { K.push(["stands to where it is done", (c, p) => D(p, to(c))], ["stands, coming round, to where it is done", (c, p) => Dr(p, to(c))], ["is, or touches, where it is done", (c, p) => (p === to(c) ? 1 : F.touches(p, to(c)) ? 2 : 0)], ["is where it is done", (c, p) => (p === to(c) ? 1 : 0)], ["steps from where it is done", (c, p) => F.at[p].reduce((s, v, i) => s + Math.abs(v - F.at[to(c)][i]), 0)]);
+    F.dirs.forEach((n, d) => { if (F.D > 1) K.push([`along${d} the same as where it is done`, (c, p) => (F.at[p][d] === F.at[to(c)][d] ? 1 : 0)]); }); if (F.regions) K.push(["in one region with where it is done", (c, p) => (F.region[p] === F.region[to(c)] ? 1 : 0)]); if (from) K.push(["is where the doing starts or ends", (c, p) => (p === fr(c) ? 1 : p === to(c) ? 2 : 0)]); }
+  for (const k of ["what", "who", "from", "to"]) if ((F.said?.[k]?.length ?? 0) > 1) K.push([`the doing's ${k}`, (c) => F.said[k].indexOf(c.steps?.[0]?.[k])]);
+  const N0 = K.length - (F.said ? ["what", "who", "from", "to"].filter((k) => (F.said[k]?.length ?? 0) > 1).length : 0); K.push(["what is there", (c, p) => code(c.occ[p])]); units.forEach((u) => { const t = `(${u})`; K.push([`what is at ${t} of it`, (c, p) => { const q = F.go(p, u); return q < 0 ? -1 : code(c.occ[q]); }], [`what is, coming round, at ${t} of it`, (c, p) => code(c.occ[F.round(p, u)])]); });
+  for (let v = 0; v < Math.min(V, 6); v++) K.push([`how many touching it hold ${v}`, (c, p) => { let k = 0; for (let q = 0; q < F.n; q++) if (F.touches(p, q) && code(c.occ[q]) === v) k++; return k; }]);
+  F.dirs.forEach((n, d) => K.push([`along${d}`, (c, p) => F.at[p][d]])); if (F.regions) K.push(["region", (c, p) => F.region[p]]);
+  const keys = K.map((_, i) => [i]); for (let i = N0; i < K.length; i++) for (let j = 0; j < i; j++) keys.push([j, i]);
+  const guards = [null]; if (some) { const n = F.dirs, all = F.at.map((a) => a); const off = new Set(); for (const a of all) for (const b of all) off.add(a.map((v, i) => v - b[i]).join()); const O = [...off].filter((o) => F.D === 1 || o.split(",").reduce((s, v) => s + Math.abs(v), 0) <= 1); for (const o of O) for (let v = 0; v < V; v++) { const d = o.split(",").map(Number); guards.push([`(${o}) of where it is done holds ${v}`, (c) => { const q = F.go(to(c), d); return q >= 0 && code(c.occ[q]) === v; }]); if (F.D === 1 && d[0] > 0) guards.push([`(${o}), coming round, of where it is done holds ${v}`, (c) => code(c.occ[F.round(to(c), d)]) === v]); } }
+  const acts = [["stays", (b) => b]]; for (let v = 0; v < V; v++) acts.push([v === nv ? "is emptied" : `becomes ${v}`, () => v]); if (nv > 1 && nv <= 8) for (let k = 1; k < nv; k++) acts.push([nv === 2 ? "turns over" : `goes on by ${k}`, (b) => (b === nv ? b : (b + k) % nv)]); if (from) acts.push(["takes what was where the doing starts", (b, c) => code(c.occ[fr(c)])]);
+  units.forEach((u) => acts.push([`takes what was at (${u}) of it`, (b, c, p) => { const q = F.go(p, u); return q < 0 ? b : code(c.occ[q]); }]));
+  return { nv, V, code, K, keys, guards, acts };
+}
+export function changes(F, C, cases, afters) { // every table that agrees with every case met
+  const { K, keys, guards, acts, code } = C, n = cases.length, P = F.n, before = [], res = [], val = K.map(([, f]) => cases.map((c) => Array.from({ length: P }, (_, p) => f(c, p)))), G = guards.map((g) => cases.map((c) => (g ? g[1](c) : true)));
+  cases.forEach((c, i) => { before.push(Array.from({ length: P }, (_, p) => code(c.occ[p]))); const o = F.occ(afters[i]); res.push(Array.from({ length: P }, (_, p) => code(o[p]))); });
+  const okAct = cases.map((c, i) => Array.from({ length: P }, (_, p) => { let m = 0; acts.forEach((a, k) => { if (a[1](before[i][p], c, p) === res[i][p]) m |= 1 << k; }); return m; })), wa = acts.map((_, k) => (k ? 1 / (acts.length - 1) : 1)), out = []; let total = 0;
+  const same = cases.map((_, i) => before[i].every((v, p) => v === res[i][p]));
+  guards.forEach((g, gi) => { for (const pol of g ? [true, false] : [true]) { if (g && cases.some((_, i) => G[gi][i] !== pol && !same[i])) continue; const on = cases.map((_, i) => i).filter((i) => G[gi][i] === pol); if (!on.length || (g && on.length === n)) continue;
+    keys.forEach((key, ki) => { const cls = new Map(); for (const i of on) for (let p = 0; p < P; p++) { const k = key.length === 1 ? val[key[0]][i][p] : `${val[key[0]][i][p]}/${val[key[1]][i][p]}`, m = cls.get(k); const x = m === undefined ? okAct[i][p] : m & okAct[i][p]; if (!x) return; cls.set(k, x); }
+      let kept = 0; for (const m of cls.values()) if (m & 1) kept++; const t = cls.size, theta = (kept + 1) / (t + 2); let w = 1 / keys.length / (g ? 4 * (guards.length - 1) : 2); const table = new Map(); // which are left as they are is paid for as one choice among so many
+      let lw = Math.log2(w) - Math.log2(t + 1) - (lfact(t) - lfact(kept) - lfact(t - kept)); for (const [k, m] of cls) { let s = 0; const ws = acts.map((_, a) => ((m >>> a) & 1 ? (a ? (1 - theta) : theta) * wa[a] : 0)); s = ws.reduce((x, y) => x + y, 0); if (!(m & 1)) { let y = 0; for (let a = 1; a < acts.length; a++) if ((m >>> a) & 1) y += wa[a]; lw += Math.log2(y); } table.set(k, ws.map((x) => x / s)); }
+      out.push({ gi, pol, ki, lw, table, theta }); }); } });
+  out.sort((a, b) => b.lw - a.lw || a.ki - b.ki || a.gi - b.gi); const top = out[0]?.lw ?? 0; out.length = Math.min(out.length, 400); for (const h of out) h.w = 2 ** (h.lw - top); total = out.reduce((s, h) => s + h.w, 0); return { hyps: out, lw: out.length ? top + lg(total) : -Infinity, total };
+}
+/** what a doing makes of a case: the likeliest after, and the share of fitting tables that say exactly that */
+export function become(F, C, fit, c) {
+  c.occ ??= F.occ(F.ground ?? c.things); const { K, keys, guards, acts, code } = C, P = F.n, dist = [], before = Array.from({ length: P }, (_, p) => code(c.occ[p])), val = new Map(), v = (k, p) => { const q = k * 64 + p; if (!val.has(q)) val.set(q, K[k][1](c, p)); return val.get(q); }, res = acts.map((a) => before.map((b, p) => a[1](b, c, p)));
+  const per = fit.hyps.map((h) => { const g = guards[h.gi]; if (g && g[1](c) !== h.pol) return null; const key = keys[h.ki]; return Array.from({ length: P }, (_, p) => h.table.get(key.length === 1 ? v(key[0], p) : `${v(key[0], p)}/${v(key[1], p)}`) ?? null); });
+  const probOf = (h, x, p, r) => { if (!x) return r === before[p] ? 1 : 0; const t = x[p]; if (!t) { let s = 0; acts.forEach((_, a) => { if (res[a][p] === r) s += a ? (1 - h.theta) / (acts.length - 1) : h.theta; }); return s; } let s = 0; for (let a = 0; a < acts.length; a++) if (t[a] && res[a][p] === r) s += t[a]; return s; };
+  const guess = before.map((b, p) => { const m = new Map(); for (let r = 0; r < C.V; r++) { let s = 0; fit.hyps.forEach((h, i) => { s += h.w * probOf(h, per[i], p, r); }); m.set(r, s); } return [...m].sort((x, y) => y[1] - x[1] || x[0] - y[0])[0][0]; });
+  let share = 0; fit.hyps.forEach((h, i) => { let q = h.w; for (let p = 0; p < P && q; p++) q *= probOf(h, per[i], p, guess[p]); share += q; });
+  return { guess, share: share / fit.total, things: undo(F, C, guess, c) };
+}
+function undo(F, C, codes, c) { const ids = new Map(c.things.map((t) => [t.at, t.id])); return codes.flatMap((v, p) => { if (v === C.nv) return []; const marks = {}; let x = v; for (let i = F.marks.length - 1; i >= 0; i--) { const m = F.marks[i]; marks[m.id] = m.values[x % m.values.length]; x = Math.floor(x / m.values.length); } return [{ ...(ids.get(F.ids[p]) ? { id: ids.get(F.ids[p]) } : {}), at: F.ids[p], marks }]; }); }

@@ -1,13 +1,129 @@
 #!/usr/bin/env node
-// janus/native/organs/rule-step.mjs — HIS STEP FOR A THING WITHOUT KNOWN RULES. One process, given the log's folder; it loads no other part and chooses nothing.
-//   janus.rule_space   SYN·Ground   every rule that could be thought of here, counted and priced, written before any result is weighed
-//   janus.rule_checked SEG·Pattern  after so many cases: for each thing at issue, how many rules fit, what they are worth together against luck, the best few with their shares
-//   janus.rule_split   CON·Pattern  tries she could make, and what all fitting rules together expect of each
-//   janus.foretold     SYN·Figure   for what somebody asks: what would come of it, or what would bring it about, as shares
+// janus/native/organs/rule-step.mjs — JANUS'S STEP ON THE LOG FOR A THING WHOSE RULES NOBODY SAID. One process, given the log's folder; it loads no other part and chooses nothing.
+// Reason for this file: nothing on the log called the organs that do this. It reads the log into sets, calls them and writes; what each does is theirs:
+//   action-logic.js                how one place stands to another        generalized-quantifiers.js   what is counted in a case, and a rule's comparison
+//   abduction.js                   every rule, its price, which fit       causal-model.js              what a doing changes
+//   nondeductive-math.js           cases to try, and seeded deals
+// writes janus.rule_space SYN·Ground · janus.rule_checked SEG·Pattern · janus.rule_split CON·Pattern · janus.foretold SYN·Figure
+// and     janus.constraint CON·Pattern, one for each thing at issue whose rule she holds (Penelope says which)
 //   node native/organs/rule-step.mjs <logdir>     env: PHAROS_LIB. Run again it adds nothing.
 import path from "node:path"; import { existsSync, realpathSync } from "node:fs"; import { fileURLToPath, pathToFileURL } from "node:url";
-import { frameOf } from "./rule-form.mjs"; import { Weighing } from "./rule-weigh.mjs"; import { rng } from "./rule-make.mjs";
-export const KINDS = Object.freeze({ "janus.rule_space": "SYN·Ground", "janus.rule_checked": "SEG·Pattern", "janus.rule_split": "CON·Pattern", "janus.foretold": "SYN·Figure" });
+import { standRows } from "./action-logic.js"; import { measure, holds, textOf, formOfRule, NONE } from "./generalized-quantifiers.js";
+import { spaceOf, luckBits, fitting, together, sayer, strictSlots, fromSlots, lg, KEEP } from "./abduction.js"; import { changeSpace, changes, become } from "./causal-model.js"; import { makerOf, rng } from "./nondeductive-math.js";
+export { sayer, measure, luckBits, fitting };
+
+// —— a thing met, read off the log into sets ——
+const MOST = 32; // elements a domain may hold; beyond, refused and never cut
+export function frameOf(f) {
+  const at = f.places.map((p) => p.at), no = new Map(f.places.map((p, i) => [p.id, i])), n = at.length, dirs = f.directions.map((d) => d[1]), D = dirs.length;
+  const near = at.map(() => new Set()); for (const [a, b] of f.sides) { near[no.get(a)].add(no.get(b)); near[no.get(b)].add(no.get(a)); }
+  const region = new Int32Array(n).fill(-1); f.regions.forEach((r, i) => r.places.forEach((p) => { region[no.get(p)] = i; }));
+  const byAt = new Map(at.map((a, i) => [a.join(), i])), marks = f.marks.map((m) => ({ ...m, no: new Map(m.values.map((v, i) => [v, i])) }));
+  const F = { n, D, dirs, at, no, ids: f.places.map((p) => p.id), touches: (p, q) => near[p]?.has(q) ? 1 : 0, region, regions: f.regions.length, byAt, marks, doers: new Map((f.doers ?? []).map((d, i) => [d.who, { i, has: d.has }])), ground: null };
+  F.occ = (things) => { const o = new Array(n).fill(null); for (const t of things) if (t.at != null) o[no.get(t.at)] = t; return o; };
+  F.go = (p, d) => byAt.get(at[p].map((v, i) => v + d[i]).join()) ?? -1; // the place a displacement leads to
+  F.round = (p, d) => byAt.get(at[p].map((v, i) => (((v + d[i]) % dirs[i]) + dirs[i]) % dirs[i]).join()) ?? -1; // the same, coming round again
+  if (f.ground) F.ground = f.ground.things;
+  return F;
+}
+const val = (m, t) => { const v = t?.marks?.[m.id]; return v === undefined ? -1 : m.ordered ? Number(v) : m.no.get(v) ?? -1; };
+
+/** the domains a thing has, from its frame and the cases met: which there are, and the attributes of each. Order is the frame's, never a name's. */
+export function domainsOf(F, cases) {
+  const out = [], some = cases[0], placed = cases.some((c) => c.things.some((t) => t.at != null)), stepped = cases.some((c) => c.steps?.length), froms = cases.some((c) => c.steps?.length) && cases.every((c) => (c.steps ?? []).every((s) => F.no.has(s.from) && F.no.has(s.to))), later = cases.some((c) => c.after);
+  const markA = F.marks.map((m, i) => ({ k: `mark${i}`, num: !!m.ordered, vals: m.ordered ? m.values.map(Number) : m.values.map((_, j) => j), cmp: true }));
+  const where = placed || stepped ? F.dirs.map((n, d) => ({ k: `along${d}`, num: true, vals: [...Array(n).keys()], place: true })).filter((a) => a.vals.length > 1) : [];
+  const reg = F.regions ? [{ k: "region", num: false, vals: [...Array(F.regions).keys()], place: true }] : [], own = F.doers.size ? [{ k: "own", num: false, vals: [0, 1], cmp: true }] : [];
+  if (cases.some((c) => c.things.length)) out.push({ k: "things", placed, attrs: [...markA, ...own, ...(placed ? [...where, ...reg] : [])] });
+  if (later) out.push({ k: "later", placed, attrs: [...markA, ...own, ...(placed ? [...where, ...reg] : [])] });
+  if (froms) {
+    const most = Math.max(...cases.map((c) => c.steps?.length ?? 0)), disp = []; const seen = new Set();
+    for (const c of cases) for (const s of c.steps ?? []) if (s.from != null && s.to != null) { const a = F.at[F.no.get(s.from)], b = F.at[F.no.get(s.to)], k = b.map((v, i) => v - a[i]).join(); if (!seen.has(k)) { seen.add(k); disp.push(k); } }
+    disp.sort(); F.disp = new Map(disp.map((k, i) => [k, i]));
+    const time = most > 1 ? [{ k: "turn", num: true, vals: [0, 1], time: true }, { k: "turnBack", num: true, vals: [0, 1], time: true }] : [];
+    if (most > 1) out.push({ k: "visits", placed: true, timed: true, attrs: [...markA, ...where, ...reg, ...time] });
+    const span = [...Array(Math.max(...F.dirs)).keys()];
+    out.push({ k: "steps", timed: most > 1, attrs: [...(disp.length <= 8 ? [{ k: "way", num: false, vals: disp.map((_, i) => i), cmp: true }] : []), ...F.dirs.flatMap((n, d) => [{ k: `far${d}`, num: true, vals: span }, { k: `gain${d}`, num: true, vals: [-1, 0, 1] }]), { k: "farAll", num: true, vals: span }, { k: "farMost", num: true, vals: span }, { k: "farLeast", num: true, vals: span },
+      ...F.marks.flatMap((m, i) => [{ k: `from${i}`, num: !!m.ordered, vals: markA[i].vals }, { k: `to${i}`, num: !!m.ordered, vals: markA[i].vals }]), ...(F.ground ? [] : [{ k: "toHolds", num: false, vals: [0, 1, 2] }]), ...(F.doers.size > 1 ? [{ k: "who", num: false, vals: [...Array(F.doers.size).keys()] }] : []), ...time] });
+  } else if (stepped && cases.some((c) => c.steps?.some((s) => F.no.has(s.to)))) out.push({ k: "visits", placed: true, attrs: [...markA, ...where, ...reg] });
+  if (stepped) { const most = Math.max(...cases.map((c) => c.steps?.length ?? 0)), names = {}; for (const c of cases) for (const s of c.steps ?? []) for (const k of ["what", "who", "from", "to"]) if (s[k] != null && !F.no.has(s[k])) { const l = (names[k] ??= []); if (!l.includes(s[k])) l.push(s[k]); }
+    const some = Object.keys(names).filter((k) => names[k].length > 1 && names[k].length <= 12); F.said = names; if (some.length) out.push({ k: "doings", timed: most > 1, attrs: [...some.map((k) => ({ k: `said:${k}`, num: false, vals: names[k].map((_, i) => i), cmp: true })), ...(most > 1 ? [{ k: "turn", num: true, vals: [0, 1], time: true }, { k: "turnBack", num: true, vals: [0, 1], time: true }] : [])] }); }
+  return out;
+}
+
+/** elements(F, dom, c) → { n, a: [Int32Array per attribute], p: places, t: turns } ; -1000 is "has none" */
+function elements(F, dom, c) {
+  const own = (t) => { const w = c.steps?.[0] && F.doers.get(c.steps[0].who); return !w ? NONE : Object.entries(w.has).every(([k, v]) => t.marks[k] === v) ? 1 : 0; };
+  let E;
+  if (dom.k === "things" || dom.k === "later") E = (dom.k === "later" ? c.after ?? [] : c.things).map((t) => ({ t, p: t.at != null ? F.no.get(t.at) : -1 }));
+  else if (dom.k === "doings") E = (c.steps ?? []).map((s, i, S) => ({ s, i, j: S.length - 1 - i, p: -1 }));
+  else { const occ = (c.occ ??= F.occ(F.ground ?? c.things)), S = c.steps ?? [];
+    if (dom.k === "visits") { const P = []; S.forEach((s, i) => { if (i === 0 && F.no.has(s.from)) P.push(F.no.get(s.from)); if (F.no.has(s.to)) P.push(F.no.get(s.to)); }); E = P.map((p, i) => ({ t: occ[p], p, i, j: P.length - 1 - i })); }
+    else E = S.map((s, i) => ({ s, i, j: S.length - 1 - i, f: F.no.get(s.from), p: F.no.get(s.to), ft: occ[F.no.get(s.from)], tt: occ[F.no.get(s.to)] })); }
+  if (E.length > MOST) throw new Error(`refused: ${E.length} elements; at most ${MOST}`);
+  const n = E.length, a = dom.attrs.map((x) => { const o = new Int32Array(n), i = Number(x.k.at(-1));
+    for (let e = 0; e < n; e++) { const y = E[e]; let v = NONE;
+      if (x.k.startsWith("said:")) v = F.said[x.k.slice(5)].indexOf(y.s[x.k.slice(5)]);
+      else if (dom.k === "steps") { const d = F.at[y.p].map((q, k) => q - F.at[y.f][k]), ab = d.map(Math.abs);
+        v = x.k === "way" ? F.disp.get(d.join()) ?? NONE : x.k === "farAll" ? ab.reduce((s, q) => s + q, 0) : x.k === "farMost" ? Math.max(...ab) : x.k === "farLeast" ? Math.min(...ab) : x.k.startsWith("far") ? ab[i] : x.k.startsWith("gain") ? Math.sign(d[i]) : x.k.startsWith("from") ? val(F.marks[i], y.ft) : x.k === "toHolds" ? (!y.tt ? 0 : own(y.tt) === 1 ? 1 : 2) : x.k === "who" ? F.doers.get(y.s.who)?.i ?? NONE : x.k === "turn" ? y.i : x.k === "turnBack" ? y.j : val(F.marks[i], y.tt); }
+      else v = x.k.startsWith("mark") ? val(F.marks[i], y.t) : x.k.startsWith("along") ? (y.p < 0 ? NONE : F.at[y.p][i]) : x.k === "region" ? (y.p < 0 ? NONE : F.region[y.p]) : x.k === "own" ? own(y.t) : x.k === "turn" ? y.i : y.j;
+      o[e] = v === -1 && !x.k.startsWith("gain") ? NONE : v; }
+    return o; });
+  return { n, a, E };
+}
+/** what is worked out once for a case, for every quantity to be read off */
+export function tableOf(F, doms, c) {
+  return doms.map((dom) => { const X = elements(F, dom, c); return { ...X, full: X.n === 32 ? -1 : (1 << X.n) - 1, tests: dom.tests.map(([a, op, v]) => { const col = X.a[a]; let m = 0; for (let e = 0; e < X.n; e++) { const w = col[e]; if (w !== NONE && (op === "=" ? w === v : op === "≠" ? w !== v : op === "≥" ? w >= v : w <= v)) m |= 1 << e; } return m; }),
+    stand: dom.stand.map((s) => standRows(F, s, X)), pair: dom.pair.map(([a, op, k]) => { const col = X.a[a], r = new Int32Array(X.n); for (let x = 0; x < X.n; x++) for (let y = 0; y < X.n; y++) { const p = col[x], q = col[y]; if (x !== y && p !== NONE && q !== NONE && (op === "same" ? p === q : op === "not" ? p !== q : op === "less" ? p < q : op === "more" ? p > q : q - p === k)) r[x] |= 1 << y; } return r; }) }; });
+}
+
+// —— a thing met, weighed whole ——
+const H = (p) => (p <= 0 || p >= 1 ? 0 : -p * lg(p) - (1 - p) * lg(1 - p));
+export const LINE = 5.6; // bits: under luck, passed at most about 1 time in 50
+export class Weighing {
+  /** F: frame; shown, tried: [{ case, result }] ; results: { answer, after, outcomes } */
+  constructor(F, shown, seed, opts = {}) {
+    this.F = F; this.seed = seed; this.opts = opts; this.shown = shown; this.tried = []; this.maker = makerOf(F, shown.map((x) => x.case)); const r = rng(`${seed}|pool`), cs = shown.map((x) => x.case), pool = []; for (let i = 0; i < 80; i++) pool.push(this.maker.afresh(r)); for (let i = 0; i < 80; i++) pool.push(this.maker.change(r.pick(cs), r));
+    this.withAfter = F.n > 0 && shown.some((x) => x.result.after?.every((t) => F.no.has(t.at))); const inputs = [...shown.map((x) => ({ ...x.case, ...(x.result.after ? { after: x.result.after } : this.withAfter ? { after: x.case.things } : {}) })), ...pool.map((c) => ({ ...c, ...(this.withAfter ? { after: this.plausible(c, r) } : {}) }))];
+    this.doms = domainsOf(F, inputs); this.read = (c) => tableOf(F, this.doms, c); this.S = spaceOf(F, this.doms, inputs, { ...opts, read: this.read }); this.S0 = { Q: this.S.Q, V: this.S.V, atoms: this.S.atoms.filter((a) => this.doms[this.S.Q[a.q].dom].k !== "later") }; /* whether a doing is allowed cannot rest on what comes after it */ this.inputs = inputs; this.pool = pool; this.rowOf = (k) => (k < shown.length ? k : inputs.length - this.tried.length + (k - shown.length)); this.moved = this.withAfter ? changeSpace(F, inputs.map((c) => ({ ...c, occ: F.occ(c.things) }))) : null; this.slots = null;
+  }
+  plausible(c, r) { const m = c.things.map((t) => ({ ...t })), s = c.steps?.[0]; if (s?.from != null) { const i = m.findIndex((t) => t.at === s.from), j = m.findIndex((t) => t.at === s.to); if (i >= 0) { const t = { ...m[i], at: s.to }; return [...m.filter((_, k) => k !== i && k !== j), t]; } } return m; } // only to see which quantities ever differ; no result is used
+  add(c, result) { this.tried.push({ case: c, result }); const x = { ...c, ...(this.withAfter ? { after: result.after ?? c.things } : {}) }, t = tableOf(this.F, this.doms, x); this.inputs.push(x); this.S.Q.forEach((q, i) => { this.S.V[i].push(measure(this.F, q, t)); }); }
+  weigh() {
+    const all = [...this.shown, ...this.tried], ns = this.shown.length, yes = (x) => x.result.answer !== "not allowed", T = [];
+    const target = (name, rows, y, when) => { const S = name === "answer" ? this.S0 : this.S; const ys = rows.map(y), s = rows.filter((k) => k < ns).map((k) => (y(k) ? 1 : 0)), t = rows.filter((k) => k >= ns).map((k) => (y(k) ? 1 : 0)), R = rows.map((k) => this.rowOf(k)), one = new Set(s).size < 2; let fit, worth, slots = null; const luck = luckBits(s, t);
+      if (one && s[0] === 1 && name === "answer") { const goods = R.filter((_, i) => ys[i]); if (!this.slots || this.slots.taken.some((i) => goods.some((r) => !holds(S.atoms[i], S.V[S.atoms[i].q][r])))) this.slots = strictSlots({ F: this.F, read: this.read, maker: this.maker, inputs: this.inputs }, S, goods, ns, this.seed); slots = this.slots; if (slots.slots.length) { fit = fromSlots(S, slots.slots, R, ys); worth = fit.lw + luck; } else if (new Set(ys).size > 1) { fit = fitting(S, R, ys); worth = lg(fit.total) + luck; } else { fit = { hyps: [], total: 0, left_out: 0 }; worth = 0; } }
+      else { if (new Set(ys).size < 2) { fit = { hyps: [], total: 0, left_out: 0 }; worth = 0; } else { fit = fitting(S, R, ys); worth = fit.total ? lg(fit.total) + luck : -Infinity; } }
+      T.push({ name, when, S, n: rows.length, yes: ys.filter(Boolean).length, luck, worth, fit, varies: new Set(ys).size > 1, only: ys[0], rate: (ys.filter(Boolean).length + 0.5) / (rows.length + 1), say: fit.hyps.length ? sayer(S, fit) : null, strict: slots?.slots.length ?? 0 }); };
+    const idx = all.map((_, i) => i); target("answer", idx, (k) => yes(all[k])); const did = idx.filter((k) => yes(all[k])), outs = []; for (const k of did) for (const o of all[k].result.outcomes ?? []) if (!outs.some((x) => x.mark === o.mark && x.value === o.value)) outs.push({ mark: o.mark, value: o.value });
+    for (const o of outs) target("outcome", did, (k) => (all[k].result.outcomes ?? []).some((x) => x.mark === o.mark && x.value === o.value), o); this.outs = outs;
+    if (this.opts.together !== false) for (const mark of new Set(outs.map((o) => o.mark))) { const ts = T.filter((t) => t.name === "outcome" && t.when.mark === mark), of = did.map((k) => (all[k].result.outcomes ?? []).filter((x) => x.mark === mark).map((x) => x.value)); if (ts.length < 3 || of.some((v) => v.length !== 1)) continue; // of two results each is the other denied
+      const one = together(this.S, did.map((k) => this.rowOf(k)), of.map((v) => v[0]), ts.map((t) => t.when.value)), luck = luckBits(did.flatMap((k, i) => (k < ns ? [of[i][0]] : [])), did.flatMap((k, i) => (k >= ns ? [of[i][0]] : []))), worth = one ? lg(one.total) + luck - 1 : -Infinity; // looked at in two ways, so each way pays one bit
+      for (const t of ts) t.worth -= 1; if (one && worth >= Math.min(...ts.map((t) => t.worth))) ts.forEach((t, i) => Object.assign(t, { luck, worth, fit: one.fits[i], say: sayer(this.S, one.fits[i]) })); }
+    if (this.moved && did.length) { const cs = did.map((k) => { const c = all[k].case; return { ...c, occ: this.F.occ(c.things) }; }), af = did.map((k) => all[k].result.after), key = (a) => { const o = this.F.occ(a); return o.map((t) => this.moved.code(t)).join(); }, fit = changes(this.F, this.moved, cs, af), luck = luckBits(did.map((k, i) => [k, i]).filter(([k]) => k < ns).map(([, i]) => key(af[i])), did.map((k, i) => [k, i]).filter(([k]) => k >= ns).map(([, i]) => key(af[i]))); T.push({ name: "after", n: did.length, luck, worth: fit.hyps.length ? fit.lw + luck : -Infinity, fit, varies: true }); }
+    this.T = T; return T;
+  }
+  /** what all fitting rules together say would come of a case: shares, never a choice */
+  foretell(c) {
+    const F = this.F, tab0 = () => { const cache = new Map(); let t = null; const x = { ...c, ...(this.withAfter ? { after: c.after ?? c.things } : {}) }; return (q) => { if (!cache.has(q)) { t ??= tableOf(F, this.doms, x); cache.set(q, measure(F, this.S.Q[q], t)); } return cache.get(q); }; };
+    const A = this.T[0], say = {}; say.answer = A.say ? A.say.share(tab0()) : A.varies ? null : A.only ? 1 : 0; const M = this.T.find((t) => t.name === "after"); let c2 = c; if (M) { if (M.fit.hyps.length) { say.after = become(F, this.moved, M.fit, c); c2 = { ...c, after: say.after.things }; } else say.after = null; }
+    const value = (() => { const cache = new Map(); let t = null; const x = { ...c2, ...(this.withAfter && !c2.after ? { after: c2.things } : {}) }; return (q) => { if (!cache.has(q)) { t ??= tableOf(F, this.doms, x); cache.set(q, measure(F, this.S.Q[q], t)); } return cache.get(q); }; })();
+    say.outcomes = this.T.filter((t) => t.name === "outcome").map((t) => ({ ...t.when, share: t.say ? t.say.share(value) : t.varies ? null : t.only ? 1 : 0 })); return say;
+  }
+  /** how much a try would tell, in bits: over every rule that fits, weighed against luck having done it all. Where nobody ever showed a refusal, that what breaks her rule is refused
+   *  is itself untried: it stands at evens until tried, and each trial that bears it out makes the next one tell less; the same where nothing was
+   *  ever refused and she has no rule at all */
+  tells(say) { let s = 0; const one = (t, p) => { if (p == null) return H(t.rate) / 2; const W = 2 ** Math.max(0, Math.min(40, t.worth)), none = 1 / (1 + W), q = p * (1 - none) + t.rate * none; return H(q) - none * H(t.rate); }; for (const t of this.T) { if (t.name === "answer") { if (t.strict && say.answer != null) { const no = this.tried.filter((x) => x.result.answer === "not allowed").length, ok = this.tried.length - no, p = say.answer; s += H(p * (1 - 1 / (ok + 2)) + (1 - p) / (no + 2)); } else if (t.say || t.varies) s += one(t, say.answer); else if (this.T.length === 1) s += H(1 / (this.tried.length + 2)); } } const go = say.answer ?? 0.5; let i = 0; for (const t of this.T) if (t.name === "outcome") s += go * one(t, say.outcomes[i++].share); const M = this.T.find((t) => t.name === "after"); if (M && say.after) { const W = 2 ** Math.max(0, Math.min(40, M.worth)), none = 1 / (1 + W); s += go * (H(say.after.share) + (1 - say.after.share) * 1 + none * 2); } return s; }
+  /** cases she might try: made afresh, one change from what was allowed, and wanderings that most rules still allow */
+  makeTries(round, k = 40) { const r = rng(`${this.seed}|tries|${round}`), all = [...this.shown, ...this.tried], good = all.filter((x) => x.result.answer !== "not allowed").map((x) => x.case), base = good.length ? good : all.map((x) => x.case), o = []; for (let i = 0; i < k; i++) o.push(this.maker.afresh(r)); for (let i = 0; i < k * 2; i++) o.push(this.maker.change(r.pick(base), r)); for (let i = 0; i < k / 5; i++) { let c = r.pick(base); for (let j = 0; j < 12; j++) { const d = this.maker.change(c, r); if ((this.foretell(d).answer ?? 0) > 0.3) c = d; } o.push(c); } const seen = new Set(all.map((x) => keyOf(x.case))); return o.filter((c) => { const y = keyOf(c); if (seen.has(y)) return false; seen.add(y); return true; }); }
+  /** the best few rules of a target, in words of no language */
+  best(t, n = 4) { const atoms = (t.S ?? this.S).atoms; if (t.name === "after") return t.fit.hyps.slice(0, n).map((h) => ({ share: h.w / t.fit.total, when: this.moved.guards[h.gi] ? `${h.pol ? "" : "not "}${this.moved.guards[h.gi][0]}` : null, by: this.moved.keys[h.ki].map((k) => this.moved.K[k][0]), table: [...h.table].map(([k, w]) => [String(k), this.moved.acts[w.indexOf(Math.max(...w))][0]]).filter(([, a]) => a !== "stays"), price: -h.lw }));
+    const s = []; for (const h of t.fit.hyps.slice(0, 60)) { const tops = h.gs.map((g) => g.m.slice().sort((a, b) => atoms[b].w - atoms[a].w || a - b).slice(0, 2)); let mix = [[]]; for (const x of tops) mix = mix.flatMap((m) => x.map((i) => [...m, i])); for (const m of mix) { let w = h.w; m.forEach((i, k) => { w *= atoms[i].w / h.gs[k].w; }); s.push({ m, w, not: h.not }); } } s.sort((a, b) => b.w - a.w); return s.slice(0, n).map((x) => ({ share: x.w / t.fit.total, denied: x.not, all_of: x.m.map((i) => { const a = atoms[i]; return `${textOf(this.S.Q[a.q], this.doms)} ${a.op} ${a.n}`; }), classes: x.m.map((i) => this.S.Q[atoms[i].q].cls), forms: x.m.map((i) => formOfRule(this.S.Q[atoms[i].q], this.doms, atoms[i])), price: x.m.reduce((p, i) => p - lg(atoms[i].w), 0) })); }
+}
+export const keyOf = (c) => JSON.stringify([c.things.map((t) => [t.at ?? null, Object.values(t.marks)]), (c.steps ?? []).map((s) => [s.who, s.from ?? null, s.to])]);
+
+// —— the step ——
+export const KINDS = Object.freeze({ "janus.rule_space": "SYN·Ground", "janus.rule_checked": "SEG·Pattern", "janus.rule_split": "CON·Pattern", "janus.foretold": "SYN·Figure", "janus.constraint": "CON·Pattern" });
 const r6 = (x) => (x == null ? null : Number.isFinite(x) ? Number(x.toPrecision(9)) : -999), caseOf = (b) => ({ things: b.things, ...(b.steps ? { steps: b.steps } : {}) });
 const parts = (s) => ({ answer: r6(s.answer), ...(s.after === undefined ? {} : { after: s.after && { things: s.after.things, share: r6(s.after.share) } }), outcomes: s.outcomes.map((o) => ({ mark: o.mark, value: o.value, share: r6(o.share) })) });
 const sayable = (c, F) => ({ things: c.things, steps: c.steps ?? null, uses: F.ground ? "ground" : null });
@@ -44,6 +160,8 @@ export function step({ P, h, memo = new Map(), habits = null, options = {} }) {
     const done = all.find((e) => e.kind === "penelope.tries_done" && e.body.doc === doc), last = shown.at(-1), F = W.F;
     const chk = put("janus.rule_checked", `rule_checked:${doc}:${n}`, { doc, cases: n, at_issue: W.T.map((t) => ({ about: t.name, ...(t.when ?? {}), cases: t.n, varies: t.varies, strict: t.strict ?? 0, luck: r6(t.luck), worth: r6(t.worth), fits: t.fit.hyps.length, left_out: r6(t.fit.left_out ?? 0), best: W.best(t).map((b) => ({ ...b, share: r6(b.share), price: r6(b.price) })) })) }, [f.id, last.id, res(last).id]);
     if (!done && !had.has(`rule_split:${doc}:${n}`)) { const cs = W.makeTries(n), t = cs.map((c) => { const s = W.foretell(c); return { try: out(sayable(c, F)), tells: r6(W.tells(s)), says: { answer: r6(s.answer), after: s.after ? r6(s.after.share) : null, outcomes: s.outcomes.map((o) => r6(o.share)) } }; }).sort((a, b) => b.tells - a.tells); put("janus.rule_split", `rule_split:${doc}:${n}`, { doc, cases: n, made: cs.length, mean: { answer: r6(t.reduce((s, x) => s + Math.min(x.says.answer ?? 0.5, 1 - (x.says.answer ?? 0.5)), 0) / t.length), worst: r6(Math.max(...t.map((x) => Math.min(x.says.answer ?? 0.5, 1 - (x.says.answer ?? 0.5))))), after: r6(t.reduce((s, x) => s + (x.says.after == null ? 0 : 1 - x.says.after) * (x.says.answer ?? 1), 0) / t.length), outcomes: r6(t.reduce((s, x) => s + Math.max(0, ...x.says.outcomes.map((p) => (p == null ? 0.5 : Math.min(p, 1 - p)))) * (x.says.answer ?? 1), 0) / t.length) }, tries: t.slice(0, 12) }, [chk.id]); }
+    // a rule she holds is written as a constraint, resting on the belief; if the belief is taken back, so is what rests on it
+    for (const b of all.filter((e) => e.kind === "penelope.rule_belief" && e.body.doc === doc)) b.body.each.forEach((x, i) => { const best = x.standing === "held" ? x.best[0] : null; if (best?.forms) put("janus.constraint", `constraint:${doc}:${i}`, { doc, clause: null, about: x.about, ...(x.mark ? { mark: x.mark, value: x.value } : {}), denied: best.denied, all_of: best.forms, share: best.share, rivals: x.best.length - 1 }, [b.id]); });
     if (done) for (const q of all.filter((e) => e.kind === "khora.asked" && e.body.doc === doc)) if (!had.has(`foretold:${doc}:${q.body.id}`)) put("janus.foretold", `foretold:${doc}:${q.body.id}`, { doc, id: q.body.id, ask: q.body.ask, wants: q.body.body.wants ?? null, ...out(foretellAsked(W, F, inn(q.body.body), seed)) }, [q.id, chk.id]); }
   return { added };
 }
