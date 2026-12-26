@@ -193,3 +193,8 @@ test("declared bounds and typed refusals", () => {
   assert.throws(() => stitTruthSet({ histories: ["h0", "h1"], choices: { i: [["h0"]] }, val: {} }, { top: true }), TypeError, "a choice set that does not cover the histories");
   assert.throws(() => stitTruthSet({ histories: ["h0"], choices: { i: [["h0"]] }, val: {} }, { cstit: ["k", { top: true }] }), TypeError, "an unknown agent");
 });
+
+test("a plan of 9 by 9 places is within the bound: the places reached by open steps are its rooms", () => {
+  const n = 81, open = []; for (let p = 0; p < n; p++) { if (p % 9 < 8 && p % 9 !== 3) open.push([p, p + 1], [p + 1, p]); if (p < 72) open.push([p, p + 9], [p + 9, p]); }
+  const R = relation({ n, actions: { open }, val: {} }, { star: { act: "open" } }); assert.equal(R.length, 36 * 36 + 45 * 45, "two rooms, 4 and 5 columns wide"); assert.throws(() => relation({ n: 197, actions: {}, val: {} }, { act: "x" }), RangeError);
+});
