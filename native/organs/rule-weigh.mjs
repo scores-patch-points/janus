@@ -24,6 +24,13 @@ export function fitting(S, rows, ys) {
     if (!any && !not) { const m = Math.min(n, 260); for (let i = 0; i < m; i++) for (let j = i + 1; j < m; j++) { let r = false; const u = new Int32Array(w); for (let k = 0; k < w; k++) { u[k] = L[i][k] & L[j][k]; if (u[k]) r = true; } if (!r) continue; for (let l = j + 1; l < m; l++) { let ok = true; for (let k = 0; k < w; k++) if (u[k] & L[l][k]) { ok = false; break; } if (ok) add({ not, gs: [C[i], C[j], C[l]], w: (6 * C[i].w * C[j].w * C[l].w) / 16 }); } } } }
   hyps.sort((a, b) => b.w - a.w); const kept = hyps.slice(0, KEEP), sum = kept.reduce((s, h) => s + h.w, 0); return { hyps: kept, total, left_out: total ? 1 - sum / total : 0 };
 }
+/** several results of which one always comes: one quantity that settles them all, a number or a side of a number for each. The quantity is paid for once, each result's number on top */
+export function together(S, rows, ys, values) {
+  const by = S.Q.map(() => []); S.atoms.forEach((a, i) => by[a.q].push(i)); const fits = values.map(() => ({ hyps: [], total: 0, left_out: 0 })); let total = 0;
+  by.forEach((A, q) => { const V = S.V[q], share = A.reduce((s, i) => s + S.atoms[i].w, 0), own = values.map((v) => A.filter((i) => rows.every((r, k) => holds(S.atoms[i], V[r]) === (ys[k] === v)))); if (own.some((m) => !m.length)) return;
+    const g = own.map((m) => ({ m, w: m.reduce((s, i) => s + S.atoms[i].w, 0) })), w = g.reduce((s, x) => s * (x.w / share), share); total += w; g.forEach((x, k) => { fits[k].hyps.push({ not: false, gs: [x], w }); fits[k].total += w; }); });
+  if (!total) return null; for (const f of fits) { f.hyps.sort((a, b) => b.w - a.w || a.gs[0].m[0] - b.gs[0].m[0]); const kept = f.hyps.slice(0, KEEP); f.left_out = 1 - kept.reduce((s, h) => s + h.w, 0) / total; f.hyps = kept; } return { fits, total };
+}
 /** the share of fitting rules that say yes of a new case, given a reader of quantities for that case */
 export function sayer(S, fit) {
   const groups = [...new Set(fit.hyps.flatMap((h) => h.gs))], qs = [...new Set(groups.flatMap((g) => g.m.map((i) => S.atoms[i].q)))], all = fit.hyps.reduce((s, h) => s + h.w, 0);
@@ -116,6 +123,9 @@ export class Weighing {
       T.push({ name, when, S, n: rows.length, yes: ys.filter(Boolean).length, luck, worth, fit, varies: new Set(ys).size > 1, only: ys[0], rate: (ys.filter(Boolean).length + 0.5) / (rows.length + 1), say: fit.hyps.length ? sayer(S, fit) : null, strict: slots?.slots.length ?? 0 }); };
     const idx = all.map((_, i) => i); target("answer", idx, (k) => yes(all[k])); const did = idx.filter((k) => yes(all[k])), outs = []; for (const k of did) for (const o of all[k].result.outcomes ?? []) if (!outs.some((x) => x.mark === o.mark && x.value === o.value)) outs.push({ mark: o.mark, value: o.value });
     for (const o of outs) target("outcome", did, (k) => (all[k].result.outcomes ?? []).some((x) => x.mark === o.mark && x.value === o.value), o); this.outs = outs;
+    if (this.opts.together !== false) for (const mark of new Set(outs.map((o) => o.mark))) { const ts = T.filter((t) => t.name === "outcome" && t.when.mark === mark), of = did.map((k) => (all[k].result.outcomes ?? []).filter((x) => x.mark === mark).map((x) => x.value)); if (ts.length < 3 || of.some((v) => v.length !== 1)) continue; // of two results each is the other denied
+      const one = together(this.S, did.map((k) => this.rowOf(k)), of.map((v) => v[0]), ts.map((t) => t.when.value)), luck = luckBits(did.flatMap((k, i) => (k < ns ? [of[i][0]] : [])), did.flatMap((k, i) => (k >= ns ? [of[i][0]] : []))), worth = one ? lg(one.total) + luck - 1 : -Infinity; // looked at in two ways, so each way pays one bit
+      for (const t of ts) t.worth -= 1; if (one && worth >= Math.min(...ts.map((t) => t.worth))) ts.forEach((t, i) => Object.assign(t, { luck, worth, fit: one.fits[i], say: sayer(this.S, one.fits[i]) })); }
     if (this.moved && did.length) { const cs = did.map((k) => { const c = all[k].case; return { ...c, occ: this.F.occ(c.things) }; }), af = did.map((k) => all[k].result.after), key = (a) => { const o = this.F.occ(a); return o.map((t) => this.moved.code(t)).join(); }, fit = changes(this.F, this.moved, cs, af), luck = luckBits(did.map((k, i) => [k, i]).filter(([k]) => k < ns).map(([, i]) => key(af[i])), did.map((k, i) => [k, i]).filter(([k]) => k >= ns).map(([, i]) => key(af[i]))); T.push({ name: "after", n: did.length, luck, worth: fit.hyps.length ? fit.lw + luck : -Infinity, fit, varies: true }); }
     this.T = T; return T;
   }

@@ -27,11 +27,13 @@ export function quantitiesOf(F, doms, { amounts = true } = {}) {
  * spaceOf(F, doms, inputs, { habits }) → { Q, V, atoms: { q, op, n }, w: Float64Array of shares, tally }
  * inputs: cases without results. A quantity that is the same in every one tells nothing apart and is left out (counted in the tally). habits: { class: how many held rules used it }.
  */
-export function spaceOf(F, doms, inputs, { habits = null, amounts = true, limit = LIMIT } = {}) {
+export function spaceOf(F, doms, inputs, { habits = null, amounts = true, numbers = "counted", limit = LIMIT } = {}) {
   let Q = quantitiesOf(F, doms, { amounts }); const offered = Q.length, tabs = inputs.map((c) => tableOf(F, doms, c)); const kept = [];
   for (const q of Q) { const vs = tabs.map((t) => measure(F, q, t)), got = [...new Set(vs.filter((v) => v !== null))].sort((a, b) => a - b); if (got.length > 1) kept.push([q, vs, got]); }
   const make = (list) => { const n = new Map(), A = []; for (const [q] of list) { const k = `${q.dom}|${q.cls}`; n.set(k, (n.get(k) ?? 0) + 1); } const cls = [...n.keys()], h = (k) => (habits?.[k.split("|")[1]] ?? 0) + 0.5, all = cls.reduce((s, k) => s + h(k), 0);
-    list.forEach(([q, , got], i) => { const k = `${q.dom}|${q.cls}`, ops = []; if (q.t === "gap" || q.t === "balance") ops.push(["≥", 1], ["=", 0], ["≤", -1], ["≥", 0], ["≤", 0]); else for (const v of got) { ops.push(["=", v]); if (v !== got[0] && v !== got.at(-1)) ops.push(["≥", v], ["≤", v]); } const share = h(k) / all / n.get(k) / ops.length; for (const [op, v] of ops) A.push({ q: i, op, n: v, w: share }); }); return A; };
+    list.forEach(([q, , got], i) => { const k = `${q.dom}|${q.cls}`, ops = []; if (q.t === "gap" || q.t === "balance") ops.push(["≥", 1], ["=", 0], ["≤", -1], ["≥", 0], ["≤", 0]); else for (const v of got) { ops.push(["=", v]); if (v !== got[0] && v !== got.at(-1)) ops.push(["≥", v], ["≤", v]); }
+      const u = ops.map(([, v]) => { if (numbers === "flat" || q.t === "gap" || q.t === "balance") return 1; const j = got.indexOf(v), r = Math.min(j, got.length - 1 - j); return 1 / (r + 1) / (r + 2) / (r ? 3 : 1); }), sum = u.reduce((x, y) => x + y, 0); // a number costs what it takes to count to it from the nearer end of those met: none and all are short to say, seventeen is long
+      ops.forEach(([op, v], j) => A.push({ q: i, op, n: v, w: (h(k) / all / n.get(k)) * (u[j] / sum) })); }); return A; };
   let list = kept, A = make(list); const left = []; while (A.length > limit) { const c = new Map(); for (const [q] of list) c.set(q.cls, (c.get(q.cls) ?? 0) + 1); const big = [...c].sort((a, b) => b[1] - a[1])[0][0]; left.push(big); list = list.filter(([q]) => q.cls !== big); A = make(list); }
   return { Q: list.map((x) => x[0]), V: list.map((x) => x[1]), atoms: A, tally: { quantities_offered: offered, tell_nothing: offered - kept.length, quantities: list.length, rules_of_one_part: A.length, share_sum: +A.reduce((s, a) => s + a.w, 0).toFixed(9), left_out: left } };
 }
