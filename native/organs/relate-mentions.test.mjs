@@ -37,6 +37,16 @@ test("khôra's layer is related from the log alone: a line proposed, a pointing 
   fs.rmSync(dir, { recursive: true, force: true });
 });
 
+test("where the reader asked, every word it asked about is offered what the reader weighed it against, nouns too, and nothing of the weights is carried", needs, () => {
+  const { dir, at } = planted(), k = P.open("reading", { dir, writer: "khora" }), r = P.open("reading", { dir, writer: "panini" }); for (const [h, name, cell] of [[r, "panini.read", "INS·Figure"], [r, "panini.word_links", "SIG·Ground"], [k, "held_text", "NUL·Ground"]]) P.weave(h, { cell: "DEF·Figure", kind: "kind", addr: `kind:${name}`, body: { name, cell } });
+  const read = P.weave(r, { cell: "INS·Figure", kind: "panini.read", addr: "read:0", body: { source: "by hand" } }).id, held = P.weave(k, { cell: "NUL·Ground", kind: "held_text", addr: "held:0", of: [read], body: { source: "by hand" } }).id; P.weave(k, { cell: "INS·Figure", kind: "observation", addr: "obs:0", of: [held], body: { source: "by hand", held, doc: DOC } });
+  const from = { s: 0, row: 1, kind: "written", belief: 0.6 }, asked = [{ s: 1, row: 1, kind: "written", nothing: 0.4, possible: [from] }, { s: 1, row: 3, kind: "written", nothing: 0.1, possible: [{ ...from, belief: 0.9 }] }];
+  P.weave(r, { cell: "SIG·Ground", kind: "panini.word_links", addr: "links:0", of: [read], body: { links: P.putBlob(r, Buffer.from(JSON.stringify(asked))) } });
+  const [out] = relateMentions({ P, dir }), offers = mine(dir).filter((e) => e.kind === "janus.possibilities"); assert.deepEqual([out.offers, out.reach], [2, null]);
+  assert.deepEqual(offers.map((e) => [e.addr, e.body.who, e.body.candidates]).sort(), [[`possible:${at["1.1"]}`, "any", [{ to: at["0.1"] }]], [`possible:${at["1.3"]}`, "any", [{ to: at["0.1"] }]]].sort());
+  fs.rmSync(dir, { recursive: true, force: true });
+});
+
 test("its own command folds the log in a process of its own, handed the log library and nothing else", needs, () => {
   const { dir } = planted(), run = () => execFileSync(process.execPath, [fileURLToPath(new URL("./relate-mentions.mjs", import.meta.url)), dir], { encoding: "utf8", env: { PATH: process.env.PATH, PHAROS_LIB: process.env.PHAROS_LIB }, stdio: ["ignore", "pipe", "ignore"] }).split("\n").filter(Boolean).map((l) => JSON.parse(l));
   assert.deepEqual([run()[0].janus, run()[0].added], ["related", 0]); assert.equal(mine(dir).filter((e) => e.kind === "janus.link_run").length, 1);
