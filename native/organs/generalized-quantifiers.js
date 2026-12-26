@@ -95,3 +95,45 @@ export function triangleProperties(T, n = 4) {
   }
   return out;
 }
+
+// ═══ RULES OF A THING NOBODY EXPLAINED: a quantity over what is in a case, and a rule that compares it with a number
+// A QUANTITY is a count over sets of elements (this organ's bitmasks), or a sum, a difference, a number of different values or a longest run over them. A difference goes
+// below nothing and so is no set: rel(M, A, B) cannot take it (tried, ONE-REASONER.md J1), and `holds` compares the number itself.
+export const NONE = -1000; // "has none": an element without this attribute
+const maskOf = (T, U) => { let m = T.full; for (const u of U) m &= T.tests[u]; return m; };
+function run(F, T, m, d) { // the longest run of elements in m, each the next along d
+  let best = 0; const at = new Map(); for (let e = 0; e < T.n; e++) if ((m >>> e) & 1) at.set(d === "turn" ? e : T.E[e].p, e);
+  if (d === "turn") { let k = 0; for (let e = 0; e < T.n; e++) { k = (m >>> e) & 1 ? k + 1 : 0; if (k > best) best = k; } return best; }
+  for (const p of at.keys()) for (const v of d) { let k = 1, q = p; while ((q = F.go(q, v)) >= 0 && at.has(q)) k++; if (k > best) best = k; } return best;
+}
+/** measure(F, q, tables) → a whole number, or null where the case has nothing to measure */
+export function measure(F, q, tables) {
+  const T = tables[q.dom]; if (!T.n) return q.need ? null : 0;
+  switch (q.t) {
+    case "count": return pc(maskOf(T, q.u));
+    case "gap": return pc(maskOf(T, q.u)) - pc(maskOf(T, q.w));
+    case "pairs": { const R = T.stand[q.s], P = q.p == null ? null : T.pair[q.p], ux = maskOf(T, q.u), uy = maskOf(T, q.w); let k = 0; for (let x = 0; x < T.n; x++) if ((ux >>> x) & 1) k += pc(R[x] & (P ? P[x] : -1) & uy); if (q.either) for (let x = 0; x < T.n; x++) if ((uy >>> x) & 1) k += pc(R[x] & ux); return k; } // either: a standing with no direction holds whichever of the two is named first
+    case "without": { const R = T.stand[q.s], ux = maskOf(T, q.u), uy = maskOf(T, q.w); let met = 0; for (let y = 0; y < T.n; y++) if ((uy >>> y) & 1) met |= R[y]; return pc(ux & ~met); } // in u, with none of w standing so before it
+    case "different": { const m = maskOf(T, q.u), s = new Set(); for (let e = 0; e < T.n; e++) if ((m >>> e) & 1 && T.a[q.a][e] !== NONE) s.add(T.a[q.a][e]); return s.size; }
+    case "together": { const m = maskOf(T, q.u); let s = 0; for (let e = 0; e < T.n; e++) if ((m >>> e) & 1 && T.a[q.a][e] !== NONE) s += T.a[q.a][e]; return s; }
+    case "balance": { const m = maskOf(T, q.u), w = maskOf(T, q.w), col = T.a[q.a]; let s = 0; for (let e = 0; e < T.n; e++) { const v = col[e] === NONE ? 0 : q.amount ? q.amount[col[e]] : col[e]; if ((m >>> e) & 1) s += v; if ((w >>> e) & 1) s -= v; } return s; }
+    case "each": { const m = maskOf(T, q.u), col = T.a[q.a], k = new Int32Array(q.of.length); for (let e = 0; e < T.n; e++) if ((m >>> e) & 1) { const i = q.of.indexOf(col[e]); if (i >= 0) k[i]++; } let s = 0; for (const v of k) if (q.has === "=" ? v === q.k : q.has === "≥" ? v >= q.k : v <= q.k) s++; return s; } // of the lines (or regions, or sorts), how many hold so many of these
+    case "run": return run(F, T, maskOf(T, q.u), q.d);
+    default: throw new Error("a quantity this organ does not know");
+  }
+}
+const cmp = { "=": (v, n) => v === n, "≥": (v, n) => v >= n, "≤": (v, n) => v <= n };
+export const holds = (atom, v) => v !== null && cmp[atom.op](v, atom.n);
+/** a rule as a count quantifier by its code over a quantity, and, where it says only how many things lie in lines, as a claim the scene settler reads */
+export function formOfRule(q, doms, atom) {
+  const d = doms[q.dom], code = { "=": "EXACTLY", "≥": "ATLEAST", "≤": "ATMOST" }[atom.op], tests = (us) => (us ?? []).map((u) => { const [x, op, v] = d.tests[u]; return { by: d.attrs[x].k, op, v }; }), line = (name) => (String(name).startsWith("along") ? Number(String(name).slice(5)) : null);
+  const of = { over: d.k, count: q.t, ...(q.u ? { u: tests(q.u) } : {}), ...(q.w ? { w: tests(q.w) } : {}), ...(q.s == null ? {} : { stand: { k: d.stand[q.s].k, ...(d.stand[q.s].d == null ? {} : { d: d.stand[q.s].d }) } }), ...(q.p == null ? {} : { pair: { by: d.attrs[d.pair[q.p][0]].k, op: d.pair[q.p][1] } }), ...(q.a == null ? {} : { by: d.attrs[q.a].k }), ...(q.has ? { has: q.has, k: q.k } : {}) };
+  const HAS = { "=": "EXACTLY", "≥": "ATLEAST", "≤": "ATMOST" }, there = (n, D) => ({ q: n, v: "x", of: { beings: true }, f: { r: "co", a: { v: "x" }, b: { v: "l" } } });
+  const along = q.t === "each" && d.k === "things" && !q.u.length ? line(d.attrs[q.a].k) : null, claim = along === null ? null : { q: [code, atom.n], v: "l", of: { lines: along }, f: there([HAS[q.has], q.k]) };
+  return { q: [code, atom.n], of, ...(claim ? { claim } : {}) };
+}
+/** a form as plain nameless text, for the log and for a reader of it */
+export function textOf(q, doms) {
+  const d = doms[q.dom], a = (i) => d.attrs[i].k, U = (us) => us.map((u) => { const [x, op, v] = d.tests[u]; return `${a(x)}${op}${v}`; }).join("&") || "any", s = q.s == null ? "" : `${d.stand[q.s].k}${d.stand[q.s].d ?? ""}`;
+  return q.t === "count" ? `how many ${d.k}[${U(q.u)}]` : q.t === "gap" ? `how many more ${d.k}[${U(q.u)}] than [${U(q.w)}]` : q.t === "pairs" ? `how many pairs of ${d.k} ${s}[${U(q.u)};${U(q.w)}]${q.p == null ? "" : ` ${d.pair[q.p][1]}${d.pair[q.p][2] ?? ""} ${a(d.pair[q.p][0])}`}` : q.t === "without" ? `how many ${d.k}[${U(q.u)}] with no [${U(q.w)}] ${s} it` : q.t === "each" ? `in how many of the ${q.of.length} ${a(q.a)} lie ${q.has}${q.k} ${d.k}[${U(q.u)}]` : q.t === "different" ? `how many different ${a(q.a)} in ${d.k}[${U(q.u)}]` : q.t === "together" ? `${a(q.a)} together in ${d.k}[${U(q.u)}]` : q.t === "balance" ? `${q.amount ? `amount(${q.amount.join(",")}) of ` : ""}${a(q.a)} in ${d.k}[${U(q.u)}] less [${U(q.w)}]` : `longest run ${q.name} of ${d.k}[${U(q.u)}]`;
+}

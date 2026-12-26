@@ -116,3 +116,31 @@ export function independent(frame) {
   const rec = (k, live) => { if (!live.length) return false; if (k === agents.length) return true; return frame.choices[agents[k]].every((c) => rec(k + 1, live.filter((h) => c.includes(h)))); };
   return rec(0, frame.histories);
 }
+
+// ═══ RULES OF A THING NOBODY EXPLAINED: the ways two elements may stand to each other, the places' own worked out as programs over moves
+/** the ways two elements of a domain may stand to each other before anything is said of their marks */
+export function standings(F, dom) {
+  const o = [{ k: "both" }]; if (dom.placed) { F.dirs.forEach((n, d) => { if (F.D > 1 && n > 1) o.push({ k: "line", d }); if (n > 1) o.push({ k: "next", d, dir: true }); if (n > 2) o.push({ k: "ahead", d, dir: true }); }); if (F.D > 1) o.push({ k: "touch" }, { k: "corner" }); if (F.regions && dom.attrs.some((x) => x.k === "region")) o.push({ k: "region" }); }
+  if (dom.timed) o.push({ k: "then", dir: true }, { k: "after", dir: true }); if (dom.timed && dom.placed) o.push({ k: "place" }); return o;
+}
+const movesOf = (F) => { // next along d is the place one on; `on` goes to the next place there is, over any gap; touch is the frame's sides
+  const P = [...Array(F.n).keys()], actions = { touch: [] }, key = (p, d) => F.at[p].filter((_, i) => i !== d).join();
+  for (const p of P) for (const q of P) if (F.touches(p, q)) actions.touch.push([p, q]);
+  for (let d = 0; d < F.D; d++) { actions[`next${d}`] = []; actions[`on${d}`] = []; actions[`back${d}`] = []; const lines = new Map(); for (const p of P) { const k = key(p, d); if (!lines.has(k)) lines.set(k, []); lines.get(k).push(p); const q = F.go(p, F.dirs.map((_, i) => (i === d ? 1 : 0))); if (q >= 0) actions[`next${d}`].push([p, q]); }
+    for (const l of lines.values()) { l.sort((a, b) => F.at[a][d] - F.at[b][d]); for (let i = 1; i < l.length; i++) { actions[`on${d}`].push([l[i - 1], l[i]]); actions[`back${d}`].push([l[i], l[i - 1]]); } } }
+  return actions;
+};
+const act = (a) => ({ act: a }), either = (xs) => xs.reduce((a, b) => ({ choice: [a, b] }));
+const programOf = (F, s) => { const d = s.d; if (s.k === "next") return act(`next${d}`); if (s.k === "ahead") return { seq: [act(`on${d}`), { star: act(`on${d}`) }] }; if (s.k === "touch") return act("touch");
+  if (s.k === "line") return { star: either(F.dirs.flatMap((_, e) => (e === d ? [] : [act(`on${e}`), act(`back${e}`)]))) };
+  return either(["next", "back1"].flatMap((a) => ["next", "back1"].map((b) => { const way = (w, e) => (w === "next" ? act(`on${e}`) : act(`back${e}`)); return { seq: [way(a, 0), way(b, 1)] }; }))); }; // corner
+const between = (F, s) => { const k = `${s.k}${s.d ?? ""}`, held = (F.between ??= new Map()); if (!held.has(k)) { const m = new Set(relation({ n: F.n, actions: (F.moves ??= movesOf(F)), val: {} }, programOf(F, s)).map(([p, q]) => p * F.n + q));
+  if (s.k === "corner") for (const x of [...m]) { const p = Math.floor(x / F.n), q = x % F.n; if (!F.at[p].every((v, i) => Math.abs(v - F.at[q][i]) === 1)) m.delete(x); } held.set(k, m); } return held.get(k); };
+export function standRows(F, s, X) {
+  const r = new Int32Array(X.n), moves = s.k === "line" || s.k === "next" || s.k === "ahead" || s.k === "touch" || s.k === "corner", m = moves && X.n > 1 ? between(F, s) : null, ordered = s.k === "next" || s.k === "ahead";
+  for (let x = 0; x < X.n; x++) for (let y = 0; y < X.n; y++) { if (x === y) continue; const p = X.E[x].p, q = X.E[y].p; let ok = false;
+    if (m) ok = (ordered || x < y) && p >= 0 && q >= 0 && m.has(p * F.n + q);
+    else switch (s.k) { case "both": ok = x < y; break; case "region": ok = x < y && F.region[p] === F.region[q]; break; case "place": ok = x < y && p === q; break; case "then": ok = y === x + 1; break; case "after": ok = y > x; break; default: }
+    if (ok) r[x] |= 1 << y; }
+  return r;
+}
