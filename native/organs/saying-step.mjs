@@ -1,0 +1,125 @@
+#!/usr/bin/env node
+// janus/native/organs/saying-step.mjs — JANUS'S STEP ON THE LOG FOR A SAYING (owner, 2026-12-25: "repos should never call each other and all just write to an instances
+// shared pharos"). One process; it is handed the log's folder and which saying to fold, and nothing of any other part. What khôra perceived and what Penelope believes
+// reach it as their entries on that log; what it finds leaves it as its own.
+//   open       the instruments for the instance's language are made ready (the engine for sums, the table of what a connective can mean) and what
+//              is missing is written: `janus.instruments { language, gaps }`, once for each change
+//   segment    every observation not yet cut is cut into claims (clauses.mjs); beside each clause its reading with words is written, `janus.worded { clause, key, meaning }`,
+//              so whoever holds beliefs reads a clause off the log and needs no code of janus's to join it to its words
+//   answer     what was asked is answered from what was said (follows.mjs). Where working a sum needs what the dictionary says of a word, janus writes one ask for all the words
+//              it lacks, `janus.to_sense { saying, record, language, words }`, and stops with nothing written from them; the reader, whose dictionary it is, answers with
+//              `panini.senses { ask, language, senses }`; the instance starts this stage again and it goes on from the log, until every word it looks up is there
+//   links      the reader's link data on the log (`panini.link_data`, by writer panini) is folded into janus's karaka, binding and identity entries (link-gate.mjs)
+//   node native/organs/saying-step.mjs <logdir> <stage> <saying>     one stage, once
+//   node native/organs/saying-step.mjs --stay                        one stage for every line `{ "dir", "stage", "saying" }` on stdin; answers `{ "done": true }` or
+//                                                                    `{ "refused": true, "why" }`. The line names what to fold and carries no hand-off.
+// Run again on the same log a stage adds nothing.
+// env: PHAROS_LIB (the log library's module; no default). The reader's three tables for cutting clauses are read off the log (`panini.table`); FOLD_SUPPORT_AUX,
+// FOLD_MOOD_MARKING, FOLD_HELPER_MOOD (files) are used only where they are handed in. KHORA_PRIORS_DIR and HYPERLEXICON_BIN only
+// for a language with no received table of connectives; JANUS_KEEP (a folder) keeps a derived one. MATH_DOOR, or ELINOR_PYTHON with ELINOR_PY_MODULES, for a second engine.
+// No dictionary and no reader of one is handed in: what a word means reaches janus as the reader's answer on the log, and each such use of the dictionary stands there.
+import fs from "node:fs"; import path from "node:path"; import zlib from "node:zlib"; import readline from "node:readline"; import { spawn } from "node:child_process"; import { createRequire } from "node:module"; import { createHash } from "node:crypto"; import { fileURLToPath, pathToFileURL } from "node:url";
+import { segment, openJanus, tablesFrom } from "./clauses.mjs"; import { answer } from "./follows.mjs"; import { mathjsInstrument, doorInstrument } from "./instruments.mjs"; import { cueTable } from "./reasoning-flow.js"; import { worded } from "./aliases.mjs";
+const HERE = path.dirname(fileURLToPath(import.meta.url)), own = (...p) => path.join(HERE, "..", ...p), LOG = "khora";
+export const KINDS = Object.freeze({ "janus.worded": "SIG·Figure", "janus.instruments": "INS·Ground", "janus.to_sense": "DEF·Ground" });
+const lib = () => { if (!process.env.PHAROS_LIB) throw new Error("set PHAROS_LIB to the log library's module: janus holds no log library of its own"); return import(process.env.PHAROS_LIB.startsWith("file:") ? process.env.PHAROS_LIB : pathToFileURL(path.resolve(process.env.PHAROS_LIB)).href); };
+const declare = (P, h) => { for (const [name, cell] of Object.entries(KINDS)) if (!P.hasKind(h, name)) P.weave(h, { cell: "DEF·Figure", kind: "kind", addr: `kind:${name}`, body: { name, cell } }); };
+
+// THE INSTRUMENTS, made once for each language in this process (they hold no saying: an engine, a table). What is missing is a gap, said in order.
+const made = new Map();
+async function instruments(language) {
+  if (made.has(language)) return made.get(language);
+  const gaps = [], cuesAt = own("data", `reasoning-cues-${language}.json`), received = fs.existsSync(cuesAt) ? cueTable(JSON.parse(fs.readFileSync(cuesAt, "utf8"))) : null;
+  // A LANGUAGE WITH NO RECEIVED TABLE: what its connectives can mean is DERIVED from the dictionary's translation links by cue-transfer.mjs (seeded, so the same store gives the
+  // same table), from the function words of that language's grammar file. Kept where JANUS_KEEP names, by the store's head; never the English table applied to it.
+  const derive = async () => {
+    const bin = process.env.HYPERLEXICON_BIN ?? "", gf = path.join(process.env.KHORA_PRIORS_DIR ?? "", `ud-grammar-${language}.json.gz`), engAt = own("data", "reasoning-cues-eng.json");
+    if (!fs.existsSync(path.join(bin, "manifest.json")) || !fs.existsSync(gf) || !fs.existsSync(engAt)) return { why: "no dictionary store, grammar file or source table in reach" };
+    const { openHyperlexiconBin } = await import("./hyperlexicon/bin.mjs"), { transferCues } = await import("./cue-transfer.mjs"), store = openHyperlexiconBin(bin), G = JSON.parse(zlib.gunzipSync(fs.readFileSync(gf)));
+    const target = String(G.file ?? "").split("_")[0] || language, keep = process.env.JANUS_KEEP ? path.join(process.env.JANUS_KEEP, `reasoning-cues-${language}-${String(store.head ?? "nohead").slice(0, 12)}.json`) : null;
+    if (keep && fs.existsSync(keep)) return { table: JSON.parse(fs.readFileSync(keep, "utf8")) };
+    const eng = JSON.parse(fs.readFileSync(engAt, "utf8")), candidates = {}, CLASS = { SCONJ: "connectives", CCONJ: "coordinators", AUX: "modals" };
+    for (const k of Object.keys(G.forms ?? {})) { const [upos, lemma] = k.split("|"); if (CLASS[upos] && lemma) candidates[lemma.toLowerCase()] = CLASS[upos]; }
+    const nullPool = Object.values(eng).filter((v) => v && typeof v === "object" && !Array.isArray(v)).flatMap((o) => Object.keys(o)).filter((w) => w.length > 2);
+    const r = transferCues({ store, source: eng, target, candidates, nullPool, head: store.head ?? null }); if (!r.table) return { why: r.gap ?? "nothing derived" };
+    if (keep) { fs.mkdirSync(path.dirname(keep), { recursive: true }); fs.writeFileSync(keep, JSON.stringify(r.table)); } return { table: r.table };
+  };
+  let cues = received; if (!cues) { let d; try { d = await derive(); } catch (e) { d = { why: String(e?.message ?? e).slice(0, 120) }; }
+    if (d.table) { cues = cueTable(d.table); gaps.push(`what a connective can mean in ${language} is derived from the dictionary's translation links, not received: a word the dictionary gives more than one sense is left unread`); }
+    else gaps.push(`no table of what a connective can mean for ${language} (${d.why}): a condition ("if") is not read`); }
+  // every maths engine at hand is tried on each sum; where two work it, they must agree (reckon.mjs)
+  const engines = []; try { engines.push(mathjsInstrument(createRequire(import.meta.url)(own("vendor/mathjs/math.js")))); } catch { gaps.push("math.js was not found in janus: it works no sums"); }
+  let door = process.env.MATH_DOOR ?? null;
+  if (!door && process.env.ELINOR_PYTHON && process.env.ELINOR_PY_MODULES) { try { const child = spawn(process.env.ELINOR_PYTHON, [own("instruments/python-door.py"), "--modules", process.env.ELINOR_PY_MODULES], { stdio: ["ignore", "pipe", "pipe"] }); process.on("exit", () => child.kill());
+      door = await new Promise((yes, no) => { let out = "", err = ""; child.stdout.on("data", (d) => { out += d; if (out.includes("\n")) { try { yes(`http://127.0.0.1:${JSON.parse(out.split("\n")[0]).port}`); } catch (e) { no(e); } } }); child.stderr.on("data", (d) => (err += d)); child.on("exit", () => no(new Error(err.trim().split("\n").at(-1) || "it stopped"))); child.on("error", no); });
+    } catch (e) { gaps.push(`the Python maths door did not start: ${String(e?.message ?? e).slice(0, 160)}`); } }
+  if (door) { try { engines.push(await doorInstrument(door)); } catch (e) { gaps.push(`the Python maths door at ${door} did not answer: ${String(e?.message ?? e).slice(0, 120)}`); } }
+  else if (!gaps.some((g) => g.includes("Python"))) gaps.push("no Python maths tool was handed in (ELINOR_PYTHON and ELINOR_PY_MODULES, or MATH_DOOR): sums are worked by math.js alone");
+  const I = { gaps, cues, engines }; made.set(language, I); return I;
+}
+
+/** what janus's instruments cannot do, on the log: written when it differs from the newest there */
+function noteInstruments(P, h, language, gaps) { const body = { language, gaps }, last = P.entries(h).findLast((e) => e.kind === "janus.instruments"); if (last && P.canonical(last.body) === P.canonical(body)) return;
+  declare(P, h); P.weave(h, { cell: KINDS["janus.instruments"], kind: "janus.instruments", addr: `instruments:${language}`, body, ...(last ? { of: [last.id] } : {}) }); }
+
+/** the language the instance talks in, off its newest record on the log; of a saying, off its own entry */
+const languageOf = (P, h, saying = null) => { const all = P.entries(h), s = saying ? all.find((e) => e.id === saying) : null; return s?.body.language ?? all.findLast((e) => e.kind === "instance.record")?.body.language ?? "eng"; };
+
+/** beside every split clause that has none: its reading with words, as a reader gets it (aliases.mjs worded). Also for clauses cut before this step existed. */
+export function wordClauses(P, h) {
+  const all = P.entries(h), have = new Set(all.filter((e) => e.kind === "janus.worded").map((e) => e.body.clause)), bare = all.filter((e) => e.kind === "clause" && e.body.split && !have.has(e.id)); if (!bare.length) return 0;
+  declare(P, h); const want = new Set(bare.map((e) => e.id));
+  for (const e of worded(all)) if (want.has(e.id)) P.weave(h, { cell: KINDS["janus.worded"], kind: "janus.worded", addr: `worded:${e.addr}`, of: [e.id], body: { clause: e.id, key: e.body.key, meaning: e.body.meaning } });
+  return bare.length;
+}
+
+// THE READER'S THREE MEASURED TABLES (which auxiliaries only carry tense; which languages never write the indicative; which helpers never carry a mood) reach janus as the
+// reader's entries on the log (`panini.table { name, sha256, table: blob }`), the newest of each name. No path into the reader's checkout is handed in.
+const tabled = new Map();
+function tablesOff(P, h) {
+  const newest = new Map(); for (const e of P.entries(h)) if (e.kind === "panini.table" && (e.by ?? e.writer) === "panini") newest.set(e.body.name, e);
+  const give = {}; for (const [name, e] of newest) { if (tabled.get(name) === e.body.sha256) continue; const b = P.getBlob(h, e.body.table); if (!b) continue; give[name] = JSON.parse(b.toString("utf8")); tabled.set(name, e.body.sha256); }
+  if (Object.keys(give).length) tablesFrom(give);
+}
+
+// WHAT THE DICTIONARY SAYS OF A WORD, off the log: the reader's answers (`panini.senses`) to janus's own asks under the instance's newest record, so a dictionary of another
+// start is never mixed in. A word not there yet is noted and read as nothing said of it for the moment; known() then throws, and whoever was working with it writes nothing.
+const heardOf = new Map(); // log, record and language → { taken: the answers taken in, words: Map(word → senses) }
+function sensesOff(P, h, language) {
+  const all = P.entries(h), record = all.findLast((e) => e.kind === "instance.record")?.id ?? null, k = `${h.dir}|${record}|${language}`; if (!heardOf.has(k)) heardOf.set(k, { taken: new Set(), words: new Map() });
+  const { taken, words } = heardOf.get(k), asks = new Set(all.filter((e) => e.kind === "janus.to_sense" && e.body.record === record && e.body.language === language).map((e) => e.id)), lacking = new Set(); let refused = null;
+  for (const e of all) { if (e.kind !== "panini.senses" || (e.by ?? e.writer) !== "panini" || !asks.has(e.body.ask)) continue; if (e.body.refused) { refused = e.body.refused; continue; } if (taken.has(e.id)) continue;
+    const b = P.getBlob(h, e.body.senses); if (!b) throw new Error("what the dictionary said is not in the log"); for (const [w, s] of Object.entries(JSON.parse(b.toString("utf8")))) words.set(w, s); taken.add(e.id); }
+  if (refused) return { refused };
+  const senses = (w) => { if (words.has(w)) return words.get(w); lacking.add(w); return []; };
+  const known = () => { if (lacking.size) throw Object.assign(new Error("waiting for the dictionary's answer on the log"), { pending: true }); };
+  return { senses, known, lacking, record };
+}
+
+/** fold({ dir, stage, saying }): one stage on the log at `dir` */
+export async function fold({ dir, stage, saying = null }) {
+  if (!dir) throw new Error("no log folder named"); dir = path.resolve(dir); const P = await lib();
+  if (stage === "open") { const h = openJanus(dir, LOG), language = languageOf(P, h); noteInstruments(P, h, language, (await instruments(language)).gaps);
+    wordClauses(P, h); return; } // a talk begun before this step existed: its clauses get their reading with words now
+  if (stage === "segment") { const h = openJanus(dir, LOG); tablesOff(P, h); segment(h); wordClauses(P, h); return; }
+  if (stage === "answer") {
+    const h = openJanus(dir, LOG), language = languageOf(P, h, saying), I = await instruments(language), D = sensesOff(P, h, language); tablesOff(P, h);
+    if (D.refused) noteInstruments(P, h, language, [...I.gaps, D.refused]); // with no dictionary no sum is worked, and the reply carries why
+    try { await answer(openJanus(dir, LOG), { P, engines: I.engines, senses: D.senses ?? null, known: D.known ?? null, cues: I.cues }); }
+    catch (e) { if (!e?.pending) throw e; declare(P, h); const words = [...D.lacking].sort();
+      P.weave(h, { cell: KINDS["janus.to_sense"], kind: "janus.to_sense", addr: `to_sense:${saying}:${createHash("sha256").update(JSON.stringify(words)).digest("hex").slice(0, 32)}`, of: [saying, D.record].filter(Boolean), body: { saying, record: D.record, language, words } }); }
+    return;
+  }
+  if (stage === "links") { const { foldLinks } = await import("./link-fold.mjs"); foldLinks({ P, dir }); return; } // `dir` here is the folder the reader's own front door writes its read to (the instance's log)
+  throw new Error(`janus has no stage "${stage}"`);
+}
+
+if (process.argv[1] && fs.existsSync(process.argv[1]) && fs.realpathSync(process.argv[1]) === fs.realpathSync(fileURLToPath(import.meta.url))) { // run as a command, by whatever path
+  if (process.argv[2] === "--stay") {
+    for await (const line of readline.createInterface({ input: process.stdin })) { if (!line.trim()) continue; let out; try { await fold(JSON.parse(line)); out = { done: true }; } catch (e) { out = { refused: true, why: String(e?.message ?? e).slice(0, 400) }; } process.stdout.write(JSON.stringify(out) + "\n"); }
+    process.exit(0); // the instance closed the line: nothing is left to fold
+  } else {
+    const [dir, stage, saying] = process.argv.slice(2); if (!dir || !stage) { console.error("refused: usage: node native/organs/saying-step.mjs <logdir> <stage> [saying] | --stay"); process.exit(2); }
+    try { await fold({ dir, stage, saying: saying ?? null }); console.log(JSON.stringify({ done: true })); process.exit(0); } catch (e) { console.log(JSON.stringify({ refused: true, why: String(e?.message ?? e).slice(0, 400) })); process.exit(2); }
+  }
+}
