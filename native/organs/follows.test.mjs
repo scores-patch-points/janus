@@ -229,3 +229,18 @@ test("this is not that, and a determiner the reader could not read is not droppe
   const box = (w, feats) => ({ nodes: [W("v", "red", "ADJ"), W("s", "box", "NOUN", { Number: "Sing" })], markers: w ? [M_("s", w, "det", "DET", feats)] : [], arcs: [Arc(null, "v", "root"), Arc("v", "s", "nsubj", "kartṛ")] }), dem = { PronType: "Dem" }, v = (a, b) => follows(P(F_(a).form), F_(b).form).verdict;
   assert.equal(v(box("this", dem), box("that", dem)), "open", "FALSIFIER"); assert.equal(v(box("this", dem), box("this", dem)), "follows"); assert.equal(v(box(null), box("每个", {})), "open", "FALSIFIER: one is not each");
 });
+test("TENSE: what was so is not thereby so now, nor the other way; a language that marks none is read as before", () => {
+  const n = (key, lemma, upos) => ({ key, lemma, upos, feats: [], markers: [] });
+  const is = (who, tense) => ({ nodes: [n("a", who, "PROPN"), n("b", "nurse", "NOUN")], markers: [{ key: "c", lemma: "be", upos: "AUX", rel: "cop", attachedTo: "b", feats: tense ? [{ name: "Tense", value: tense }] : [] }], arcs: [{ from: "b", to: "a", rel: "nsubj", karaka: "kartṛ" }, { from: null, to: "b", rel: "root" }] });
+  const f = (m) => formOf(m).form, ask = (told, asked) => follows(P(f(told)), f(asked)).verdict;
+  assert.equal(ask(is("Lena", "Past"), is("Lena", "Pres")), "open", "FALSIFIER: Lena was a nurse does not say she is one");
+  assert.equal(ask(is("Lena", "Pres"), is("Lena", "Past")), "open");
+  assert.equal(ask(is("Lena", "Past"), is("Lena", "Past")), "follows");
+  assert.equal(ask(is("Lena", "Pres"), is("Lena", "Pres")), "follows");
+  assert.equal(ask(is("Lena", null), is("Lena", null)), "follows");
+  const onSubject = is("Lena", "Past"); onSubject.markers[0].attachedTo = "a"; // "Was Lena a nurse?" as the reader gives it
+  assert.equal(ask(is("Lena", "Past"), onSubject), "follows"); assert.equal(ask(is("Lena", "Pres"), onSubject), "open");
+  const kind = { every: "nurse", pred: "kind", deny: false };
+  assert.equal(follows(P(kind, f(is("Lena", "Pres"))), { one: "lena", pred: "kind", deny: false }).verdict, "follows");
+  assert.equal(follows(P(kind, f(is("Lena", "Past"))), { one: "lena", pred: "kind", deny: false }).verdict, "open", "a rule of nurses now says nothing of one who was a nurse");
+});
