@@ -41,6 +41,11 @@ export function FEW(theta, reason) {
   const [a, b] = theta;
   return Object.freeze({ code: `FEW_${a}/${b}`, reason, rel: (M, A, B) => pc(A) > 0 && pc(A & B) * b < a * pc(A) });
 }
+/** howMany(Q, k) → how many of k may be so for Q to hold, as [least, most]; null when none may. For a quantifier that only counts (closed under every bijection), asked of its
+ *  own rel over whole sets; one whose counts have a hole in them is refused, never rounded. */
+export function howMany(Q, k) { const M = 2 ** k - 1, ok = Array.from({ length: k + 1 }, (_, c) => c).filter((c) => Q.rel(M, M, 2 ** c - 1)); if (!ok.length) return null; if (ok.at(-1) - ok[0] + 1 !== ok.length) throw new RangeError("generalized-quantifiers: its counts have a hole in them"); return [ok[0], ok.at(-1)]; }
+/** a quantifier by its code: ["SOME"], ["ATMOST", 2] */
+export const byCode = ([code, n]) => { const f = { EVERY, SOME, NOQ, ATLEAST, ATMOST, EXACTLY }[code]; if (!f) throw new TypeError(`generalized-quantifiers: no quantifier ${code}`); return typeof f === "function" ? f(n) : f; };
 // controls (not determiner denotations)
 export const ONLY = q("ONLY", (M, A, B) => (B & ~A) === 0);
 export const RESCHER = q("RESCHER", (M, A, B) => pc(A) > pc(B));

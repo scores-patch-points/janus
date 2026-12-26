@@ -96,3 +96,8 @@ test("FALSIFIER: each control fails the one closure property it was built to fai
   assert.throws(() => FEW([1, 3]), TypeError, "FEW without a reason is refused: its proportion is a declared dial");
   assert.throws(() => FEW([0, 3], "x"), TypeError); assert.throws(() => properties(MOST, MAX_UNIVERSE + 1), RangeError); assert.throws(() => ATLEAST(-1), TypeError);
 });
+
+test("howMany: what a counting quantifier allows, read off its own rel; byCode names them", async () => {
+  const { howMany, byCode, MOST } = await import("./generalized-quantifiers.js"); assert.deepEqual(howMany(byCode(["EXACTLY", 2]), 5), [2, 2]); assert.deepEqual(howMany(byCode(["ATLEAST", 2]), 5), [2, 5]); assert.deepEqual(howMany(byCode(["ATMOST", 2]), 1), [0, 1]); assert.equal(howMany(byCode(["EXACTLY", 2]), 1), null); assert.deepEqual(howMany(byCode(["NOQ"]), 9), [0, 0]); assert.deepEqual(howMany(MOST, 5), [3, 5]);
+  assert.throws(() => howMany({ rel: (M, A, B) => B === 0 || B === M }, 3), RangeError); assert.throws(() => byCode(["LOTS"]), TypeError);
+});
