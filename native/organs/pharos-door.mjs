@@ -1,14 +1,15 @@
 // native/organs/pharos-door.mjs — janus's own door onto the shared log (pharos), 2026-11-14.
 // The ruling: no repo reports to another; each writes its own entries to the log
 // directly and reads the others' entries from it. This file is the only place
-// janus opens pharos. It knows pharos by a POINTER, the file pharos's own door
-// writes ({ lib, sha256 }), and knows no other repo at all.
+// janus opens pharos. The library is the one handed in (PHAROS_LIB), held to a
+// PIN: the pointer file says which bytes it must be ({ sha256 }). It loads no code
+// the pointer names (a `lib` in it is not read), and knows no other repo at all.
 //
 //   pointer = opts.pointer, else $JANUS_PHAROS_JSON, else <this checkout>/pharos.json
 //   log     = opts.log, else $PHAROS_LOG, else "fold"   (one shared log; a plain token)
 //   writer  = "janus" (one file per writer inside the log's directory)
 //
-// No pointer, or a lib whose bytes do not match the pin: the door is OFF and
+// No library, no pointer, or a library whose bytes do not match the pin: the door is OFF and
 // says why. Nothing is written anywhere else in its place, and nothing throws:
 // a caller keeps its own record and counts the miss. Writing here is additive,
 // never blocking, the caller decides what a miss costs.
@@ -35,16 +36,17 @@ export async function openDoor({ pointer = null, log = null, dir = null, writer 
     const ptrPath = pointer ?? process.env.JANUS_PHAROS_JSON ?? path.join(HERE, "..", "..", "pharos.json");
     if (!fs.existsSync(ptrPath)) return off(`no pharos pointer at ${ptrPath}`);
     const ptr = JSON.parse(fs.readFileSync(ptrPath, "utf8"));
-    const lib = path.resolve(path.dirname(ptrPath), String(ptr.lib));
+    if (!process.env.PHAROS_LIB) return off("no log library: set PHAROS_LIB to its module");
+    const lib = process.env.PHAROS_LIB.startsWith("file:") ? fileURLToPath(process.env.PHAROS_LIB) : path.resolve(process.env.PHAROS_LIB);
     const got = crypto.createHash("sha256").update(fs.readFileSync(lib)).digest("hex");
     if (got !== ptr.sha256) return off(`pharos lib at ${lib} is not the pinned one (${got.slice(0, 12)} vs ${String(ptr.sha256).slice(0, 12)})`);
     const P = await import(pathToFileURL(lib).href);
-    // OPTIONAL fold layer: pharos's sig.mjs, used only if the pointer pins it ({ sig: { lib, sha256 } }) and the bytes match. Without it nothing changes but speed.
+    // OPTIONAL fold layer: pharos's sig.mjs, used only if the pointer pins it ({ sig: { sha256 } }), from beside the library, and the bytes match. Without it nothing changes but speed.
     let SIG = null;
-    if (ptr.sig?.lib) { try { const sl = path.resolve(path.dirname(ptrPath), String(ptr.sig.lib)); if (crypto.createHash("sha256").update(fs.readFileSync(sl)).digest("hex") === ptr.sig.sha256) SIG = await import(pathToFileURL(sl).href); } catch { SIG = null; } }
-    // OPTIONAL cube: pharos's cells.mjs (the 27 cells as read-only data), used only if the pointer pins it ({ cells: { lib, sha256 } }) and the bytes match. Janus reads the cube through this door and imports no other repo for it; a caller that needs a cell and finds cellOf null refuses, never guesses.
-    let CELLS = null, cellsWhy = ptr.cells?.lib ? null : "no cells pin in the pointer";
-    if (ptr.cells?.lib) { try { const cl = path.resolve(path.dirname(ptrPath), String(ptr.cells.lib)); const g = crypto.createHash("sha256").update(fs.readFileSync(cl)).digest("hex"); if (g === ptr.cells.sha256) CELLS = await import(pathToFileURL(cl).href); else cellsWhy = `cells lib at ${cl} is not the pinned one (${g.slice(0, 12)} vs ${String(ptr.cells.sha256).slice(0, 12)})`; } catch (e) { CELLS = null; cellsWhy = `could not load cells: ${e?.message ?? e}`; } }
+    if (ptr.sig?.sha256) { try { const sl = path.join(path.dirname(lib), "sig.mjs"); if (crypto.createHash("sha256").update(fs.readFileSync(sl)).digest("hex") === ptr.sig.sha256) SIG = await import(pathToFileURL(sl).href); } catch { SIG = null; } }
+    // OPTIONAL cube: pharos's cells.mjs (the 27 cells as read-only data), used only if the pointer pins it ({ cells: { sha256 } }), from beside the library, and the bytes match. Janus reads the cube through this door and imports no other repo for it; a caller that needs a cell and finds cellOf null refuses, never guesses.
+    let CELLS = null, cellsWhy = ptr.cells?.sha256 ? null : "no cells pin in the pointer";
+    if (ptr.cells?.sha256) { try { const cl = path.join(path.dirname(lib), "cells.mjs"); const g = crypto.createHash("sha256").update(fs.readFileSync(cl)).digest("hex"); if (g === ptr.cells.sha256) CELLS = await import(pathToFileURL(cl).href); else cellsWhy = `cells lib at ${cl} is not the pinned one (${g.slice(0, 12)} vs ${String(ptr.cells.sha256).slice(0, 12)})`; } catch (e) { CELLS = null; cellsWhy = `could not load cells: ${e?.message ?? e}`; } }
     const h = P.open(name, { writer, ...(dir ? { dir } : {}) });
     const weave = (input) => {
       try { const e = P.weave(h, input); counts.woven += 1; return e; }

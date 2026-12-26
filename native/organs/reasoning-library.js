@@ -13,6 +13,7 @@ import { entails, valueName, atomsOf, leq as vleq, meet as vmeet } from "./many-
 import { posterior, frac, show as showFrac } from "./bayes.js";
 import { expectedUtilities } from "./decision.js";
 import { holds } from "./public-announcement.js";
+import { proves } from "./proof-search.js";
 
 const gcd = (a, b) => { a = a < 0n ? -a : a; b = b < 0n ? -b : b; while (b) [a, b] = [b, a % b]; return a; };
 export const fsize = (f) => (f.atom !== undefined || f.p !== undefined ? 1 : f.not ? 1 + fsize(f.not) : f.and ? 1 + fsize(f.and[0]) + fsize(f.and[1]) : f.or ? 1 + fsize(f.or[0]) + fsize(f.or[1]) : f.K ? 1 + fsize(f.K[1]) : 1 + fsize(f.ann[0]) + fsize(f.ann[1]));
@@ -72,7 +73,10 @@ function plainEval(M, w, f) {
   if (f.p !== undefined) return (M.val[w] ?? []).includes(f.p); if (f.not) return !plainEval(M, w, f.not); if (f.and) return plainEval(M, w, f.and[0]) && plainEval(M, w, f.and[1]);
   if (f.K) return (M.acc[f.K[0]] ?? []).every(([x, y]) => x !== w || plainEval(M, y, f.K[1])); throw new Error("reasoning-library: an announcement reached the plain evaluator");
 }
-
+// ---------- does it follow, classically: resolution against every valuation ----------
+/** a formula with "if" in it, written with not and or alone, as many-valued.js takes it */
+export const plainOf = (f) => (f.imp ? { or: [{ not: plainOf(f.imp[0]) }, plainOf(f.imp[1])] } : f.not ? { not: plainOf(f.not) } : f.and ? { and: f.and.map(plainOf) } : f.or ? { or: f.or.map(plainOf) } : f);
+const atomsIn = (p) => [...new Set([...p.premises, p.conclusion].map(plainOf).flatMap((f) => [...atomsOf(f)]))].length;
 /** The library. `cost` counts what its `says` says; `size` is the quantity the log-scale class buckets. */
 export const HEADS = Object.freeze({
   grounded: { rows: ["E1"], size: (p) => p.af.args.length, methods: [
@@ -87,6 +91,10 @@ export const HEADS = Object.freeze({
     { id: "counting", says: "the size of the explicit population (the product of the three denominators)", cost: (p) => Number(BigInt(p.prior[1]) * BigInt(p.like[1]) * BigInt(p.likeNot[1])), run: (p) => posteriorByCounting(p) },
     { id: "ratio", says: "a constant: eight exact fraction operations", cost: () => 8, run: (p) => posteriorByRatio(p) },
   ], example: { problem: { prior: [1, 2], like: [3, 4], likeNot: [1, 4] }, answer: "3/4" } },
+  deduction: { rows: ["X2"], size: atomsIn, methods: [
+    { id: "resolution", says: "a declared stand-in: total formula size squared", cost: (p) => (p.premises.reduce((s, f) => s + fsize(plainOf(f)), 0) + fsize(plainOf(p.conclusion))) ** 2, run: (p) => proves(p.premises, p.conclusion).unsat === true },
+    { id: "valuations", says: "2^atoms valuations times total formula size", cost: (p) => 2 ** atomsIn(p) * (p.premises.reduce((s, f) => s + fsize(plainOf(f)), 0) + fsize(plainOf(p.conclusion))), run: (p) => entails("classical", p.premises.map(plainOf), plainOf(p.conclusion)).valid },
+  ], example: { problem: { premises: [{ atom: "p" }, { imp: [{ atom: "p" }, { atom: "q" }] }], conclusion: { atom: "q" } }, answer: true } },
   "eu-maximal": { rows: ["T1"], size: (p) => p.states.length * p.actions.length, methods: [
     { id: "fractions", says: "three operations per (action, state) pair", cost: (p) => 3 * p.states.length * p.actions.length, run: (p) => expectedUtilities(p).maximal },
     { id: "integer-scaled", says: "three operations per pair plus one pass for the common denominator", cost: (p) => 3 * p.states.length * p.actions.length + p.states.length, run: (p) => choiceByIntegers(p) },
