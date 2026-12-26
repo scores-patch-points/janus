@@ -1,0 +1,39 @@
+#!/usr/bin/env node
+// janus/native/organs/asked-cut.mjs — JANUS'S STEP FOR WHAT ANOTHER PART ASKS TO HAVE CUT INTO CLAIMS (owner, 2026-12-25: "repos should never call each other and all just write to an instances shared
+// pharos"). A part that wanted a meaning cut, or its own thinking cut before it is weighed, used to load this repo's code from a checkout. Now it writes what it wants as an entry; this step does it with
+// clauses.mjs, writes janus's own clauses where the ask says, and answers. One process, and it loads no other part.
+//   <part>.to_cut → janus.cut   (SEG·Figure)   on the log named "cut": every ask with no answer is answered, by an entry that rests on it
+//     ask     { as, asks, n }            `asks`: a blob, a JSON list
+//     answer  { ask, as, n, answers }    `answers`: a blob, a JSON list in the same order, each { v } or { gap } (why this one was not cut);   or { ask, as, refused }: the whole ask could not be done
+//   as "clauses"   each { meaning, language }: an EOT meaning                                     → the clauses it holds, as clausesOf gives them (nothing else is written)
+//      "standing"  each { within, name, observations }: every observation on the log `name` in the folder `within` of this one that is not yet cut is cut, by an entry of janus's own
+//                                                                                                 → for each of `observations`, the keys of the claims that stand
+// usage: node native/organs/asked-cut.mjs <logdir> [--stay]    --stay: goes on answering until it is stopped, or until whoever started it with a pipe on its input is gone. Run again it adds nothing.
+// env: PHAROS_LIB (the log library's module; no default), and the three tables clauses.mjs is handed (FOLD_SUPPORT_AUX, FOLD_MOOD_MARKING, FOLD_HELPER_MOOD). One that is missing is refused here at the start: without it what
+// was only wished would pass for what was done, or the other way about, and the asker would not know.
+import path from "node:path"; import { existsSync, fstatSync, realpathSync } from "node:fs"; import { fileURLToPath, pathToFileURL } from "node:url"; import { clausesOf, currentClauses, openJanus, segment } from "./clauses.mjs";
+export const ASKS = ".to_cut", ANSWER = "janus.cut", CELL = "SEG·Figure", LOG = "cut";
+const said = (e) => String(e?.message ?? e).slice(0, 200);
+/** openStep({ P, dir }) → { answerAll() → how many were answered } */
+export function openStep({ P, dir }) {
+  const base = path.resolve(dir), h = P.open(LOG, { dir: base, writer: "janus", members: false }), done = new Set(); if (!P.hasKind(h, ANSWER)) P.weave(h, { cell: "DEF·Figure", kind: "kind", addr: `kind:${ANSWER}`, body: { name: ANSWER, cell: CELL } });
+  const WAYS = {
+    clauses: ({ meaning, language }) => clausesOf(meaning, language),
+    standing({ within, name, observations }) { const to = path.resolve(base, String(within)); if (!to.startsWith(base + path.sep)) throw new Error("the folder named leads out of this log"); const j = openJanus(to, name); segment(j); const by = new Map(observations.map((o) => [o, []])); for (const c of currentClauses(P.entries(j))) by.get(c.body.observation)?.push(c.body.key); return observations.map((o) => by.get(o)); },
+  };
+  function cut({ as, asks }) { if (!Object.hasOwn(WAYS, String(as))) throw new Error(`no such way of cutting: ${as}`); const list = JSON.parse(P.getBlob(h, asks).toString("utf8")); if (!Array.isArray(list)) throw new Error("the asks are not a list"); return list.map((x) => { try { return { v: WAYS[as](x) }; } catch (e) { return { gap: said(e) }; } }); }
+  function answerAll() { const all = P.entries(h), gone = P.takenBack(all); let n = 0; for (const e of all) if (e.kind === ANSWER && e.by === "janus" && !gone.has(e.id)) done.add(e.body.ask);
+    for (const e of all) if (e.kind.endsWith(ASKS) && !gone.has(e.id) && !done.has(e.id)) { const as = String(e.body.as); let body; try { const out = cut(e.body); body = { ask: e.id, as, n: out.length, answers: P.putBlob(h, Buffer.from(JSON.stringify(out))) }; } catch (x) { body = { ask: e.id, as, refused: said(x) }; }
+      P.weaveUnchained(h, { cell: CELL, kind: ANSWER, addr: `cut:${e.id}`, of: [e.id], body }); done.add(e.id); n++; }
+    return n; }
+  return { answerAll };
+}
+if (process.argv[1] && existsSync(process.argv[1]) && realpathSync(process.argv[1]) === realpathSync(fileURLToPath(import.meta.url))) { // run as a command, by whatever path
+  const [dir, stay, more] = process.argv.slice(2), lib = process.env.PHAROS_LIB, refuse = (why) => { console.error(`refused: ${why}`); process.exit(2); };
+  if (!dir || more || (stay && stay !== "--stay")) refuse("usage: node native/organs/asked-cut.mjs <logdir> [--stay]"); if (!lib) refuse("set PHAROS_LIB to the log library's module; no default");
+  for (const k of ["FOLD_SUPPORT_AUX", "FOLD_MOOD_MARKING", "FOLD_HELPER_MOOD"]) if (!process.env[k]) refuse(`${k} was not handed in: without it what was wished cannot be told from what was done, so nothing is cut`);
+  let step; try { step = openStep({ P: await import(lib.startsWith("file:") ? lib : pathToFileURL(path.resolve(lib)).href), dir }); } catch (e) { refuse(said(e)); }
+  const input = fstatSync(0); if (stay && (input.isFIFO() || input.isSocket())) { process.stdin.resume(); process.stdin.on("end", () => process.exit(0)); }
+  let n = step.answerAll(); console.log(JSON.stringify({ janus: "cut", answered: n }));
+  let idle = 0; while (stay) { await new Promise((r) => setTimeout(r, idle < 250 ? 10 : 200)); n = step.answerAll(); idle = n ? 0 : idle + 1; }
+}
