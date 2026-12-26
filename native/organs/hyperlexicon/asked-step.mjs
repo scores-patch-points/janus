@@ -6,12 +6,13 @@
 //     ask     { asks, n }            `asks`: a blob, a JSON list of the door's own asks (door.mjs: { op, ...args }), many in one entry
 //     answer  { ask, n, dictionary, answers }   `answers`: a blob, a JSON list in the same order, each exactly what the door answers; the door's own refusals stand in it as they are
 //             { ask, refused }       the whole ask could not be done (the store did not answer, the ask cannot be read). Nothing waits for ever, and nothing is answered with less than the dictionary holds
+//             an ask that says pack: "br" has its list packed (brotli), and so is the answer, whose body says it too
 //   `dictionary` is which one answered: the store's head, and the day its later layer goes through where it has one.
 //   The same answers stand on the log once: the entry names their bytes by hash.
 // usage: node native/organs/hyperlexicon/asked-step.mjs <logdir> [--stay] [--store <HyperlexiconBin folder> [--layer <folder>]]      env: PHAROS_LIB (the log library's module; no default), and HL_DOOR (this repo's own
 //        door, already up) where no --store is named. With neither, it refuses. --stay goes on answering until it is stopped, or until whoever started it with a pipe on its input is gone.
 // TYPED GAPS: --stay looks at the log up to a hundred times a second while there is work, five times when there is none; asks are answered one after another, in the order of the log.
-import fs from "node:fs"; import path from "node:path"; import { fileURLToPath, pathToFileURL } from "node:url";
+import fs from "node:fs"; import path from "node:path"; import { fileURLToPath, pathToFileURL } from "node:url"; import { brotliCompressSync, brotliDecompressSync, constants as Z } from "node:zlib";
 export const ASKS = ".to_look_up", ANSWER = "janus.looked_up", CELL = "INS·Figure", LOG = "looked", MOST = 400;
 const said = (e) => String(e?.message ?? e).slice(0, 200), stampOf = (head, through) => (through ? `${head} through ${through}` : String(head));
 /** the store in this process */
@@ -23,12 +24,14 @@ export function byDoor(address, { pause = 700 } = {}) { const at = address.repla
   const json = async (p, body) => { const r = await fetch(at + p, { ...(body ? { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) } : {}), signal: AbortSignal.timeout(20000) }); if (!r.ok) throw new Error(`it said ${r.status}`); return r.json(); };
   return { dictionary: () => again(async () => { const s = await json("/v1/hyperlexicon"); if (!s.head) throw new Error("it does not say which it is"); return stampOf(s.head, s.current); }),
     batch: async (asks) => { const out = []; for (let i = 0; i < asks.length; i += MOST) { const some = asks.slice(i, i + MOST); out.push(...await again(async () => { const { answers } = await json("/v1/batch", { asks: some }); if (!Array.isArray(answers) || answers.length !== some.length) throw new Error("it gave no answers"); return answers; })); } return out; } }; }
+/** an ask that says pack: "br" has its list packed on the log, and its answer is packed too (its body says so): what is written stays small */
+const tight = (x, pack) => { const b = Buffer.from(JSON.stringify(x)); return pack ? brotliCompressSync(b, { params: { [Z.BROTLI_PARAM_QUALITY]: 9, [Z.BROTLI_PARAM_SIZE_HINT]: b.length } }) : b; }, loose = (b, pack) => { if (pack != null && pack !== "br") throw new Error(`no such way of packing: ${pack}`); return JSON.parse((pack ? brotliDecompressSync(b) : b).toString("utf8")); };
 /** openStep({ P, dir, words }) → { answerAll() → how many were answered }. `words`: byStore or byDoor */
 export function openStep({ P, dir, words }) {
   const h = P.open(LOG, { dir, writer: "janus", members: false }), done = new Set(); if (!P.hasKind(h, ANSWER)) P.weave(h, { cell: "DEF·Figure", kind: "kind", addr: `kind:${ANSWER}`, body: { name: ANSWER, cell: CELL } });
-  async function lookUp({ asks }) { const list = JSON.parse(P.getBlob(h, asks).toString("utf8")); if (!Array.isArray(list)) throw new Error("the asks are not a list"); const before = await words.dictionary(), out = await words.batch(list), dictionary = await words.dictionary(); if (before !== dictionary) throw new Error("the dictionary was changed while it was asked: ask again"); return { dictionary, out }; }
+  async function lookUp({ asks, pack }) { const list = loose(P.getBlob(h, asks), pack); if (!Array.isArray(list)) throw new Error("the asks are not a list"); const before = await words.dictionary(), out = await words.batch(list), dictionary = await words.dictionary(); if (before !== dictionary) throw new Error("the dictionary was changed while it was asked: ask again"); return { dictionary, out }; }
   async function answerAll() { const all = P.entries(h), gone = P.takenBack(all); let n = 0; for (const e of all) if (e.kind === ANSWER && e.by === "janus" && !gone.has(e.id)) done.add(e.body.ask);
-    for (const e of all) if (e.kind.endsWith(ASKS) && !gone.has(e.id) && !done.has(e.id)) { let body; try { const { dictionary, out } = await lookUp(e.body); body = { ask: e.id, n: out.length, dictionary, answers: P.putBlob(h, Buffer.from(JSON.stringify(out))) }; } catch (x) { body = { ask: e.id, refused: said(x) }; }
+    for (const e of all) if (e.kind.endsWith(ASKS) && !gone.has(e.id) && !done.has(e.id)) { let body; try { const { dictionary, out } = await lookUp(e.body); const { pack } = e.body; body = { ask: e.id, n: out.length, dictionary, ...(pack ? { pack } : {}), answers: P.putBlob(h, tight(out, pack)) }; } catch (x) { body = { ask: e.id, refused: said(x) }; }
       P.weave(h, { cell: CELL, kind: ANSWER, addr: `looked_up:${e.id}`, of: [e.id], body }); done.add(e.id); n++; }
     return n; }
   return { answerAll };

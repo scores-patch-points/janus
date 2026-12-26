@@ -5,6 +5,7 @@
 //   <part>.to_cut → janus.cut   (SEG·Figure)   on the log named "cut": every ask with no answer is answered, by an entry that rests on it
 //     ask     { as, asks, n }            `asks`: a blob, a JSON list
 //     answer  { ask, as, n, answers }    `answers`: a blob, a JSON list in the same order, each { v } or { gap } (why this one was not cut);   or { ask, as, refused }: the whole ask could not be done
+//             an ask that says pack: "br" has its list packed (brotli), and so is the answer, whose body says it too
 //   as "clauses"   each { meaning, language }: an EOT meaning                                     → the clauses it holds, as clausesOf gives them (nothing else is written)
 //      "standing"  each { within, name, observations }: every observation on the log `name` in the folder `within` of this one that is not yet cut is cut, by an entry of janus's own
 //                                                                                                 → for each of `observations`, the keys of the claims that stand
@@ -21,9 +22,11 @@
 // usage: node native/organs/asked-cut.mjs <logdir> [--stay]    --stay: goes on answering until it is stopped, or until whoever started it with a pipe on its input is gone. Run again it adds nothing.
 // env: PHAROS_LIB (the log library's module; no default), and the three tables clauses.mjs is handed (FOLD_SUPPORT_AUX, FOLD_MOOD_MARKING, FOLD_HELPER_MOOD). One that is missing is refused here at the start: without it what
 // was only wished would pass for what was done, or the other way about, and the asker would not know.
-import path from "node:path"; import { existsSync, fstatSync, realpathSync } from "node:fs"; import { fileURLToPath, pathToFileURL } from "node:url"; import { clausesOf, currentClauses, openJanus, segment } from "./clauses.mjs"; import { depositLinks, depositPossibilities, layerOf, linksOf, offersOf, posed } from "./mention-links.mjs"; import { referentsOf } from "./referents.mjs";
+import path from "node:path"; import { existsSync, fstatSync, realpathSync } from "node:fs"; import { fileURLToPath, pathToFileURL } from "node:url"; import { brotliCompressSync, brotliDecompressSync, constants as Z } from "node:zlib"; import { clausesOf, currentClauses, openJanus, segment } from "./clauses.mjs"; import { depositLinks, depositPossibilities, layerOf, linksOf, offersOf, posed } from "./mention-links.mjs"; import { referentsOf } from "./referents.mjs";
 export const ASKS = ".to_cut", ANSWER = "janus.cut", CELL = "SEG·Figure", LOG = "cut";
 const said = (e) => String(e?.message ?? e).slice(0, 200);
+/** an ask that says pack: "br" has its list packed on the log, and its answer is packed too (its body says so): what is written stays small */
+const tight = (x, pack) => { const b = Buffer.from(JSON.stringify(x)); return pack ? brotliCompressSync(b, { params: { [Z.BROTLI_PARAM_QUALITY]: 9, [Z.BROTLI_PARAM_SIZE_HINT]: b.length } }) : b; }, loose = (b, pack) => { if (pack != null && pack !== "br") throw new Error(`no such way of packing: ${pack}`); return JSON.parse((pack ? brotliDecompressSync(b) : b).toString("utf8")); };
 /** openStep({ P, dir }) → { answerAll() → how many were answered } */
 export function openStep({ P, dir }) {
   const base = path.resolve(dir), h = P.open(LOG, { dir: base, writer: "janus", members: false }), done = new Set(); if (!P.hasKind(h, ANSWER)) P.weave(h, { cell: "DEF·Figure", kind: "kind", addr: `kind:${ANSWER}`, body: { name: ANSWER, cell: CELL } });
@@ -38,9 +41,9 @@ export function openStep({ P, dir }) {
       if (!write) return out; if (write === "links") return { ...out, wrote: depositLinks(at, { ...out, rung, dials }) }; if (write === "possible" && out.possible) return { ...out, wrote: depositPossibilities(at, out.possible) }; throw new Error(`nothing of that name to write: ${write}`); },
     referred({ records, mentions, joins }) { return referentsOf(records, mentions, new Map(joins)).map((o, i) => ({ clauses: clausesOf(o.meaning, records[i].language), unplaced: o.unplaced })); },
   };
-  function cut({ as, asks }) { if (!Object.hasOwn(WAYS, String(as))) throw new Error(`no such way of cutting: ${as}`); const list = JSON.parse(P.getBlob(h, asks).toString("utf8")); if (!Array.isArray(list)) throw new Error("the asks are not a list"); return list.map((x) => { try { return { v: WAYS[as](x) }; } catch (e) { return { gap: said(e) }; } }); }
+  function cut({ as, asks, pack }) { if (!Object.hasOwn(WAYS, String(as))) throw new Error(`no such way of cutting: ${as}`); const list = loose(P.getBlob(h, asks), pack); if (!Array.isArray(list)) throw new Error("the asks are not a list"); return list.map((x) => { try { return { v: WAYS[as](x) }; } catch (e) { return { gap: said(e) }; } }); }
   function answerAll() { const all = P.entries(h), gone = P.takenBack(all); let n = 0; for (const e of all) if (e.kind === ANSWER && e.by === "janus" && !gone.has(e.id)) done.add(e.body.ask);
-    for (const e of all) if (e.kind.endsWith(ASKS) && !gone.has(e.id) && !done.has(e.id)) { const as = String(e.body.as); let body; try { const out = cut(e.body); body = { ask: e.id, as, n: out.length, answers: P.putBlob(h, Buffer.from(JSON.stringify(out))) }; } catch (x) { body = { ask: e.id, as, refused: said(x) }; }
+    for (const e of all) if (e.kind.endsWith(ASKS) && !gone.has(e.id) && !done.has(e.id)) { const as = String(e.body.as); let body; try { const out = cut(e.body); const { pack } = e.body; body = { ask: e.id, as, n: out.length, ...(pack ? { pack } : {}), answers: P.putBlob(h, tight(out, pack)) }; } catch (x) { body = { ask: e.id, as, refused: said(x) }; }
       P.weaveUnchained(h, { cell: CELL, kind: ANSWER, addr: `cut:${e.id}`, of: [e.id], body }); done.add(e.id); n++; }
     return n; }
   return { answerAll };
