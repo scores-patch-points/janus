@@ -12,6 +12,9 @@
 //   links      the reader's link data on the log (`panini.link_data`, by writer panini) is folded into janus's karaka, binding and identity entries (link-gate.mjs)
 //   empty      for every reading on the log that panini has said what its doings usually have (`panini.owed`, `panini.missed`), the slots that hold nothing, how surprising
 //              that is and the chance the reader missed something there: `janus.empty` (empty-step.mjs). No kind and no verdict
+//   left-open  for each saying, where it asks (the doing, and the place of the word that asks) and what each telling fills: `janus.owed` (owed-step.mjs)
+//   nobody     for each read of a talk that panini has weighed (`panini.given_owed`, `panini.word_links`), each word that could point back with the weight on nobody and how
+//              surprising it is that such a word was used if nobody was given: `janus.nobody_given` (nobody-given-step.mjs). No line is drawn
 //   node native/organs/saying-step.mjs <logdir> <stage> <saying>     one stage, once
 //   node native/organs/saying-step.mjs --stay                        one stage for every line `{ "dir", "stage", "saying" }` on stdin; answers `{ "done": true }` or
 //                                                                    `{ "refused": true, "why" }`. The line names what to fold and carries no hand-off.
@@ -114,6 +117,8 @@ export async function fold({ dir, stage, saying = null }) {
   }
   if (stage === "links") { const { foldLinks } = await import("./link-fold.mjs"); foldLinks({ P, dir }); return; } // `dir` here is the folder the reader's own front door writes its read to (the instance's log)
   if (stage === "empty") { const { sayEmpty } = await import("./empty-step.mjs"); sayEmpty({ P, dir }); return; } // which slots of a doing hold nothing, how surprising that is and the chance the reader missed it: janus.empty, from khôra's observation and panini.owed, panini.missed
+  if (stage === "left-open") { const { sayOwed } = await import("./owed-step.mjs"); sayOwed({ P, dir }); return; } // where each saying asks and what each telling fills: janus.owed, from khôra's observation and Penelope's intent
+  if (stage === "nobody") { const { sayNobodyGiven } = await import("./nobody-given-step.mjs"); sayNobodyGiven({ P, dir }); return; } // a word that asks for somebody nobody gave: janus.nobody_given, from panini.given_owed and panini.word_links
   throw new Error(`janus has no stage "${stage}"`);
 }
 
