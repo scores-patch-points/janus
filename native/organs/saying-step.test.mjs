@@ -44,7 +44,7 @@ test("a clause carried by a helper is cut by the reader's table off the log, wit
   const step = fileURLToPath(new URL("./saying-step.mjs", import.meta.url)), env = { PATH: process.env.PATH, PHAROS_LIB: process.env.PHAROS_LIB };
   const run = (dir) => { try { return JSON.parse(execFileSync(process.execPath, [step, dir, "segment"], { encoding: "utf8", env, stdio: ["ignore", "pipe", "ignore"] }).trim().split("\n").at(-1)); } catch (e) { return JSON.parse(String(e.stdout).trim().split("\n").at(-1)); } };
   const table = (dir, writer) => { const r = P.open("khora", { dir, writer }); kind(r, "panini.table", "SIG·Ground"); const bytes = Buffer.from(JSON.stringify({ languages: { eng: { support: { do: 1 } } } })); P.weave(r, { cell: "SIG·Ground", kind: "panini.table", addr: `table:support-aux:${writer}`, body: { name: "support-aux", sha256: "by hand", table: P.putBlob(r, bytes) } }); };
-  const bare = tmp(); observe(bare, [helped()]); const no = run(bare); assert.equal(no.refused, true); assert.match(no.why, /FOLD_SUPPORT_AUX/, "without the table it is refused, and says what is missing");
+  const bare = tmp(); observe(bare, [helped()]); const no = run(bare); assert.equal(no.refused, true); assert.match(no.why, /support-aux/, "without the table it is refused, and says what is missing");
   const other = tmp(); observe(other, [helped()]); table(other, "someone"); assert.equal(run(other).refused, true, "a table written by anyone but the reader is not used");
   const dir = tmp(); observe(dir, [helped()]); table(dir, "panini"); assert.deepEqual(run(dir), { done: true });
   const c = all(dir).find((e) => e.kind === "clause"); assert.ok(c && c.body.asserted, "the claim is cut and asserted");

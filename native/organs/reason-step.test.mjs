@@ -1,4 +1,4 @@
-// reason-step.test.mjs — how one clause follows another, and the step as a process on a log. The records are made by hand; the process needs PHAROS_LIB and FOLD_SUPPORT_AUX.
+// reason-step.test.mjs — how one clause follows another, and the step as a process on a log. The records are made by hand; the process needs PHAROS_LIB.
 import { test } from "node:test"; import assert from "node:assert/strict"; import fs from "node:fs"; import os from "node:os"; import path from "node:path"; import { execFileSync } from "node:child_process"; import { fileURLToPath } from "node:url";
 import { joinsOf, cueTable } from "./reasoning-flow.js";
 const F = (o) => Object.entries(o).map(([name, value]) => ({ name, value })), fin = { VerbForm: "Fin", Mood: "Ind", Tense: "Past" };
@@ -16,8 +16,8 @@ test("the joining word is found at its place with every sense, and none is made 
   assert.deepEqual(j("если"), ["j", []], "a joining word no table reads is still a joining word"); assert.deepEqual(j(null, "parataxis"), [null, []]);
   assert.deepEqual(joinsOf(two("that", "ccomp").meaning, ["v", "w"], cues), [], "what is known or said is no thought following another");
 });
-const LIB = process.env.PHAROS_LIB && process.env.FOLD_SUPPORT_AUX ? await import(process.env.PHAROS_LIB) : null;
-test("as a process on the log: one entry for each join, no word in it, nothing written twice, and an unread joining word says so", { skip: LIB ? false : "PHAROS_LIB and FOLD_SUPPORT_AUX were not given" }, () => {
+const LIB = process.env.PHAROS_LIB ? await import(process.env.PHAROS_LIB) : null;
+test("as a process on the log: one entry for each join, no word in it, nothing written twice, and an unread joining word says so", { skip: LIB ? false : "PHAROS_LIB was not given" }, () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "janus-step-")), k = LIB.open("khora", { dir, writer: "khora" }), file = path.join(dir, "cues.json"); fs.writeFileSync(file, JSON.stringify(table)); LIB.weave(k, { cell: "DEF·Figure", kind: "kind", addr: "kind:observation", body: { name: "observation", cell: "INS·Figure" } });
   ["because", "если", null].forEach((w, i) => LIB.weave(k, { cell: "INS·Figure", kind: "observation", addr: `obs:${i}`, body: { source: "a", act: "statement", language: "eng", records: [two(w, w ? "advcl" : "parataxis")], gaps: [] } }));
   const run = () => JSON.parse(execFileSync(process.execPath, [fileURLToPath(new URL("./reason-step.mjs", import.meta.url)), "--log", dir, "--cues", file, "--joins-only"], { encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] }).trim().split("\n").at(-1));

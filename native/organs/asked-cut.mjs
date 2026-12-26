@@ -20,16 +20,19 @@
 //      "referred"  each { records, mentions, joins }: records in EOT, khôra's mentions, who is held to be one with whom ([[from, { to, entry }], ...])
 //                                                                                                 → for each record { clauses, unplaced }: the clauses cut from it once each word says whom it stands for (referents.mjs)
 // usage: node native/organs/asked-cut.mjs <logdir> [--stay]    --stay: goes on answering until it is stopped, or until whoever started it with a pipe on its input is gone. Run again it adds nothing.
-// env: PHAROS_LIB (the log library's module; no default), and the three tables clauses.mjs is handed (FOLD_SUPPORT_AUX, FOLD_MOOD_MARKING, FOLD_HELPER_MOOD). One that is missing is refused here at the start: without it what
-// was only wished would pass for what was done, or the other way about, and the asker would not know.
-import path from "node:path"; import { existsSync, fstatSync, realpathSync } from "node:fs"; import { fileURLToPath, pathToFileURL } from "node:url"; import { brotliCompressSync, brotliDecompressSync, constants as Z } from "node:zlib"; import { clausesOf, currentClauses, openJanus, segment } from "./clauses.mjs"; import { depositLinks, depositPossibilities, layerOf, linksOf, offersOf, posed } from "./mention-links.mjs"; import { referentsOf } from "./referents.mjs";
-export const ASKS = ".to_cut", ANSWER = "janus.cut", CELL = "SEG·Figure", LOG = "cut";
+// env: PHAROS_LIB (the log library's module; no default). The reader's three measured tables are read off this log (`panini.table`, written by the reader's own step when it starts; clauses.mjs tablesOff): without one of them what
+// was only wished would pass for what was done, or the other way about, and the asker would not know. So a way that cuts (NEEDS) is refused by the table's name while one is not there. With --stay it waits for the reader first, at
+// most WAIT, for the reader's step may have been started a moment after this one. Run once, the command refuses and writes nothing. The answer names the tables it was cut by (`tables`: their entries).
+import path from "node:path"; import { existsSync, fstatSync, realpathSync } from "node:fs"; import { fileURLToPath, pathToFileURL } from "node:url"; import { brotliCompressSync, brotliDecompressSync, constants as Z } from "node:zlib"; import { clausesOf, currentClauses, openJanus, segment, tablesOff } from "./clauses.mjs"; import { depositLinks, depositPossibilities, layerOf, linksOf, offersOf, posed } from "./mention-links.mjs"; import { referentsOf } from "./referents.mjs";
+export const ASKS = ".to_cut", ANSWER = "janus.cut", CELL = "SEG·Figure", LOG = "cut", WAIT = 120000; const NEEDS = new Set(["clauses", "standing", "referred"]);
 const said = (e) => String(e?.message ?? e).slice(0, 200);
 /** an ask that says pack: "br" has its list packed on the log, and its answer is packed too (its body says so): what is written stays small */
 const tight = (x, pack) => { const b = Buffer.from(JSON.stringify(x)); return pack ? brotliCompressSync(b, { params: { [Z.BROTLI_PARAM_QUALITY]: 9, [Z.BROTLI_PARAM_SIZE_HINT]: b.length } }) : b; }, loose = (b, pack) => { if (pack != null && pack !== "br") throw new Error(`no such way of packing: ${pack}`); return JSON.parse((pack ? brotliDecompressSync(b) : b).toString("utf8")); };
-/** openStep({ P, dir }) → { answerAll() → how many were answered } */
-export function openStep({ P, dir }) {
-  const base = path.resolve(dir), h = P.open(LOG, { dir: base, writer: "janus", members: false }), done = new Set(); if (!P.hasKind(h, ANSWER)) P.weave(h, { cell: "DEF·Figure", kind: "kind", addr: `kind:${ANSWER}`, body: { name: ANSWER, cell: CELL } });
+/** the entries of the tables in use: the newest of each name, as clauses.mjs takes them */
+const tabledBy = (all) => Object.values(Object.fromEntries(all.filter((e) => e.kind === "panini.table" && e.by === "panini").map((e) => [e.body.name, e.id])));
+/** openStep({ P, dir, wait }) → { lacks() → the reader's tables that are not on this log, answerAll() → how many were answered }. `wait`: for how long an ask is left standing while a table it needs is not there */
+export function openStep({ P, dir, wait = 0 }) {
+  const base = path.resolve(dir), h = P.open(LOG, { dir: base, writer: "janus", members: false }), done = new Set(), since = new Map(); if (!P.hasKind(h, ANSWER)) P.weave(h, { cell: "DEF·Figure", kind: "kind", addr: `kind:${ANSWER}`, body: { name: ANSWER, cell: CELL } });
   const layerIn = ({ layer, doc, written }) => { const L = doc ? layerOf(P, P.open("reading", { dir: base, writer: "janus" }), doc) : JSON.parse(P.getBlob(h, layer).toString("utf8")); return written ? { ...L, mentions: L.mentions.filter((m) => m.kind === "written") } : L; };
   const WAYS = {
     clauses: ({ meaning, language }) => clausesOf(meaning, language),
@@ -42,17 +45,19 @@ export function openStep({ P, dir }) {
     referred({ records, mentions, joins }) { return referentsOf(records, mentions, new Map(joins)).map((o, i) => ({ clauses: clausesOf(o.meaning, records[i].language), unplaced: o.unplaced })); },
   };
   function cut({ as, asks, pack }) { if (!Object.hasOwn(WAYS, String(as))) throw new Error(`no such way of cutting: ${as}`); const list = loose(P.getBlob(h, asks), pack); if (!Array.isArray(list)) throw new Error("the asks are not a list"); return list.map((x) => { try { return { v: WAYS[as](x) }; } catch (e) { return { gap: said(e) }; } }); }
-  function answerAll() { const all = P.entries(h), gone = P.takenBack(all); let n = 0; for (const e of all) if (e.kind === ANSWER && e.by === "janus" && !gone.has(e.id)) done.add(e.body.ask);
-    for (const e of all) if (e.kind.endsWith(ASKS) && !gone.has(e.id) && !done.has(e.id)) { const as = String(e.body.as); let body; try { const out = cut(e.body); const { pack } = e.body; body = { ask: e.id, as, n: out.length, ...(pack ? { pack } : {}), answers: P.putBlob(h, tight(out, pack)) }; } catch (x) { body = { ask: e.id, as, refused: said(x) }; }
+  const lacks = () => tablesOff(P, h);
+  function answerAll() { const all = P.entries(h), gone = P.takenBack(all); let n = 0, short = null; for (const e of all) if (e.kind === ANSWER && e.by === "janus" && !gone.has(e.id)) done.add(e.body.ask);
+    for (const e of all) if (e.kind.endsWith(ASKS) && !gone.has(e.id) && !done.has(e.id)) { const as = String(e.body.as); let body; try { let tables; if (NEEDS.has(as)) { short ??= lacks(); if (short.length) { if (!since.has(e.id)) since.set(e.id, Date.now()); if (Date.now() - since.get(e.id) < wait) continue; throw new Error(`the reader's table${short.length > 1 ? "s" : ""} ${short.join(", ")} ${short.length > 1 ? "are" : "is"} not on this log: what was wished cannot be told from what was done, so nothing is cut`); } tables = tabledBy(all); }
+      const out = cut(e.body); const { pack } = e.body; body = { ask: e.id, as, n: out.length, ...(tables ? { tables } : {}), ...(pack ? { pack } : {}), answers: P.putBlob(h, tight(out, pack)) }; } catch (x) { body = { ask: e.id, as, refused: said(x) }; }
       P.weaveUnchained(h, { cell: CELL, kind: ANSWER, addr: `cut:${e.id}`, of: [e.id], body }); done.add(e.id); n++; }
     return n; }
-  return { answerAll };
+  return { lacks, answerAll };
 }
 if (process.argv[1] && existsSync(process.argv[1]) && realpathSync(process.argv[1]) === realpathSync(fileURLToPath(import.meta.url))) { // run as a command, by whatever path
   const [dir, stay, more] = process.argv.slice(2), lib = process.env.PHAROS_LIB, refuse = (why) => { console.error(`refused: ${why}`); process.exit(2); };
   if (!dir || more || (stay && stay !== "--stay")) refuse("usage: node native/organs/asked-cut.mjs <logdir> [--stay]"); if (!lib) refuse("set PHAROS_LIB to the log library's module; no default");
-  for (const k of ["FOLD_SUPPORT_AUX", "FOLD_MOOD_MARKING", "FOLD_HELPER_MOOD"]) if (!process.env[k]) refuse(`${k} was not handed in: without it what was wished cannot be told from what was done, so nothing is cut`);
-  let step; try { step = openStep({ P: await import(lib.startsWith("file:") ? lib : pathToFileURL(path.resolve(lib)).href), dir }); } catch (e) { refuse(said(e)); }
+  let step; try { step = openStep({ P: await import(lib.startsWith("file:") ? lib : pathToFileURL(path.resolve(lib)).href), dir, wait: stay ? WAIT : 0 }); } catch (e) { refuse(said(e)); }
+  if (!stay && step.lacks().length) refuse(`the reader has not left its tables on this log (${step.lacks().join(", ")}): without them what was wished cannot be told from what was done, so nothing is cut`);
   const input = fstatSync(0); if (stay && (input.isFIFO() || input.isSocket())) { process.stdin.resume(); process.stdin.on("end", () => process.exit(0)); }
   let n = step.answerAll(); console.log(JSON.stringify({ janus: "cut", answered: n }));
   let idle = 0; while (stay) { await new Promise((r) => setTimeout(r, idle < 250 ? 10 : 200)); n = step.answerAll(); idle = n ? 0 : idle + 1; }

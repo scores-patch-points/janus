@@ -1,5 +1,5 @@
 // reckon.test.mjs — a said sum is worked by the engine handed in, and only when every word is accounted for. The dictionary here is a few entries copied by hand
-// from the English Wiktionary's senses (a stand-in for the test; the real one is handed in by whoever runs janus). Run: node --test native/organs/reckon.test.mjs
+// from the English Wiktionary's senses (a stand-in for the test; an instance has the reader's answers off the log). Run: node --test native/organs/reckon.test.mjs
 import { test } from "node:test"; import assert from "node:assert/strict"; import { createRequire } from "node:module";
 import { spawn } from "node:child_process"; import { fileURLToPath } from "node:url";
 import { reckon, operationOf, namedOf } from "./reckon.mjs"; import { mathjsInstrument, doorInstrument } from "./instruments.mjs";
@@ -12,12 +12,12 @@ const v = (g, tags = []) => ({ pos: "verb", glosses: [g], of: [], tags }), D = {
   multiply: [v("To perform multiplication on (a number).", ["arithmetic"])], add: [v("To sum up.", ["arithmetic"])], subtract: [v("To remove or reduce.", ["arithmetic"])], divide: [v("To calculate the number of times one number fits in another.", ["arithmetic"])], square: [v("To multiply by itself.", ["mathematics"])],
   fix: [v("To attach; to affix.")], prime: [{ pos: "adj", glosses: ["Having exactly two integral factors: itself and unity."], of: [], tags: ["number theory"] }], factorial: [{ pos: "noun", glosses: ["The result of multiplying a given number of consecutive integers."], of: [], tags: ["mathematics"] }],
   power: [{ pos: "noun", glosses: ["A product of equal factors."], of: [], tags: ["mathematics"] }], logarithm: [{ pos: "noun", glosses: ["The power to which a base must be raised."], of: [], tags: ["mathematics"] }], differentiate: [v("To calculate the derivative of a function.", ["mathematics"])], sign: [v("To make a mark.")], integral: [{ pos: "noun", glosses: ["A number, the limit of the sums."], of: [], tags: ["calculus"] }], the: [{ pos: "article", glosses: ["The definite article."], of: [], tags: [] }], derivative: [{ pos: "noun", glosses: ["The derived function of a function."], of: [], tags: ["calculus"] }], to: [{ pos: "particle", glosses: ["Marks the infinitive."], of: [], tags: [] }], twelve: [{ pos: "num", glosses: ["The cardinal number occurring after eleven and before thirteen, represented in Arabic numerals as 12 and in Roman numerals as XII."], of: [], tags: [] }],
-}, senses = (w) => D[w] ?? [];
+}, answers = new Map(Object.entries(D));
 const rows = (s) => s.split(" ").map((t) => { const [form, upos, karaka] = t.split("/"); return { form, lemma: form.toLowerCase(), upos, karaka: karaka ?? null }; });
-const R = (s, o = {}) => reckon(rows(s), { engines: [M], senses, ...o });
+const R = (s, o = {}) => reckon(rows(s), { engines: [M], answers, ...o });
 
 test("a word names an operation by the engine's name, a form of it, or a definition that IS the operation; a definition that mentions one names nothing", () => {
-  const op = (w) => operationOf({ form: w, lemma: w }, { fns, senses, arith: M.arith })?.fn?.name ?? null;
+  const op = (w) => operationOf({ form: w, lemma: w }, { fns, answers, arith: M.arith })?.fn?.name ?? null;
   assert.deepEqual(["times", "plus", "minus", "over", "squared", "divided", "subtract"].map(op), ["multiply", "add", "subtract", "divide", "square", "divide", "subtract"]);
   assert.deepEqual(["by", "and", "root", "fix", "the"].map(op), [null, null, null, null, null]);
 });
@@ -48,19 +48,19 @@ test("a word the dictionary labels mathematics is found in the engine's own docu
 });
 test("every engine handed in is tried: one that reads the words works the sum, and each refusal is named", async () => {
   const none = { name: "an engine with nothing in it", fns: new Map(), arith: null, quote: false, evaluate: () => ({ refused: "nothing" }) };
-  const r = await reckon(rows("What/PRON is/AUX 17/NUM times/NOUN 24/NUM"), { engines: [none, M], senses });
+  const r = await reckon(rows("What/PRON is/AUX 17/NUM times/NOUN 24/NUM"), { engines: [none, M], answers });
   assert.equal(r.value, "408"); assert.equal(r.tried[0].engine, "an engine with nothing in it"); assert.equal(r.tried[0].gap, "engine_refused", "it is handed the sum in the shared notation (math.js writes times as *), and refuses it");
   const liar = { ...M, name: "an engine that is wrong", evaluate: () => ({ value: "409", type: "number", number: 409 }) };
-  assert.equal((await reckon(rows("What/PRON is/AUX 17/NUM times/NOUN 24/NUM"), { engines: [M, liar], senses })).gap, "operation_contested", "two engines that do not agree give no answer");
+  assert.equal((await reckon(rows("What/PRON is/AUX 17/NUM times/NOUN 24/NUM"), { engines: [M, liar], answers })).gap, "operation_contested", "two engines that do not agree give no answer");
 });
 // a Python maths tool, behind its door. Handed in: JANUS_TEST_PYTHON names a Python that has sympy. Without it the test is skipped and says so.
 test("a Python tool behind the loopback door is one more engine: calculus in words, and agreement with math.js", { skip: process.env.JANUS_TEST_PYTHON ? false : "JANUS_TEST_PYTHON was not handed in (a Python that has sympy)" }, async () => {
   const child = spawn(process.env.JANUS_TEST_PYTHON, [fileURLToPath(new URL("../instruments/python-door.py", import.meta.url)), "--modules", "sympy"], { stdio: ["ignore", "pipe", "inherit"] });
   try { const port = await new Promise((yes, no) => { child.stdout.once("data", (d) => yes(JSON.parse(String(d).split("\n")[0]).port)); child.once("exit", () => no(new Error("the door stopped"))); });
-    const S = await doorInstrument(`http://127.0.0.1:${port}`), both = (s, o = {}) => reckon(rows(s), { engines: [M, S], senses, ...o });
+    const S = await doorInstrument(`http://127.0.0.1:${port}`), both = (s, o = {}) => reckon(rows(s), { engines: [M, S], answers, ...o });
     const f = await both("What/PRON is/AUX the/DET factorial/NOUN of/ADP 5/NUM"); assert.equal(f.value, "120"); assert.equal(f.worked.length, 2, "both worked it and agree");
     const d = await both("What/PRON is/AUX the/DET derivative/NOUN of/ADP x/SYM to/ADP the/DET power/NOUN of/ADP 3/NUM"); assert.equal(d.value, "3*x^2"); assert.equal(d.worked[0].engine, S.name);
-    assert.equal((await reckon(rows("Differentiate/VERB x/SYM to/ADP the/DET power/NOUN of/ADP 3/NUM"), { engines: [S], senses })).gap, "operation_contested", "the tool describes two functions with the verb and they differ, so nothing is picked");
+    assert.equal((await reckon(rows("Differentiate/VERB x/SYM to/ADP the/DET power/NOUN of/ADP 3/NUM"), { engines: [S], answers })).gap, "operation_contested", "the tool describes two functions with the verb and they differ, so nothing is picked");
     const dx = await both("What/PRON is/AUX the/DET derivative/NOUN of/ADP x/SYM squared/VERB"); assert.equal(dx.worked.length, 2, "math.js says 2 * x and the tool 2*x: one answer, since their difference is worked to nothing");
     const ix = await both("What/PRON is/AUX the/DET integral/NOUN of/ADP x/SYM squared/VERB"); assert.equal(ix.value, "x^3/3", "the tool has no word for squared; math.js writes it out and the tool integrates");
     assert.equal((await S.evaluate('__import__("os")')).refused, "no function __import__ in the modules handed in", "the door walks a parsed expression; it runs no code");

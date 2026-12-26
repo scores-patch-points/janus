@@ -1,16 +1,11 @@
 // mood-marking.test.mjs — where a language never writes the indicative, an unmooded predicate is stated and says it was assumed; anything marked otherwise,
 // non-finite, no predicate, or a language that does write it, is as before.
-//   no env needed: a finite predicate asks no table and opens no log
+//   a finite predicate asks no table and opens no log
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { mkdtempSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { clausesOf, tablesFrom } from "./clauses.mjs";
 
-const table = join(mkdtempSync(join(tmpdir(), "mood-")), "mood-marking.json");
-writeFileSync(table, JSON.stringify({ languages: { jpn: { neverIndicative: true } } }));
-process.env.FOLD_MOOD_MARKING = table;
-const { clausesOf } = await import("./clauses.mjs");
+tablesFrom({ "mood-marking": { languages: { jpn: { neverIndicative: true } } } });
 
 const said = (upos, feats = []) => ({ nodes: [{ key: "n1", lemma: "x", upos, feats: feats.map(([name, value]) => ({ name, value })), markers: [] }], markers: [], arcs: [{ from: null, to: "n1", rel: "root", cell: null, panini: "kriyā" }] });
 const read = (language, upos, feats) => clausesOf(said(upos, feats), language)[0];
