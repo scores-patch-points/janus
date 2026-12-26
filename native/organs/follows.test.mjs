@@ -244,3 +244,33 @@ test("TENSE: what was so is not thereby so now, nor the other way; a language th
   assert.equal(follows(P(kind, f(is("Lena", "Pres"))), { one: "lena", pred: "kind", deny: false }).verdict, "follows");
   assert.equal(follows(P(kind, f(is("Lena", "Past"))), { one: "lena", pred: "kind", deny: false }).verdict, "open", "a rule of nurses now says nothing of one who was a nurse");
 });
+test("who did it somewhere did it: a plainer saying follows from a fuller one, never the other way, and not where leaving out claims more", () => {
+  const n = (key, lemma, upos, feats = {}) => ({ key, lemma, upos, feats: Object.entries(feats).map(([name, value]) => ({ name, value })) }), the = (to, feats = { Definite: "Def" }) => ({ key: `d${to}`, lemma: "the", rel: "det", attachedTo: to, feats: Object.entries(feats).map(([name, value]) => ({ name, value })) });
+  const arc = (from, to, rel, karaka = null) => ({ from, to, rel, karaka }), sell = (extra = [], arcs = [], marks = [], verb = "sell") => ({ nodes: [n("v", verb, "VERB"), n("f", "farmer", "NOUN"), n("c", "corn", "NOUN"), ...extra], markers: [the("f"), ...marks], arcs: [arc(null, "v", "root"), arc("v", "f", "nsubj", "kartṛ"), arc("v", "c", "obj", "karman"), ...arcs] });
+  const market = [n("m", "market", "NOUN")], onCorn = sell(market, [arc("c", "m", "nmod", "adhikaraṇa")]), onVerb = sell(market, [arc("v", "m", "obl", "adhikaraṇa")]), plain = sell(), ask = (told, asked, polarity = "affirm") => { const t = formOf(told, { polarity }), q = formOf(asked); return follows([{ id: "p", ...t }], q.form, q.less).verdict; };
+  assert.equal(ask(onCorn, plain), "follows", "wherever the reader hangs the place"); assert.equal(ask(onVerb, plain), "follows"); assert.equal(ask(plain, onVerb), "open", "nobody said where");
+  assert.equal(ask(plain, onVerb, "deny"), "denied", "who did not sell it did not sell it there"); assert.equal(ask(onVerb, plain, "deny"), "open", "they may have sold it elsewhere");
+  assert.equal(ask(sell(market, [arc("c", "m", "nmod", "adhikaraṇa")], [the("c", { PronType: "Tot" })]), plain), "open", "every ... at the market is not every one");
+  assert.equal(ask(sell([...market, n("t", "tall", "ADJ", { Degree: "Sup" })], [arc("c", "m", "nmod"), arc("c", "t", "amod")]), sell([n("t", "tall", "ADJ", { Degree: "Sup" })], [arc("c", "t", "amod")])), "open", "the tallest there is not the tallest");
+  assert.equal(ask(sell([n("r", "red", "ADJ")], [arc("c", "r", "amod")]), plain), "open", "a describing word is never left out");
+  const refuse = (more, arcs) => ({ nodes: [n("v", "refuse", "VERB"), n("f", "farmer", "NOUN"), n("s", "sell", "VERB"), ...more], markers: [the("f")], arcs: [arc(null, "v", "root"), arc("v", "f", "nsubj", "kartṛ"), arc("v", "s", "xcomp"), ...arcs] });
+  assert.equal(ask(refuse(market, [arc("s", "m", "obl")]), refuse([], [])), "open", "who refused to sell there may sell");
+});
+test("a question its own talk leaves open is asked of the talk Penelope takes it for, and of no other; her belief is named and rested on", needsLog, async () => {
+  const fs = await import("node:fs"), os = await import("node:os"), path = await import("node:path"), { segment } = await import("./clauses.mjs"), { answer } = await import("./follows.mjs");
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "janus-carried-")), k = LOG.open("reading", { dir, writer: "khora" }), j = () => LOG.open("reading", { dir, writer: "janus" }), p = LOG.open("reading", { dir, writer: "penelope" });
+  LOG.weave(k, { cell: "DEF·Figure", kind: "kind", addr: "kind:observation", body: { name: "observation", cell: "INS·Figure" } }); LOG.weave(j(), { cell: "DEF·Figure", kind: "kind", addr: "kind:clause", body: { name: "clause", cell: "SEG·Figure" } }); LOG.weave(p, { cell: "DEF·Figure", kind: "kind", addr: "kind:penelope.same_talk", body: { name: "penelope.same_talk", cell: "SYN·Figure" } });
+  const F = (o) => Object.entries(o).map(([name, value]) => ({ name, value }));
+  const says = (who, does) => ({ language: "eng", surface: { text: `${who} ${does}`, keyOfId: { 1: "n1", 2: "n2" }, lines: [`1\t${who}`, `2\t${does}`] },
+    meaning: { nodes: [{ key: "n2", lemma: does, upos: "VERB", markers: [], feats: F({ VerbForm: "Fin", Mood: "Ind", Tense: "Pres" }) }, { key: "n1", lemma: who, upos: "PROPN", markers: [], feats: [] }], markers: [], arcs: [{ from: null, to: "n2", rel: "root" }, { from: "n2", to: "n1", rel: "nsubj", panini: "kartṛ", karaka: "kartṛ" }] } });
+  let n = 0; const say = (source, rec, act = "statement") => LOG.weave(k, { cell: "INS·Figure", kind: "observation", addr: `obs:${n++}`, body: { source, act, language: "eng", records: [rec], gaps: [] } });
+  const takes = (source, also) => LOG.weave(p, { cell: "SYN·Figure", kind: "penelope.same_talk", addr: `same_talk:${source}:${n++}`, body: { saying: `s${n}`, source, whose: "ann", takes: also.length ? { bits: 3 } : null, also, recalls: null } });
+  const look = async (source) => { segment(j()); await answer(j(), { P: LOG }); return LOG.entries(j()).findLast((e) => (e.kind === "inference" || e.kind === "unanswered") && e.body.source === source); };
+  const told = say("a", says("rex", "bark")); say("c", says("rex", "sleep"));
+  say("e", says("rex", "bark"), "question"); assert.equal((await look("e")).kind, "unanswered", "no belief that it is an earlier talk: its own talk alone, and that leaves it open");
+  const belief = takes("b", ["a"]); say("b", says("rex", "bark"), "question"); const got = await look("b");
+  assert.equal(got.kind, "inference"); assert.equal(got.body.polarity, "affirm"); assert.deepEqual(got.body.carried, { from: ["a"], belief: belief.id }); assert.ok(got.of.includes(belief.id), "it rests on her belief");
+  assert.equal(LOG.entries(j()).find((e) => e.id === got.body.rests[0]).body.observation, told.id, "and on the telling of that talk");
+  takes("d", ["a"]); say("d", says("rex", "sleep"), "question"); assert.equal((await look("d")).kind, "unanswered", "FALSIFIER: a talk she does not take it for is not asked, though it would settle it");
+  takes("f", []); say("f", says("rex", "bark"), "question"); assert.equal((await look("f")).kind, "unanswered", "taken for no earlier talk");
+});
