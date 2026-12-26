@@ -81,3 +81,10 @@ test("FALSIFIER: trial division stopping BELOW the square root calls squares of 
   let caught = 0; for (let n = 0; n <= 10000; n += 1) if (broken(n) !== (SV[n] === 1)) caught += 1;
   assert.ok(caught > 0, `caught ${caught}`); console.log(`falsifier: the broken bound mis-decides ${caught} n up to 10000 (9, 25, 49, ...)`);
 });
+
+test("cases made to try: where every shown case fills a line from its first place with no gap, none made has a gap", async () => {
+  const { makerOf, rng } = await import("./nondeductive-math.js"), { frameOf } = await import("./rule-step.mjs");
+  const places = Array.from({ length: 6 }, (_, i) => ({ id: `p${i}`, at: [i] })), F = frameOf({ directions: [["x", 6]], places, sides: [], regions: [], marks: [{ id: "m", ordered: false, values: ["a", "b"] }] });
+  const of = (n) => ({ things: Array.from({ length: n }, (_, i) => ({ at: `p${i}`, marks: { m: i % 2 ? "a" : "b" } })) }), M = makerOf(F, [of(2), of(4), of(3)]), r = rng("gap"), gapless = (c) => c.things.every((t, i) => t.at === `p${i}`);
+  let c = of(4); for (let i = 0; i < 300; i++) { c = M.change(c, r); assert.ok(gapless(c)); assert.ok(gapless(M.afresh(r))); }
+});
