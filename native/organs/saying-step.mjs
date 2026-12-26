@@ -76,7 +76,7 @@ export function wordClauses(P, h) {
 // THE READER'S THREE MEASURED TABLES (which auxiliaries only carry tense; which languages never write the indicative; which helpers never carry a mood) reach janus as the
 // reader's entries on the log (`panini.table { name, sha256, table: blob }`), the newest of each name. No path into the reader's checkout is handed in.
 const tabled = new Map();
-function tablesOff(P, h) {
+export function tablesOff(P, h) {
   const newest = new Map(); for (const e of P.entries(h)) if (e.kind === "panini.table" && (e.by ?? e.writer) === "panini") newest.set(e.body.name, e);
   const give = {}; for (const [name, e] of newest) { if (tabled.get(name) === e.body.sha256) continue; const b = P.getBlob(h, e.body.table); if (!b) continue; give[name] = JSON.parse(b.toString("utf8")); tabled.set(name, e.body.sha256); }
   if (Object.keys(give).length) tablesFrom(give);

@@ -11,22 +11,31 @@
 //      "mentions"  each { layer, reach } (a blob: khôra's mentions and the rows of their sentences) or { doc, reach } (one document as khôra left it on this folder's reading log)
 //                                                                                                 → { links, offered }: the same-word and same-person links, and what each mention may be, for third person, first and second, and nouns
 //                                                                                                   (mention-links.mjs). For a `doc` what each may be is also written there, as janus.possibilities, and `added` says how many were new
+//      "posed"     each { layer } or { doc }, with written: true for the written mentions alone, agreement: false to leave number and gender out
+//                                                                                                 → { placed, fired, anaphors, features }: the document laid out so that the reader can say what each anaphor points at (mention-links.mjs posed)
+//      "linked"    each the same, and { pointed, rung, dials }: the reader's answer to that, and what gave it
+//                                                                                                 → { links, unbound, possible? }, the presence lines among them. With write: "links" or "possible", and a `doc`, they are also written on the
+//                                                                                                   reading log as janus's own (janus.mention_link, janus.possibilities), and `wrote` says what was new
 //      "referred"  each { records, mentions, joins }: records in EOT, khôra's mentions, who is held to be one with whom ([[from, { to, entry }], ...])
 //                                                                                                 → for each record { clauses, unplaced }: the clauses cut from it once each word says whom it stands for (referents.mjs)
 // usage: node native/organs/asked-cut.mjs <logdir> [--stay]    --stay: goes on answering until it is stopped, or until whoever started it with a pipe on its input is gone. Run again it adds nothing.
 // env: PHAROS_LIB (the log library's module; no default), and the three tables clauses.mjs is handed (FOLD_SUPPORT_AUX, FOLD_MOOD_MARKING, FOLD_HELPER_MOOD). One that is missing is refused here at the start: without it what
 // was only wished would pass for what was done, or the other way about, and the asker would not know.
-import path from "node:path"; import { existsSync, fstatSync, realpathSync } from "node:fs"; import { fileURLToPath, pathToFileURL } from "node:url"; import { clausesOf, currentClauses, openJanus, segment } from "./clauses.mjs"; import { depositPossibilities, layerOf, linksOf, offersOf } from "./mention-links.mjs"; import { referentsOf } from "./referents.mjs";
+import path from "node:path"; import { existsSync, fstatSync, realpathSync } from "node:fs"; import { fileURLToPath, pathToFileURL } from "node:url"; import { clausesOf, currentClauses, openJanus, segment } from "./clauses.mjs"; import { depositLinks, depositPossibilities, layerOf, linksOf, offersOf, posed } from "./mention-links.mjs"; import { referentsOf } from "./referents.mjs";
 export const ASKS = ".to_cut", ANSWER = "janus.cut", CELL = "SEG·Figure", LOG = "cut";
 const said = (e) => String(e?.message ?? e).slice(0, 200);
 /** openStep({ P, dir }) → { answerAll() → how many were answered } */
 export function openStep({ P, dir }) {
   const base = path.resolve(dir), h = P.open(LOG, { dir: base, writer: "janus", members: false }), done = new Set(); if (!P.hasKind(h, ANSWER)) P.weave(h, { cell: "DEF·Figure", kind: "kind", addr: `kind:${ANSWER}`, body: { name: ANSWER, cell: CELL } });
+  const layerIn = ({ layer, doc, written }) => { const L = doc ? layerOf(P, P.open("reading", { dir: base, writer: "janus" }), doc) : JSON.parse(P.getBlob(h, layer).toString("utf8")); return written ? { ...L, mentions: L.mentions.filter((m) => m.kind === "written") } : L; };
   const WAYS = {
     clauses: ({ meaning, language }) => clausesOf(meaning, language),
     standing({ within, name, observations }) { const to = path.resolve(base, String(within)); if (!to.startsWith(base + path.sep)) throw new Error("the folder named leads out of this log"); const j = openJanus(to, name); segment(j); const by = new Map(observations.map((o) => [o, []])); for (const c of currentClauses(P.entries(j))) by.get(c.body.observation)?.push(c.body.key); return observations.map((o) => by.get(o)); },
-    mentions({ layer, doc, reach }) { const L = doc ? layerOf(P, P.open("reading", { dir: base, writer: "janus" }), doc) : JSON.parse(P.getBlob(h, layer).toString("utf8")), offered = ["third", "speech", "noun"].map((who) => [who, offersOf(L, { reach, who })]);
+    mentions({ layer, doc, reach }) { const L = layerIn({ layer, doc }), offered = ["third", "speech", "noun"].map((who) => [who, offersOf(L, { reach, who })]);
       return { links: linksOf(L).links, offered, ...(doc ? { added: depositPossibilities({ P, dir: base, doc }, offered.flatMap(([, list]) => list.filter((o) => o.candidates.length))).added } : {}) }; },
+    posed({ agreement = true, ...of }) { const { placed, fired, anaphors, features } = posed(layerIn(of), { agreement }); return { placed, fired, anaphors, features }; },
+    linked({ pointed, rung = null, dials = null, agreement = true, write = null, ...of }) { if (!pointed) throw new Error("what each anaphor points at was not given (`pointed`)"); if (write && !of.doc) throw new Error("only a document on the log is written to"); const out = linksOf(layerIn(of), { pointed, agreement }), at = { P, dir: base, doc: of.doc };
+      if (!write) return out; if (write === "links") return { ...out, wrote: depositLinks(at, { ...out, rung, dials }) }; if (write === "possible" && out.possible) return { ...out, wrote: depositPossibilities(at, out.possible) }; throw new Error(`nothing of that name to write: ${write}`); },
     referred({ records, mentions, joins }) { return referentsOf(records, mentions, new Map(joins)).map((o, i) => ({ clauses: clausesOf(o.meaning, records[i].language), unplaced: o.unplaced })); },
   };
   function cut({ as, asks }) { if (!Object.hasOwn(WAYS, String(as))) throw new Error(`no such way of cutting: ${as}`); const list = JSON.parse(P.getBlob(h, asks).toString("utf8")); if (!Array.isArray(list)) throw new Error("the asks are not a list"); return list.map((x) => { try { return { v: WAYS[as](x) }; } catch (e) { return { gap: said(e) }; } }); }
