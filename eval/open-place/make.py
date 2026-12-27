@@ -21,12 +21,13 @@ Each note must hold, worked in naturally:
 The notes to write:
 {list}
 Answer with JSON only: a list of {{"id", "text"}}."""
+WORDS = ('in your own ordinary words; do not copy whole sentences.', "in the note's own words: use the same verb and the same names or nouns as the sentence that answers it, as somebody does who has the note fresh in mind.") # the second only for a set whose name ends in `words` (exploratory)
 KIND = dict(who='a question that asks who did something or who is something', whom='a question that asks to, for, with or about whom, or whom somebody did something to', when='a question that asks when something happened or will happen', where='a question that asks where something happened or where somebody or something is',
   howmany='a how many question about people or things, whose answer is a number the note states', why='a why question whose reason the note gives', yesno='a yes or no question about what happened, was denied, was only claimed, or was taken back',
   notsaid='a who, when, where or yes or no question that sounds natural but whose answer the note does not give, or that the note only reports as what somebody claims')
 ASK = """Below are {n} short notes. For each, write 6 questions that the writer of the note, or somebody close to them, might ordinarily ask about it some weeks later. Write in the same language as the note. The kinds wanted are listed with each note, one question of each kind, in that order:
 {kinds}
-Except for "notsaid", each question must be answerable from the note alone by a careful reader, with one right answer. Ask about different parts of the note, in your own ordinary words; do not copy whole sentences. In a note told by "I", the questions are asked by that same person (use I, me, my), and "I" is never the answer.
+Except for "notsaid", each question must be answerable from the note alone by a careful reader, with one right answer. Ask about different parts of the note, {words} In a note told by "I", the questions are asked by that same person (use I, me, my), and "I" is never the answer.
 Make about half of the yes/no answers "no" over the whole set.
 Answer with JSON only: a list of {{"id", "questions": [{{"kind", "q", "answer"}}]}}. "answer" is: for yesno, "yes" or "no"; for notsaid, "unstated"; for howmany, a list of the ways to write the number, figure first; for who and whom, a list of every way the note names or describes that person; for when and where, a list of the ways to say it that are right, shortest first, each in the words of the note; for why, a list with one item, the clause of the note that gives the reason, copied exactly.
 
@@ -41,7 +42,7 @@ if __name__ == '__main__':
         for i, b in enumerate(batches(P, 6)): jobs.append((i, SYS, NOTE.format(n=len(b), list='\n'.join(f'- id {x["id"]}: in {NAME[x["lang"]]}; about {x["topic"]}; told {"by I" if x["voice"] == "I" else "in the third person"}' for x in b)), 'notes'))
     else:
         S = json.load(open(D + f'{name}.notes.json'))
-        for i, b in enumerate(batches(S, 6)): jobs.append((i, SYS, ASK.format(n=len(b), kinds='\n'.join(f'- {k}: {v}' for k, v in KIND.items()), notes='\n\n'.join(f'id {x["id"]} (kinds: {", ".join(by[x["id"]]["kinds"])}):\n{x["text"]}' for x in b)), 'questions'))
+        for i, b in enumerate(batches(S, 6)): jobs.append((i, SYS, ASK.format(words=WORDS[name.endswith('words')], n=len(b), kinds='\n'.join(f'- {k}: {v}' for k, v in KIND.items()), notes='\n\n'.join(f'id {x["id"]} (kinds: {", ".join(by[x["id"]]["kinds"])}):\n{x["text"]}' for x in b)), 'questions'))
     r = call.many(jobs, 2); out = [x for i in sorted(r) for x in call.js(r[i])]; assert {x['id'] for x in out} == set(by), 'some are missing'
     if what == 'questions': assert all([q['kind'] for q in x['questions']] == by[x['id']]['kinds'] for x in out), 'kinds differ'
     json.dump(out, open(D + f'{name}.{what}.json', 'w'), ensure_ascii=False, indent=1); print(len(out), what)
