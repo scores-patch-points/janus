@@ -99,7 +99,7 @@ export function formOf(m, { cues = null, polarity = null } = {}) {
   // in the reader's other parse. It asks what was said of that thing.
   if (asking.length === 1 && asking[0].key === head && headSubj && !m.arcs.some((a) => a.from === head && a !== headSubj && node.get(a.to).upos !== "PUNCT") && [...marks(head), ...m.arcs.filter((a) => a.from === head).map((a) => ({ rel: a.rel }))].some((x) => base(x.rel) === "cop")) {
     const sn = node.get(headSubj.to), kids = (k) => m.arcs.filter((a) => a.from === k).map((a) => `${a.karaka ?? base(a.rel)}:${said(a.to, a.karaka)}${kids2(a.to)}`).sort(), kids2 = (k) => lo(node.get(k).lemma) + (kids(k).length ? `(${kids(k).join(",")})` : "");
-    if (["NOUN", "PROPN"].includes(sn.upos)) return { form: { who: true, pred: null, deny: polarity === "deny", ofOne: sn.upos === "PROPN" ? lo(sn.lemma) : the(headSubj.to) + kids2(headSubj.to), saidOnly: true, ...timed(whenOf(m, head)) } };
+    if (["NOUN", "PROPN"].includes(sn.upos) || (sn.upos === "PRON" && feat(sn, "Person") === "1" && feat(sn, "PronType") === "Prs")) return { form: { who: true, pred: null, deny: polarity === "deny", ofOne: sn.upos !== "NOUN" ? lo(sn.lemma) : the(headSubj.to) + kids2(headSubj.to), saidOnly: true, ...timed(whenOf(m, head)) } };
   }
   // the asking word hangs on a thing named, as when or where or how it is ("when is my birthday?": an asking adverb, the copula, and nothing else said): it asks what was
   // said of that very thing, like the two above. DECLARED: whether what was said of it is a time or a place is not checked; the asker's own words are given back.
@@ -132,7 +132,7 @@ export function formOf(m, { cues = null, polarity = null } = {}) {
     let body;
     // WHAT A THING IS SAID TO BE. Where what is said is itself a thing named, joined by the copula ("what is my name?"), the asking word may stand for what is said of
     // that thing and not for the one it is said of: the grammar does not settle which. Both readings are kept; the second is tried only when the first fills nothing (follows).
-    const nominal = (x) => ["NOUN", "PROPN"].includes(node.get(x).upos) && (marks(x).some((y) => base(y.rel) === "cop") || m.arcs.some((a) => a.from === x && base(a.rel) === "cop"));
+    const nominal = (x) => (["NOUN", "PROPN"].includes(node.get(x).upos) || (node.get(x).upos === "PRON" && feat(node.get(x), "Person") === "1" && feat(node.get(x), "PronType") === "Prs")) && (marks(x).some((y) => base(y.rel) === "cop") || m.arcs.some((a) => a.from === x && base(a.rel) === "cop"));
     // a clause said of a NUMBER ("97 is prime", "17 times 3 is more than 50") is a sum: whether it holds is for the engines (reckon.mjs), wherever in the reasoning it stands
     const ofNumber = !s ? [...under(k)].some((x) => !hung.some((h) => under(h.to).has(x)) && node.get(x).upos === "NUM") : node.get(s.to).upos === "NUM";
     if (ofNumber) body = { calc: [...under(k)].filter((x) => !hung.some((h) => under(h.to).has(x))), pred: term(k, hung), deny: denied(k, null) };
