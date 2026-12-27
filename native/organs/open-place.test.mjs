@@ -173,3 +173,29 @@ test("on a log: the answer is an inference resting on the telling and on the bel
     if (kind === "inference") { assert.equal(q.body.method, "search"); assert.equal(q.body.fillers[0].words, "on Monday"); const told = currentClauses(P.entries(h)).find((c) => c.body.observation === she); assert.ok(q.of.includes(told.id) && q.of.includes(belief), "it rests on what was told and on the belief"); }
     else assert.equal(q.body.laid.gap, "whom_is_open"); fs.rmSync(dir, { recursive: true, force: true }); }
 });
+
+test("an asking word left in front, its case word behind: the told filler with that case word, hung on the doing or (a name) on what is done", () => {
+  const q = `1 Who who PRON ${WHO} 4 reparandum karman
+    2 did do AUX ${PAST} 4 aux
+    3 Ines Ines PROPN Number=Sing 4 nsubj kartṛ
+    4 lend lend VERB ${INF} 0 root
+    5 the the DET _ 6 det
+    6 ladder ladder NOUN Number=Sing 4 obj karman
+    7 to to ADP _ 4 obl karman`;
+  const told = talk([`1 Ines Ines PROPN Number=Sing 2 nsubj kartṛ
+    2 lent lend VERB ${PAST} 0 root
+    3 the the DET _ 4 det
+    4 ladder ladder NOUN Number=Sing 2 obj karman
+    5 to to ADP _ 6 case
+    6 Calloway Calloway PROPN Number=Sing 4 nmod sampradāna`, { 2: {} }]);
+  const lay = (t) => openPlace({ meaning: read(q).meaning, polarity: "affirm", told: t, whenOf, support: (w) => w === "do" });
+  const r = lay(told);
+  assert.equal(r.verdict, "filled", r.gap); assert.equal(r.fillers[0].words, "Calloway");
+  const shed = talk([`1 Ines Ines PROPN Number=Sing 2 nsubj kartṛ
+    2 lent lend VERB ${PAST} 0 root
+    3 the the DET _ 4 det
+    4 ladder ladder NOUN Number=Sing 2 obj karman
+    5 to to ADP _ 6 case
+    6 shed shed NOUN Number=Sing 4 nmod sampradāna`, { 2: {} }]);
+  assert.equal(lay(shed).verdict, "open");
+});

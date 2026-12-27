@@ -62,6 +62,9 @@ export function openPlace({ meaning, polarity, told, whomAt = () => null, cues =
   const asking = askingIn(Q).filter((x) => !(x.attachedTo === Q.head && ["AUX", "PART"].includes(x.upos))); // an asking word that only helps the doing asks whether, and opens no place if (asking.length > 1) return { verdict: "open", gap: "asks_of_two_places" };
   const at = asking[0] ?? null, atNode = at ? (Q.node.has(at.key) ? at.key : at.attachedTo) : null, path = new Set(); for (let k = atNode; k; k = Q.up.get(k)?.from) path.add(k);
   if (at && atNode === Q.head) return { verdict: "open", gap: "asks_what_is_said" };
+  // THE ASKING WORD LEFT IN FRONT AND ITS CASE WORD LEFT BEHIND ("who did Ines lend the ladder to?"): the reader hangs the case word on the doing by itself. The asked place is then the one the told doing
+  // marks with that case word.
+  const left = at && Q.up.get(atNode)?.from === Q.head ? Q.kids(Q.head).filter((a) => base(a.rel) === "obl" && Q.node.get(a.to).upos === "ADP" && !Q.kids(a.to).length && !Q.marks(a.to).length) : [], stranded = left.length === 1 ? { k: left[0].to, c: lo(Q.node.get(left[0].to).lemma) } : null;
   if (!at && polarity === "deny") return { verdict: "open", gap: "a_denial_asked" }; // "didn't he go?": what a yes to it says is not one thing in every language
 
   // ---- who is who. A mention is { g, k, t }: t is what was told, or null for the question
@@ -107,7 +110,7 @@ export function openPlace({ meaning, polarity, told, whomAt = () => null, cues =
   const lay = (q, t) => {
     const n = one(q), m = one(t); if (lo(n.lemma) !== lo(m.lemma)) return { miss: "another_doing" }; if (!same(parts(q), parts(t))) return { miss: "another_doing" };
     if (whenOf(q.g.m, q.k) !== whenOf(t.g.m, t.k)) return { miss: "another_time" }; if (!same(moods(q.g, q.k, cues, support), moods(t.g, t.k, cues, support))) return { miss: "another_mood" };
-    const qs = placesOf(q), ts = placesOf(t), used = new Set(), on = [], binds = [], own = []; let miss = null, whom = null;
+    const across = stranded && !q.t && q.k === Q.head, qs = placesOf(q).filter((p) => !across || (p.k !== stranded.k && p.k !== atNode)), ts = placesOf(t), used = new Set(), on = [], binds = [], own = []; let miss = null, whom = null;
     for (const p of [...qs].sort((a, b) => Number(path.has(a.k)) - Number(path.has(b.k)))) { let hit = null;
       for (const [i, r] of ts.entries()) { if (used.has(i) || !fits(q, p, t, r)) continue; const got = put(q, p, t, r); if (got?.on) { hit = got; used.add(i); break; } if (got?.miss && !whom) whom = got; }
       // A CIRCUMSTANCE THE ASKER PUTS IN and the telling does not have ("how many posts did he put up for the fence?"), in a question that takes the doing as done and opens another place of it: nothing told
@@ -115,6 +118,10 @@ export function openPlace({ meaning, polarity, told, whomAt = () => null, cues =
       if (!hit && !whom && at && !q.t && q.k === Q.head && !path.has(p.k) && ["obl", "advmod", "advcl", "nmod"].includes(base(p.a.rel)) && !CORE.has(p.a.karaka === "karman" ? null : p.a.karaka) && !ts.some((r, i) => !used.has(i) && r.a.karaka && r.a.karaka === p.a.karaka)) { own.push(p.a); continue; }
       if (!hit) { miss = whom?.miss ?? "a_place_with_no_fellow"; return { miss, near: 1, place: roleOf(p.a), ...(whom?.rivals ? { rivals: whom.rivals } : {}) }; }
       on.push(...hit.on); if (hit.bind) binds.push(hit.bind); }
+    // the told filler hangs on the doing, or (the reader's other way) on a thing the doing is done to; hung on a thing, only a name is taken, since a noun there may only say which thing it is ("the key to the shed")
+    if (across) { const has = (k) => NOMINAL.has(t.g.node.get(k).upos) && same(cased(t.g, k), [stranded.c]), direct = ts.filter((r, i) => !used.has(i) && has(r.k)), hung = [...used].flatMap((i) => t.g.kids(ts[i].k)).filter((a) => has(a.to) && t.g.node.get(a.to).upos === "PROPN").map((a) => ({ a, k: a.to })), may = [...direct, ...hung];
+      if (may.length !== 1) return { miss: may.length ? "several_could_fill_it" : "a_place_with_no_fellow", near: 1, place: "obl" };
+      binds.push({ y: { g: t.g, k: may[0].k, t: t.t }, a: may[0].a, place: roleOf(may[0].a) }); used.add(ts.indexOf(may[0])); }
     return { binds, on, own, extra: ts.filter((_, i) => !used.has(i)).map((r) => r.a) }; };
   /** may this told place be the fellow of the asked one: the same kāraka, or where the reader gave none the same relation; and the same case word where the role is no core one */
   const fits = (q, p, t, r) => { const a = p.a, b = r.a, clauseA = isDoing(q.g, a), clauseB = isDoing(t.g, b), open = p.k === atNode && !feat(at, "Poss"); if (open && Q.node.has(at.key) && at.upos === "ADV") return a.karaka != null && (a.karaka === b.karaka || (a.karaka === "hetu" && b.karaka === "prayojana" && base(b.rel) === "advcl"));
