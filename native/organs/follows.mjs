@@ -62,6 +62,7 @@ import { proves, findProof, resolve, cnf } from "./proof-search.js";
 import { inherits } from "./default-logic.js";
 import { reckon, valueOf } from "./reckon.mjs";
 import { currentClauses, isSupport, writeFollowsOn } from "./clauses.mjs";
+import { asksNow, written } from "./clock.mjs";
 import { openPlace, toldFrom } from "./open-place.mjs";
 import { agree } from "./reasoning-library.js";
 import { worded } from "./aliases.mjs";
@@ -454,6 +455,8 @@ export async function answer(h, { P, engines = [], answers = null, cues = null, 
     const sums = t.computed.filter((x) => cores.some((ids) => ids.includes(x.id))).map((x) => ({ expression: x.expression, value: x.value, by: x.by, of: x.of }));
     wrote.push(P.weave(h, { cell: KINDS.told_together, kind: "told_together", addr: `told_together:${source}`, of: [...new Set(cores.flat().filter(told_))], body: { source, over, heard: now.length, read: t.premises.length - t.computed.length, stands: !cores.length, clash: cores.map((ids) => ids.filter(told_)), found, ...(sums.length ? { computed: sums } : {}), by: "janus proof-search.js (resolution over what the asker told; the fewest that cannot all hold)" } }));
   }
+  // WHEN THE SAYING A CLAUSE IS OF WAS HEARD, off the log: observation → held text → the reader's read of the sentence → the instance's saying (clock.mjs)
+  const clockOf = (obs) => { const held = byId.get(obs?.body.held); for (const id of held?.of ?? []) { const s = byId.get(byId.get(id)?.body.saying); if (s?.body.clock) return { clock: s.body.clock, saying: s }; } return null; };
   for (const q of clauses.filter((c) => (c.body.act ?? "statement") !== "statement" && c.body.relation === "root" && !done.has(c.id))) {
     const obs = byId.get(q.body.observation), rec = obs?.body.records?.[q.body.record], addr = (pol) => `inference:${pol}|${q.body.key}`;
     // WHAT KIND OF THING IS ASKED, when nothing told settles it (read from features only; it changes no verdict, it says why there is nothing to answer from):
@@ -469,6 +472,10 @@ export async function answer(h, { P, engines = [], answers = null, cues = null, 
       const body = { key: q.body.key, polarity, supports: [{ premises: used.map((c) => ({ key: c.body.key, polarity: c.body.polarity })) }], asked: q.id, source: q.body.source, ...(asOf.length ? { whom: asOf } : {}), row: "X2", by: "janus open-place.mjs (the question laid on what was told)", place: r.place, ...(r.askers_own ? { askers_own: r.askers_own } : {}), rests: r.used, unread: [] };
       return { wrote: P.weave(h, { cell: KINDS.inference, kind: "inference", addr: addr(polarity), of: [q.id, ...r.used, ...r.rests], body: { ...body, ...(r.verdict === "filled" ? { method: "search", fillers: r.fillers, tried: [] } : r.verdict === "count" ? { method: "quantity", thing: r.thing, value: r.value, expression: r.value, each: [], reading: null } : { method: "deduction", proof: null }) } }) }; };
     const none = (why0) => { let why = why0; if (why.verdict !== "clash" && !(why.gaps ?? []).some((g) => g.gap === "a_count_may_have_changed")) { const x = laid(); if (x.wrote) { wrote.push(x.wrote); return; } why = { ...why, ...x }; } wrote.push(P.weave(h, { cell: KINDS.unanswered, kind: "unanswered", addr: `unanswered:${q.id}`, of: [q.id, ...new Set(whom.map((x) => x.entry))], body: { asked: q.id, source: q.body.source, key: q.body.key, ...(whom.length ? { whom } : {}), ...(about ? { about } : {}), ...why } })); };
+    // WHAT TIME IS ASKED NOW is answered from when the saying was heard, before anything told is reasoned from. With no dictionary nothing is read of the words (hyperlexicon.mjs rule).
+    const heard = q.body.act === "question" && answers ? clockOf(obs) : null;
+    if (heard) { const now = asksNow(q.body.meaning, { language: q.body.language, senses: (w) => answers.get(w) ?? [], taken: qm.taken }); known?.(); const value = now ? written(heard.clock, now.gives, q.body.language) : null;
+      if (value) { wrote.push(P.weave(h, { cell: KINDS.inference, kind: "inference", addr: addr("affirm"), of: [q.id, heard.saying.id], body: { key: q.body.key, polarity: "affirm", supports: [{ premises: [] }], asked: q.id, source: q.body.source, method: "clock", by: "janus clock.mjs (when the saying was heard, as the standard writes it)", gives: now.gives, named_by: now.by, value, heard: heard.clock } })); continue; } }
     if (qm.open.length) { none({ verdict: "open", gaps: qm.open.map((x) => ({ gap: "whom_is_open", word: `${x.word}: ${x.possible.join(", ")}` })), heard: 0 }); continue; }
     // Q1: a sum that was said
     let sum = { gap: "no_engine_handed_in" };
