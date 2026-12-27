@@ -67,7 +67,7 @@ function noteInstruments(P, h, language, gaps) { const body = { language, gaps }
   declare(P, h); P.weave(h, { cell: KINDS["janus.instruments"], kind: "janus.instruments", addr: `instruments:${language}`, body, ...(last ? { of: [last.id] } : {}) }); }
 
 /** the language the instance talks in, off its newest record on the log; of a saying, off its own entry */
-const languageOf = (P, h, saying = null) => { const all = P.entries(h), s = saying ? all.find((e) => e.id === saying) : null; return s?.body.language ?? all.findLast((e) => e.kind === "instance.record")?.body.language ?? "eng"; };
+const languageOf = (P, h, saying = null) => { const all = P.entries(h), s = saying ? all.find((e) => e.id === saying) : null; return s?.body.language ?? (s ? all.findLast((e) => e.kind === "panini.language" && e.body.saying === saying)?.body.language : null) ?? all.findLast((e) => e.kind === "instance.record")?.body.language ?? "eng"; };
 
 /** beside every split clause that has none: its reading with words, as a reader gets it (aliases.mjs worded). Also for clauses cut before this step existed. */
 export function wordClauses(P, h) {
@@ -100,9 +100,12 @@ export async function fold({ dir, stage, saying = null }) {
   if (stage === "answer") {
     const h = openJanus(dir, LOG), language = languageOf(P, h, saying), I = await instruments(language), D = sensesOff(P, h, language); tablesOff(P, h);
     if (D.refused) noteInstruments(P, h, language, [...I.gaps, D.refused]); // with no dictionary no sum is worked, and the reply carries why
-    try { await answer(openJanus(dir, LOG), { P, engines: I.engines, answers: D.answers ?? null, known: D.known ?? null, cues: I.cues }); }
-    catch (e) { if (!e?.pending) throw e; declare(P, h); const words = [...D.lacking].sort();
-      P.weave(h, { cell: KINDS["janus.to_sense"], kind: "janus.to_sense", addr: `to_sense:${saying}:${createHash("sha256").update(JSON.stringify(words)).digest("hex").slice(0, 32)}`, of: [saying, D.record].filter(Boolean), body: { saying, record: D.record, language, words } }); }
+    // the English side of the dictionary too: what an idiom of another language is translated by (clock.mjs)
+    const E = language === "eng" ? D : sensesOff(P, h, "eng"), known = D.known ? () => { D.known(); E.known?.(); } : null;
+    try { await answer(openJanus(dir, LOG), { P, engines: I.engines, answers: D.answers ?? null, english: E.answers ?? null, known, cues: I.cues }); }
+    catch (e) { if (!e?.pending) throw e; declare(P, h);
+      for (const [lang, X] of new Map([[language, D], ["eng", E]])) { const words = [...X.lacking].sort(); if (!words.length) continue;
+        P.weave(h, { cell: KINDS["janus.to_sense"], kind: "janus.to_sense", addr: `to_sense:${saying}:${createHash("sha256").update(JSON.stringify([lang, words])).digest("hex").slice(0, 32)}`, of: [saying, X.record].filter(Boolean), body: { saying, record: X.record, language: lang, words } }); } }
     return;
   }
   if (stage === "links") { const { foldLinks } = await import("./link-fold.mjs"); foldLinks({ P, dir }); return; } // `dir` here is the folder the reader's own front door writes its read to (the instance's log)
