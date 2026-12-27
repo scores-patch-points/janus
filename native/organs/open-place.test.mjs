@@ -128,6 +128,34 @@ test("the same act in a language whose asking word is another's: a question of w
     2 встретил встретить VERB Mood=Ind|Tense=Past|VerbForm=Fin 0 root
     3 Лев Лев PROPN Case=Nom|Number=Sing 2 nsubj kartṛ`, told); assert.equal(r.verdict, "filled"); assert.equal(r.fillers[0].words, "Анну");
 });
+test("which word asks: one marked relative that hangs on the doing asks; one in a clause that only hangs on the question does not; a helper that asks opens no place", () => {
+  const lent = talk([`1 Leo Leo PROPN Number=Sing 2 nsubj kartṛ
+    2 lent lend VERB ${PAST} 0 root
+    3 Mia Mia PROPN Number=Sing 2 iobj sampradāna
+    4 two two NUM NumType=Card 5 nummod
+    5 blood blood NOUN Number=Sing 6 compound samāsa
+    6 pots pot NOUN Number=Plur 2 obj karman`, { 2: {} }]);
+  const whom = askS(`1 To to ADP _ 2 case
+    2 whom whom PRON PronType=Rel 5 obl sampradāna
+    3 did do AUX ${PAST} 5 aux
+    4 Leo Leo PROPN Number=Sing 5 nsubj kartṛ
+    5 lend lend VERB ${INF} 0 root`, lent); assert.equal(whom.verdict, "filled"); assert.equal(whom.fillers[0].words, "Mia", "the same place, however the language marks it");
+  const many = askS(`1 How how ADV ${WHO} 2 advmod
+    2 many many ADJ _ 3 amod
+    3 pots pot NOUN Number=Plur 6 obj karman
+    4 did do AUX ${PAST} 6 aux
+    5 Leo Leo PROPN Number=Sing 6 nsubj kartṛ
+    6 lend lend VERB ${INF} 0 root`, lent); assert.equal(many.value, "two", "a number on a part of the thing's name counts the thing");
+  const slept = ask(`1 Who who PRON ${WHO} 2 nsubj kartṛ
+    2 slept sleep VERB ${PAST} 0 root
+    3 when when ADV ${WHO} 5 advmod
+    4 Leo Leo PROPN Number=Sing 5 nsubj kartṛ
+    5 came come VERB ${PAST} 2 advcl kāla`, talk([ANA, { 2: {} }])); assert.notEqual(slept.gap, "asks_of_two_places");
+  assert.equal(askS(`1 Leo Leo PROPN Number=Sing 2 nsubj kartṛ
+    2 took take VERB ${PAST} 0 root
+    3 mi mi AUX ${WHO} 2 aux
+    4 key key NOUN Number=Sing 2 obj karman`, leo(), { support: (w) => w === "mi" }).verdict, "follows");
+});
 test("that nothing was found is a stop that names what is missing, never 'the text does not say'", () => {
   const r = ask(WHO_TOOK, talk([ANA, { 2: {} }])); assert.deepEqual([r.verdict, r.gap], ["open", "no_such_doing_told"]); assert.equal(ask(WHO_TOOK, []).gap, "nothing_told");
 });
