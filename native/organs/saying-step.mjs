@@ -115,8 +115,26 @@ export async function fold({ dir, stage, saying = null }) {
   throw new Error(`janus has no stage "${stage}"`);
 }
 
+// JANUS'S STAGES AND WHAT EACH NEEDS, janus's own to say (`--watch <logdir> [<front folder>]`: each is taken up whenever the log holds what it needs, and nobody tells janus;
+// pharos lib/tend.mjs reads the marks). `answer` asks the reader what words mean and is not done until a run of it asks nothing new.
+export const STAGES = Object.freeze([
+  { stage: "open", needs: [] },
+  { stage: "segment", needs: ["janus.open", "khora.perceive", "penelope.notes"] },
+  { stage: "answer", needs: ["janus.segment", "penelope.took-back", "penelope.earlier"], waits: ["janus.to_sense"] },
+  { stage: "links", needs: ["penelope.say"], front: true },
+  { stage: "empty", needs: ["reader.owed"], optional: "what a doing usually has, and what is missing here, is not written:" },
+  { stage: "left-open", needs: ["penelope.notes"], optional: "what a saying leaves open is not written:" },
+]);
+async function watch() {
+  const at = process.env.PHAROS_LIB.startsWith("file:") ? process.env.PHAROS_LIB : pathToFileURL(path.resolve(process.env.PHAROS_LIB)).href, P = await lib(), { tend } = await import(new URL("./tend.mjs", at).href);
+  let over = false; process.stdin.resume(); process.stdin.on("end", () => { over = true; });
+  const dir = path.resolve(process.argv[3]);
+  await tend({ P, dir, front: process.argv[4] ? path.resolve(process.argv[4]) : dir, part: "janus", stages: STAGES, answeredBy: { "janus.to_sense": "panini.senses" }, fold, stop: () => over }); process.exit(0);
+}
+
 if (process.argv[1] && fs.existsSync(process.argv[1]) && fs.realpathSync(process.argv[1]) === fs.realpathSync(fileURLToPath(import.meta.url))) { // run as a command, by whatever path
-  if (process.argv[2] === "--stay") {
+  if (process.argv[2] === "--watch") await watch();
+  else if (process.argv[2] === "--stay") {
     for await (const line of readline.createInterface({ input: process.stdin })) { if (!line.trim()) continue; let out; try { await fold(JSON.parse(line)); out = { done: true }; } catch (e) { out = { refused: true, why: String(e?.message ?? e).slice(0, 400) }; } process.stdout.write(JSON.stringify(out) + "\n"); }
     process.exit(0); // the instance closed the line: nothing is left to fold
   } else {
