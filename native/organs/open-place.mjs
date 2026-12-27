@@ -39,7 +39,9 @@ function graph(m) {
   g.under = (k, acc = new Set()) => { if (acc.has(k)) return acc; acc.add(k); for (const a of g.kids(k)) g.under(a.to, acc); return acc; };
   return g;
 }
-const isDoing = (g, a) => CLAUSAL.has(base(a.rel)) || (base(a.rel) === "conj" && ["VERB", "AUX"].includes(g.node.get(a.to).upos));
+// WHAT A THING IS CALLED OR MADE is a being, not a doing of its own ("is called Miso"): a noun or name hung as `xcomp` with nobody of its own and no helping word fills a place.
+const namedThere = (g, a) => base(a.rel) === "xcomp" && ["NOUN", "PROPN"].includes(g.node.get(a.to).upos) && !g.marks(a.to).some((x) => ["aux", "cop", "mark"].includes(base(x.rel))) && !g.kids(a.to).some((c) => ["nsubj", "csubj"].includes(base(c.rel)));
+const isDoing = (g, a) => (CLAUSAL.has(base(a.rel)) && !namedThere(g, a)) || (base(a.rel) === "conj" && ["VERB", "AUX"].includes(g.node.get(a.to).upos));
 /** the words of a place: all that is under it, but no circumstance of another kind the reader hung on it ("on the steps in Dunmorrow on Monday": the day is no part of where) */
 const spanOf = (g, k, role, acc = new Set()) => { acc.add(k); for (const a of g.kids(k)) if (!acc.has(a.to) && !(role !== "hetu" && role !== "prayojana" && ["kāla", "adhikaraṇa"].includes(a.karaka) && a.karaka !== role && base(a.rel) !== "nummod")) spanOf(g, a.to, role, acc); return acc; };
 const roleOf = (a) => a.karaka ?? a.panini ?? base(a.rel);
