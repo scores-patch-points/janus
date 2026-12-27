@@ -131,3 +131,17 @@ test("the same act in a language whose asking word is another's: a question of w
 test("that nothing was found is a stop that names what is missing, never 'the text does not say'", () => {
   const r = ask(WHO_TOOK, talk([ANA, { 2: {} }])); assert.deepEqual([r.verdict, r.gap], ["open", "no_such_doing_told"]); assert.equal(ask(WHO_TOOK, []).gap, "nothing_told");
 });
+
+// ---- through janus's own step, on a log
+const LIB = process.env.PHAROS_LIB, P = LIB ? await import(LIB.startsWith("file:") ? LIB : `file://${LIB}`) : null;
+test("on a log: the answer is an inference resting on the telling and on the belief; a belief that names another word than the one standing there is not used", { skip: P ? false : "PHAROS_LIB was not given" }, async () => {
+  const fs = await import("node:fs"), os = await import("node:os"), path = await import("node:path"), { currentClauses, segment, openJanus } = await import("./clauses.mjs"), { answer } = await import("./follows.mjs");
+  for (const [word, kind] of [["She", "inference"], ["the", "unanswered"]]) {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), "open-place-")), k = P.open("khora", { dir, writer: "khora" }); const declare = (h, name, cell) => { if (!P.hasKind(h, name)) P.weave(h, { cell: "DEF·Figure", kind: "kind", addr: `kind:${name}`, body: { name, cell } }); };
+    declare(k, "observation", "INS·Figure"); const say = (rows, act, n) => P.weave(k, { cell: "INS·Figure", kind: "observation", addr: `obs:${n}`, body: { source: "asker:test", act, language: "eng", records: [{ language: "eng", ...read(rows) }], gaps: [] } }).id;
+    say(ANA, "statement", 0); const she = say(`${SHE}\n  5 on on ADP _ 6 case\n  6 Monday Monday PROPN Number=Sing 2 obl kāla time`, "statement", 1); const pen = P.open("khora", { dir, writer: "penelope" }); declare(pen, "whom_in_talk", "EVA·Figure");
+    const belief = P.weave(pen, { cell: "EVA·Figure", kind: "whom_in_talk", addr: `whom:${she}:0:n1`, of: [she], body: { observation: she, record: 0, key: "n1", word, to: "Ana", standing: "held", possible: [{ word: "Ana", belief: 1 }] } }).id;
+    say(`1 When when ADV ${WHO} 2 advmod kāla\n  2 took take VERB ${PAST} 0 root\n  3 Ana Ana PROPN Number=Sing 2 nsubj kartṛ\n  4 the the DET _ 5 det\n  5 key key NOUN Number=Sing 2 obj karman`, "question", 2); const h = openJanus(dir, "khora"); segment(h); const wrote = await answer(openJanus(dir, "khora"), { P }), q = wrote.find((e) => ["inference", "unanswered"].includes(e.kind)); assert.equal(q?.kind, kind, `${word}: ${JSON.stringify(q?.body)}`);
+    if (kind === "inference") { assert.equal(q.body.method, "search"); assert.equal(q.body.fillers[0].words, "on Monday"); const told = currentClauses(P.entries(h)).find((c) => c.body.observation === she); assert.ok(q.of.includes(told.id) && q.of.includes(belief), "it rests on what was told and on the belief"); }
+    else assert.equal(q.body.laid.gap, "whom_is_open"); fs.rmSync(dir, { recursive: true, force: true }); }
+});
