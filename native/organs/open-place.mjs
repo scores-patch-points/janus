@@ -44,7 +44,11 @@ const isDoing = (g, a) => CLAUSAL.has(base(a.rel)) || (base(a.rel) === "conj" &&
 const spanOf = (g, k, role, acc = new Set()) => { acc.add(k); for (const a of g.kids(k)) if (!acc.has(a.to) && !(role !== "hetu" && role !== "prayojana" && ["kāla", "adhikaraṇa"].includes(a.karaka) && a.karaka !== role && base(a.rel) !== "nummod")) spanOf(g, a.to, role, acc); return acc; };
 const roleOf = (a) => a.karaka ?? a.panini ?? base(a.rel);
 const cased = (g, k) => g.marks(k).filter((x) => base(x.rel) === "case").map((x) => lo(x.lemma)).sort();
-const asks = (x) => feat(x, "PronType") === "Int";
+const marked = (x, v) => String(feat(x, "PronType") ?? "").split(",").includes(v);
+/** the words that ask, in a saying that asks: marked as asking, or marked relative and hanging straight on what is asked, where none is marked as asking (owed-step.mjs reads it so too: the reader gives the asking word either way). One inside a clause that only hangs on the asked one
+ *  ("when she fell", "that she took") does not ask: it is looked at only where no other does, and then only in a clause that is itself what is said or wanted ("who do you think took it?") */
+function askingIn(g) { const all = [...g.m.nodes, ...(g.m.markers ?? [])].filter((x) => marked(x, "Int") || (marked(x, "Rel") && (x.key === g.head || g.up.get(x.key)?.from === g.head))).map((x) => { const rels = []; for (let k = g.node.has(x.key) ? x.key : x.attachedTo; k; k = g.up.get(k)?.from) { const a = g.up.get(k); if (a && isDoing(g, a)) rels.push(base(a.rel)); } return { x, rels }; });
+  const near = all.filter((w) => !w.rels.length || w.rels.every((b) => b === "xcomp")), sure = near.filter((w) => marked(w.x, "Int")), main = sure.length ? sure : near; return (main.length ? main : all.filter((w) => marked(w.x, "Int") && w.rels.every((b) => ["ccomp", "xcomp"].includes(b)))).map((w) => w.x); }
 
 /** the helping verbs that say how it holds and not that it does: those the cue table reads as mood where the head is not a finished form, and any over a bare infinitive that is not mere support */
 function moods(g, k, cues, support) {
@@ -55,7 +59,7 @@ function moods(g, k, cues, support) {
 export function openPlace({ meaning, polarity, told, whomAt = () => null, cues = null, whenOf, support = null }) {
   if (!meaning) return { verdict: "open", gap: "nothing_read" };
   const Q = graph(meaning), T = told.map((t) => ({ ...t, g: t.g ?? (t.g = graph(t.meaning)) })), rests = new Set(); if (!Q.head) return { verdict: "open", gap: "no_head" };
-  const asking = [...meaning.nodes, ...(meaning.markers ?? [])].filter(asks); if (asking.length > 1) return { verdict: "open", gap: "asks_of_two_places" };
+  const asking = askingIn(Q).filter((x) => !(x.attachedTo === Q.head && ["AUX", "PART"].includes(x.upos))); // an asking word that only helps the doing asks whether, and opens no place if (asking.length > 1) return { verdict: "open", gap: "asks_of_two_places" };
   const at = asking[0] ?? null, atNode = at ? (Q.node.has(at.key) ? at.key : at.attachedTo) : null, path = new Set(); for (let k = atNode; k; k = Q.up.get(k)?.from) path.add(k);
   if (at && atNode === Q.head) return { verdict: "open", gap: "asks_what_is_said" };
   if (!at && polarity === "deny") return { verdict: "open", gap: "a_denial_asked" }; // "didn't he go?": what a yes to it says is not one thing in every language
@@ -68,7 +72,7 @@ export function openPlace({ meaning, polarity, told, whomAt = () => null, cues =
     if (n.upos !== "PRON") return { x, on: [] };
     if (feat(n, "Person") === "1") return { asker: feat(n, "Number") ?? "Sing", on: [] };
     if (feat(n, "PronType") === "Rel") { let k = x.k; while (k && !(base(x.g.up.get(k)?.rel) === "acl")) k = x.g.up.get(k)?.from; const head = k ? x.g.up.get(k).from : null; return head ? stands({ ...x, k: head }, seen + 1) : null; }
-    if (["Ind", "Neg", "Tot", "Int", "Dem"].includes(feat(n, "PronType"))) return null;
+    if (["Ind", "Neg", "Tot", "Int", "Dem"].some((v) => marked(n, v))) return null;
     const e = belief(x, x.k); if (!e || e.body.standing !== "held" || !e.body.to) return null; const f = formsAt(e.body.to); return f.length ? { x: f[0], on: [e.id] } : null; };
   const owner = (x) => { const a = x.g.kids(x.k).find((b) => b.rel === "nmod:poss" || (base(b.rel) === "nmod" && feat(x.g.node.get(b.to), "Poss") === "Yes")); if (a) return { x: { ...x, k: a.to } };
     const d = x.g.marks(x.k).find((m) => base(m.rel) === "det" && feat(m, "Poss") === "Yes"); if (!d) return null; if (feat(d, "Person") === "1") return { asker: feat(d, "Number[psor]") ?? "Sing", on: [] }; const e = belief(x, d.key); if (!e || e.body.standing !== "held" || !e.body.to) return { none: true }; const f = formsAt(e.body.to); return f.length ? { x: f[0], on: [e.id] } : { none: true }; };
@@ -116,7 +120,7 @@ export function openPlace({ meaning, polarity, told, whomAt = () => null, cues =
   const fits = (q, p, t, r) => { const a = p.a, b = r.a, clauseA = isDoing(q.g, a), clauseB = isDoing(t.g, b), open = p.k === atNode && !feat(at, "Poss"); if (open && Q.node.has(at.key) && at.upos === "ADV") return a.karaka != null && (a.karaka === b.karaka || (a.karaka === "hetu" && b.karaka === "prayojana" && base(b.rel) === "advcl"));
     if (clauseA !== clauseB) return false; if ((a.karaka || b.karaka) ? a.karaka !== b.karaka : a.panini !== b.panini) return false;
     if (clauseA) return base(a.rel) === base(b.rel) && same(q.g.marks(p.k).filter((x) => base(x.rel) === "mark").map((x) => lo(x.lemma)).sort(), t.g.marks(r.k).filter((x) => base(x.rel) === "mark").map((x) => lo(x.lemma)).sort());
-    return CORE.has(a.karaka) && ["nsubj", "obj", "iobj"].includes(base(a.rel)) && ["nsubj", "obj", "iobj"].includes(base(b.rel)) ? true : same(cased(q.g, p.k), cased(t.g, r.k)) && feat(q.g.node.get(p.k), "Case") === feat(t.g.node.get(r.k), "Case"); };
+    const bare = (z) => ["nsubj", "obj", "iobj"].includes(base(z.rel)); return CORE.has(a.karaka) && ((bare(a) && bare(b)) || (a.karaka !== "karman" && (bare(a) || bare(b)))) ? true : same(cased(q.g, p.k), cased(t.g, r.k)) && feat(q.g.node.get(p.k), "Case") === feat(t.g.node.get(r.k), "Case"); };
   const put = (q, p, t, r) => { const x = { g: q.g, k: p.k, t: q.t }, y = { g: t.g, k: r.k, t: t.t };
     if (path.has(p.k)) return isDoing(q.g, p.a) ? layIn(x, y) : bindIn(x, y, p.a, r.a);
     if (isDoing(q.g, p.a)) return layIn(x, y);
@@ -134,7 +138,7 @@ export function openPlace({ meaning, polarity, told, whomAt = () => null, cues =
     if (!step) { const on = alikeBare(x, y); return on && (mods(y).length > mods(x).length || y.g.kids(y.k).some((c) => base(c.rel) === "appos")) ? { on, bind: { y, a: b, place: roleOf(a) } } : { miss: "which_is_open" }; }
     return { miss: "asks_with_more_on_it" }; };
   const alikeBare = (x, y) => { const y0 = stands(y); if (!y0?.x || one(y0.x).upos !== "NOUN") return null; const n = one(x), m = one(y0.x); if (lo(n.lemma) !== lo(m.lemma)) return null; const have = new Set(mods(y0.x).map((c) => c.w)); return mods(x).every((c) => have.has(c.w)) ? y0.on : null; };
-  const numberOf = (x, y) => { const on = alikeBare(x, y); if (!on) return { miss: "another_thing_counted" }; const nums = y.g.kids(y.k).filter((c) => base(c.rel) === "nummod" && y.g.node.get(c.to).upos === "NUM"); return nums.length === 1 ? { on, bind: { y: { ...y, k: nums[0].to }, thing: lo(one(x).lemma), number: true } } : { miss: "no_number_told_of_it" }; };
+  const numberOf = (x, y) => { const on = alikeBare(x, y); if (!on) return { miss: "another_thing_counted" }; const group = (k) => [k, ...y.g.kids(k).filter((c) => base(c.rel) === "compound").flatMap((c) => group(c.to))], nums = group(y.k).flatMap((k) => y.g.kids(k)).filter((c) => base(c.rel) === "nummod" && y.g.node.get(c.to).upos === "NUM"); return nums.length === 1 ? { on, bind: { y: { ...y, k: nums[0].to }, thing: lo(one(x).lemma), number: true } } : { miss: "no_number_told_of_it" }; };
 
   // ---- what was plainly told, and what each told doing is
   const found = [], near = [];
