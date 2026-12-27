@@ -1,5 +1,5 @@
 // clock.test.mjs — what asks the time now, over marks as the reader gives them (no reader here: the marks are written out), and that the value comes from the record alone.
-import test from "node:test"; import assert from "node:assert/strict"; import { asksNow, written } from "./clock.mjs";
+import test from "node:test"; import assert from "node:assert/strict"; import { asksNow, idiom, written } from "./clock.mjs";
 const f = (o) => Object.entries(o).map(([name, value]) => ({ name, value }));
 const n = (key, lemma, upos, feats = {}) => ({ key, lemma, upos, feats: f(feats) }), m = (key, lemma, upos, attachedTo, rel, feats = {}) => ({ ...n(key, lemma, upos, feats), attachedTo, rel });
 const it = n("it", "it", "PRON", { Person: "3", PronType: "Prs" }), is = (tense = "Pres") => m("be", "be", "AUX", "it", "cop", { Tense: tense });
@@ -28,4 +28,18 @@ test("the value is worked from the record: instant and offset, and nothing else"
   assert.equal(written(clock, "date", "eng"), "Tuesday, March 5, 2030");
   assert.equal(written(clock, "time", "fra"), "00:30");
   assert.equal(written({ at: "not a time", offset: 0 }, "time", "eng"), null);
+});
+
+test("an idiom is the dictionary's: the whole saying is a phrase it translates, and the English phrase is defined by the fields", () => {
+  const answers = new Map([["wie spät ist es", [{ pos: "phrase", glosses: ["what time is it?"] }]], ["wie geht es", [{ pos: "phrase", glosses: ["how are you?"] }]]]);
+  const english = new Map([["what time is it", [{ pos: "phrase", glosses: ["What is the time of day? (the hour)"] }]], ["how are you", [{ pos: "phrase", glosses: ["A greeting."] }]]]);
+  assert.equal(idiom("Wie spät ist es?", answers, english)?.gives, "time");
+  assert.equal(idiom("Wie geht es?", answers, english), null);
+  assert.equal(idiom("Heute?", answers, english), null);
+});
+test("asked through another question said of her; not when someone else is said to know", () => {
+  const know = (doer) => ({ nodes: [n("k", "know", "VERB"), doer, n("u", "day", "NOUN"), it], arcs: [{ from: "k", to: doer.key }, { from: "k", to: "u" }, { from: "u", to: "it" }],
+    markers: [m("do", "do", "AUX", "k", "aux", { Tense: "Pres" }), m("q", "what", "DET", "u", "det", { PronType: "Int" }), m("be", "be", "AUX", "u", "cop", { Tense: "Pres" })] });
+  assert.equal(ask(know(n("y", "you", "PRON", { Person: "2", PronType: "Prs" }))), "date");
+  assert.equal(ask(know(n("t", "Tom", "PROPN"))), null);
 });

@@ -62,7 +62,7 @@ import { proves, findProof, resolve, cnf } from "./proof-search.js";
 import { inherits } from "./default-logic.js";
 import { reckon, valueOf } from "./reckon.mjs";
 import { currentClauses, isSupport, writeFollowsOn } from "./clauses.mjs";
-import { asksNow, written } from "./clock.mjs";
+import { asksNow, idiom, written } from "./clock.mjs";
 import { openPlace, toldFrom } from "./open-place.mjs";
 import { agree } from "./reasoning-library.js";
 import { worded } from "./aliases.mjs";
@@ -398,7 +398,7 @@ function saidWords(c, byId) {
 /** answer(h, { P, engines, answers, cues, known }) → the entries written. P is the log library; engines (instruments.mjs) and answers (what the dictionary said of each word, off the log) are reckon.mjs's; cues is reasoning-flow.js cueTable's.
  *  `known()` says whether every word looked up was there: it throws, marked `pending`, when a word was looked up whose senses are not there yet. It is called after each
  *  sum is worked and before anything resting on it is written, so nothing is written from a word that was not known; the call is made again when the answer is on the log. */
-export async function answer(h, { P, engines = [], answers = null, cues = null, known = null } = {}) {
+export async function answer(h, { P, engines = [], answers = null, english = null, cues = null, known = null } = {}) {
   for (const [kind, cell] of Object.entries(KINDS)) if (!P.hasKind(h, kind)) P.weave(h, { cell: "DEF·Figure", kind: "kind", addr: `kind:${kind}`, body: { name: kind, cell } });
   const entries = worded(P.entries(h)), byId = new Map(entries.map((e) => [e.id, e])), clauses = currentClauses(entries);
   writeFollowsOn(h, { P, cues, entries, clauses }); // how one clause follows another, for whoever weighs who is spoken of next
@@ -474,7 +474,9 @@ export async function answer(h, { P, engines = [], answers = null, cues = null, 
     const none = (why0) => { let why = why0; if (why.verdict !== "clash" && !(why.gaps ?? []).some((g) => g.gap === "a_count_may_have_changed")) { const x = laid(); if (x.wrote) { wrote.push(x.wrote); return; } why = { ...why, ...x }; } wrote.push(P.weave(h, { cell: KINDS.unanswered, kind: "unanswered", addr: `unanswered:${q.id}`, of: [q.id, ...new Set(whom.map((x) => x.entry))], body: { asked: q.id, source: q.body.source, key: q.body.key, ...(whom.length ? { whom } : {}), ...(about ? { about } : {}), ...why } })); };
     // WHAT TIME IS ASKED NOW is answered from when the saying was heard, before anything told is reasoned from. With no dictionary nothing is read of the words (hyperlexicon.mjs rule).
     const heard = q.body.act === "question" && answers ? clockOf(obs) : null;
-    if (heard) { const now = asksNow(q.body.meaning, { language: q.body.language, senses: (w) => answers.get(w) ?? [], taken: qm.taken }); known?.(); const value = now ? written(heard.clock, now.gives, q.body.language) : null;
+    if (heard) { const senses = (w) => answers.get(w) ?? []; let now = asksNow(q.body.meaning, { language: q.body.language, senses, taken: qm.taken }); known?.();
+      if (!now && english) { now = idiom(rec?.surface?.text, answers, english); known?.(); }
+      const value = now ? written(heard.clock, now.gives, q.body.language) : null;
       if (value) { wrote.push(P.weave(h, { cell: KINDS.inference, kind: "inference", addr: addr("affirm"), of: [q.id, heard.saying.id], body: { key: q.body.key, polarity: "affirm", supports: [{ premises: [] }], asked: q.id, source: q.body.source, method: "clock", by: "janus clock.mjs (when the saying was heard, as the standard writes it)", gives: now.gives, named_by: now.by, value, heard: heard.clock } })); continue; } }
     if (qm.open.length) { none({ verdict: "open", gaps: qm.open.map((x) => ({ gap: "whom_is_open", word: `${x.word}: ${x.possible.join(", ")}` })), heard: 0 }); continue; }
     // Q1: a sum that was said
