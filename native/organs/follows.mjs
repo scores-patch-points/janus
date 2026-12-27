@@ -61,7 +61,8 @@
 import { proves, findProof, resolve, cnf } from "./proof-search.js";
 import { inherits } from "./default-logic.js";
 import { reckon, valueOf } from "./reckon.mjs";
-import { currentClauses, writeFollowsOn } from "./clauses.mjs";
+import { currentClauses, isSupport, writeFollowsOn } from "./clauses.mjs";
+import { openPlace, toldFrom } from "./open-place.mjs";
 import { agree } from "./reasoning-library.js";
 import { worded } from "./aliases.mjs";
 import { createHash } from "node:crypto";
@@ -406,12 +407,14 @@ export async function answer(h, { P, engines = [], answers = null, cues = null, 
   // the one she takes the word for, names that belief in what it writes and rests the answer on it, so a changed belief is a changed ground. A word she holds open is not
   // reasoned over at all. The one meant is found among what the asker said by its form, and stands in the formula under its dictionary form like any other mention.
   const whomAt = new Map(); for (const e of entries) if (e.kind === "whom_in_talk") whomAt.set(`${e.body.observation}:${e.body.record}:${e.body.key}`, e);
+  // a belief is of one word: where the place it names holds another word (a second reading of the same sentence numbers its words otherwise), it says nothing of the word that stands there
+  const beliefAt = (observation, record, key) => { const e = whomAt.get(`${observation}:${record}:${key}`), r0 = e ? byId.get(observation)?.body.records?.[record] : null; if (!r0?.surface) return e ?? null; const id = Object.entries(r0.surface.keyOfId).find(([, k]) => k === key)?.[0], form = r0.surface.lines.map((l) => l.split("\t")).find((c) => c[0] === id)?.[1]; return form != null && e.body.word != null && lo(form) !== lo(e.body.word) ? null : e; };
   const lemmaOfForm = (source, word) => { const w = lo(word); for (const c of clauses) { if (c.body.source !== source) continue; const r0 = byId.get(c.body.observation)?.body.records?.[c.body.record]; if (!r0) continue; const x = rowsOf(r0).find((y) => lo(y.form) === w && y.upos !== "PRON"); if (x) return lo(x.lemma); } return lo(word); };
   const third = (n) => n.upos === "PRON" && feat(n, "Person") === "3" && feat(n, "PronType") === "Prs";
   const sameTalk = new Map(); for (const e of entries) if (e.kind === "penelope.same_talk" && e.by === "penelope") sameTalk.set(e.body.source, e); // which earlier talks of the same person she takes this one for
   /** meant(clause) -> { meaning (each pronoun she takes for someone standing as that one), taken: [{ word, as, standing, belief, entry }], open: [{ word, possible }], many: Map(key -> entry) } */
   const meant = (c) => { const m = c.body.meaning, taken = [], open = [], many = new Map(); if (!m || !whomAt.size) return { meaning: m, taken, open, many };
-    const nodes = m.nodes.map((n) => { if (!third(n)) return n; const e = whomAt.get(`${c.body.observation}:${c.body.record}:${n.key}`); if (!e) return n;
+    const nodes = m.nodes.map((n) => { if (!third(n)) return n; const e = beliefAt(c.body.observation, c.body.record, n.key); if (!e) return n;
       if (e.body.standing === "many") { many.set(n.key, e); return n; } if (!e.body.to) { open.push({ word: e.body.word, possible: e.body.possible.map((x) => x.word), entry: e.id }); return n; }
       const as = lemmaOfForm(c.body.source, e.body.to); taken.push({ word: e.body.word, as, said: e.body.to, standing: e.body.standing, belief: e.body.possible[0]?.belief ?? null, entry: e.id }); return { ...n, lemma: as }; });
     return { meaning: { ...m, nodes }, taken, open, many }; };
@@ -459,7 +462,13 @@ export async function answer(h, { P, engines = [], answers = null, cues = null, 
     // DECLARED: a pointing adverb that points back into the talk ("who lives there?") is taken the same way; a word for the moment the reader gives no such feature ("today") is not seen.
     const everyQ = [...(q.body.meaning?.nodes ?? []), ...(q.body.meaning?.markers ?? [])], about = everyQ.some((x) => feat(x, "Person") === "1" && feat(x, "PronType") === "Prs") ? "asker" : everyQ.some((x) => x.upos === "ADV" && feat(x, "PronType") === "Dem") && everyQ.some((x) => feat(x, "Tense") === "Pres") ? "here_and_now" : null;
     const qm = meant(q), whom = [...qm.taken]; // whom the asked saying's pronouns are taken for; what is told may add its own below
-    const none = (why) => wrote.push(P.weave(h, { cell: KINDS.unanswered, kind: "unanswered", addr: `unanswered:${q.id}`, of: [q.id, ...new Set(whom.map((x) => x.entry))], body: { asked: q.id, source: q.body.source, key: q.body.key, ...(whom.length ? { whom } : {}), ...(about ? { about } : {}), ...why } }));
+    // THE QUESTION LAID ON WHAT WAS TOLD (open-place.mjs), wherever the ways of this organ came to nothing: any place of a doing may be the open one. What it finds is an inference like the others, resting on
+    // the tellings it was laid on and on each belief about whom a word is on; what stood in its way is said with the rest (`laid`). Not over a contradiction, nor over a count that may have changed.
+    const laid = () => { const at = (t, k) => (t ? beliefAt(t.observation, t.record, k) : beliefAt(q.body.observation, q.body.record, k)), r = openPlace({ meaning: rec?.taken?.meaning ?? rec?.meaning ?? q.body.meaning, polarity: q.body.polarity, told: toldFrom(clauses.filter((c) => c.body.source === q.body.source && (c.body.act ?? "statement") === "statement"), byId), whomAt: at, cues, whenOf, support: isSupport(q.body.language) }); if (r.verdict === "open") return { laid: r };
+      const used = r.used.map((id) => byId.get(id)), polarity = r.verdict === "denied" ? "deny" : "affirm", asOf = r.rests.map((id) => byId.get(id)).map((e) => ({ word: e.body.word, as: lo(e.body.to), said: e.body.to, standing: e.body.standing, belief: e.body.possible?.[0]?.belief ?? null, entry: e.id }));
+      const body = { key: q.body.key, polarity, supports: [{ premises: used.map((c) => ({ key: c.body.key, polarity: c.body.polarity })) }], asked: q.id, source: q.body.source, ...(asOf.length ? { whom: asOf } : {}), row: "X2", by: "janus open-place.mjs (the question laid on what was told)", place: r.place, ...(r.askers_own ? { askers_own: r.askers_own } : {}), rests: r.used, unread: [] };
+      return { wrote: P.weave(h, { cell: KINDS.inference, kind: "inference", addr: addr(polarity), of: [q.id, ...r.used, ...r.rests], body: { ...body, ...(r.verdict === "filled" ? { method: "search", fillers: r.fillers, tried: [] } : r.verdict === "count" ? { method: "quantity", thing: r.thing, value: r.value, expression: r.value, each: [], reading: null } : { method: "deduction", proof: null }) } }) }; };
+    const none = (why0) => { let why = why0; if (why.verdict !== "clash" && !(why.gaps ?? []).some((g) => g.gap === "a_count_may_have_changed")) { const x = laid(); if (x.wrote) { wrote.push(x.wrote); return; } why = { ...why, ...x }; } wrote.push(P.weave(h, { cell: KINDS.unanswered, kind: "unanswered", addr: `unanswered:${q.id}`, of: [q.id, ...new Set(whom.map((x) => x.entry))], body: { asked: q.id, source: q.body.source, key: q.body.key, ...(whom.length ? { whom } : {}), ...(about ? { about } : {}), ...why } })); };
     if (qm.open.length) { none({ verdict: "open", gaps: qm.open.map((x) => ({ gap: "whom_is_open", word: `${x.word}: ${x.possible.join(", ")}` })), heard: 0 }); continue; }
     // Q1: a sum that was said
     let sum = { gap: "no_engine_handed_in" };
