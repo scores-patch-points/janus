@@ -11,6 +11,8 @@ const need = (name, how) => { const v = process.env[name]; if (!v) throw new Err
 const P = process.env.PHAROS_LIB ? await import(process.env.PHAROS_LIB) : new Proxy({}, { get: () => need("PHAROS_LIB", "the file URL of the log library's module") });
 // which auxiliaries only carry tense, per language: measured from treebanks, never a word typed here
 let support_ = null; const supportAux = () => { if (!support_) throw new Error("the reader's table support-aux is not on this log (panini.table): what only carries tense cannot be told, so nothing is cut"); return support_; };
+/** isSupport(language) → (lemma) → does this helper only carry tense there: null while the reader's table is not on the log or has not measured that language */
+export const isSupport = (language) => (support_?.[language] ? (w) => !!support_[language].support[String(w).toLowerCase()] : null);
 // which languages never write the indicative, measured from their treebanks: there a missing mood says nothing
 let UNMARKED = null;
 // helpers a language never writes a mood on, counted from its treebanks, each marked a hedge or not by the reader's grammar pack (Panini reading/helper-mood.mjs):

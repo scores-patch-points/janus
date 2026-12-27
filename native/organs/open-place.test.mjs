@@ -1,0 +1,133 @@
+// open-place.test.mjs — a question laid on what was told. Run: node --test native/organs/open-place.test.mjs
+// The readings below are written out by hand as the reader gives them (its rows, relations, features and kāraka), so the test needs no reader and no log.
+import { test } from "node:test"; import assert from "node:assert/strict";
+import { openPlace, toldFrom } from "./open-place.mjs"; import { whenOf } from "./follows.mjs";
+
+/** rows "id form lemma UPOS Feat=Val|… head rel kāraka?" → a record with its meaning, and the clauses janus cut from it: { head id: { polarity, asserted, main } } */
+const MARK = new Set(["case", "mark", "aux", "cop", "det", "cc", "punct"]);
+function read(text) {
+  const rows = text.trim().split("\n").map((l) => l.trim().split(/\s+/)).map(([id, form, lemma, upos, feats, head, rel, karaka, via]) => ({ id: +id, key: `n${id}`, form, lemma, upos, feats: feats === "_" ? [] : feats.split("|").map((f) => { const [name, value] = f.split("="); return { name, value }; }), head: +head, rel, karaka, via }));
+  const isMark = (r) => MARK.has(r.rel.split(":")[0]);
+  const meaning = { nodes: rows.filter((r) => !isMark(r)).map(({ key, lemma, upos, feats }) => ({ key, lemma, upos, feats, markers: [] })), markers: rows.filter(isMark).map(({ key, lemma, upos, feats, rel, head }) => ({ key, lemma, upos, feats, rel, attachedTo: `n${head}` })),
+    arcs: rows.filter((r) => !isMark(r)).map((r) => ({ from: r.head ? `n${r.head}` : null, to: r.key, rel: r.rel, ...(r.karaka ? { karaka: r.karaka, karakaVia: r.via ?? "relation" } : {}) })) };
+  return { meaning, surface: { text: rows.map((r) => r.form).join(" "), keyOfId: Object.fromEntries(rows.map((r) => [r.id, r.key])), lines: rows.map((r) => [r.id, r.form, r.lemma, r.upos, "_", "_", r.head, r.rel, "_", "_"].join("\t")) } };
+}
+const talk = (...said) => { const byId = new Map(), clauses = []; said.forEach(([text, heads], i) => { const rec = read(text), o = `o${i}`; byId.set(o, { id: o, body: { records: [rec] } });
+  for (const [head, c] of Object.entries(heads)) clauses.push({ id: `${o}.${head}`, body: { observation: o, record: 0, relation: c.main === false ? "ccomp" : "root", polarity: c.deny ? "deny" : "affirm", asserted: c.asserted ?? true, gaps: [...(c.main === false ? [{ gap: "embedded" }] : []), ...(c.hedge ? [{ gap: "not_asserted", hedge: c.hedge }] : [])], meaning: { arcs: [{ from: null, to: `n${head}` }] } } }); }); return toldFrom(clauses, byId); };
+const ask = (q, told, { deny = false, held = {}, cues = null } = {}) => openPlace({ meaning: read(q).meaning, polarity: deny ? "deny" : "affirm", told, cues, whenOf, whomAt: (t, key) => { const w = held[`${t ? t.observation : "q"}:${key}`]; return w ? { id: `belief ${w}`, body: { standing: w.standing ?? "held", to: w.to ?? w, possible: w.possible ?? [] } } : null; } });
+
+const PAST = "Mood=Ind|Tense=Past|VerbForm=Fin", INF = "VerbForm=Inf", WHO = "PronType=Int";
+const LEO = `1 Leo Leo PROPN Number=Sing 2 nsubj kartṛ
+  2 took take VERB ${PAST} 0 root
+  3 the the DET _ 4 det
+  4 key key NOUN Number=Sing 2 obj karman
+  5 from from ADP _ 7 case
+  6 the the DET _ 7 det
+  7 kitchen kitchen NOUN Number=Sing 2 obl apādāna
+  8 on on ADP _ 9 case
+  9 Monday Monday PROPN Number=Sing 2 obl kāla time
+  10 because because SCONJ _ 12 mark
+  11 Ana Ana PROPN Number=Sing 12 nsubj kartṛ
+  12 slept sleep VERB ${PAST} 2 advcl hetu`;
+const leo = () => talk([LEO, { 2: {}, 12: { main: false } }]);
+const WHO_TOOK = `1 Who who PRON ${WHO} 2 nsubj kartṛ
+  2 took take VERB ${PAST} 0 root
+  3 the the DET _ 4 det
+  4 key key NOUN Number=Sing 2 obj karman`;
+const did = (who, what = "key", extra = "") => `1 Did do AUX ${PAST} 3 aux
+  2 ${who} ${who} PROPN Number=Sing 3 nsubj kartṛ
+  3 take take VERB ${INF} 0 root
+  4 the the DET _ 5 det
+  5 ${what} ${what} NOUN Number=Sing 3 obj karman${extra}`;
+const support = (w) => w === "do" || w === "have";
+const askS = (q, told, more = {}) => openPlace({ meaning: read(q).meaning, polarity: "affirm", told, whenOf, support, whomAt: () => null, ...more });
+
+test("one act opens every place: who, what, when, where from, why; and the answer rests on the telling", () => {
+  const who = ask(WHO_TOOK, leo()); assert.equal(who.verdict, "filled"); assert.equal(who.fillers[0].words, "Leo"); assert.deepEqual(who.used, ["o0.2"]);
+  const open = (word, rel, role) => askS(`1 ${word} ${word} ADV ${WHO} 4 advmod ${role}
+    2 did do AUX ${PAST} 4 aux
+    3 Leo Leo PROPN Number=Sing 4 nsubj kartṛ
+    4 take take VERB ${INF} 0 root
+    5 the the DET _ 6 det
+    6 key key NOUN Number=Sing 4 obj karman`, leo());
+  assert.equal(open("When", "advmod", "kāla").fillers[0].words, "on Monday"); assert.equal(open("Why", "advmod", "hetu").fillers[0].words, "Ana slept");
+  assert.equal(open("Where", "advmod", "adhikaraṇa").verdict, "open", "no place of that role was told, and the one it was taken from is not where it was done");
+});
+test("yes when it was told, and nothing when another did it: that Leo took it does not say that Ana did not", () => {
+  assert.equal(askS(did("Leo"), leo()).verdict, "follows"); const a = askS(did("Ana"), leo()); assert.equal(a.verdict, "open"); assert.equal(a.gap, "not_shown_to_be_one"); assert.equal(askS(did("Leo", "lamp"), leo()).verdict, "open");
+});
+test("FALSIFIER: 'Ana says Leo took it' does not answer 'who took it?', nor whether he did", () => {
+  const says = talk([`1 Ana Ana PROPN Number=Sing 2 nsubj kartṛ
+    2 says say VERB Mood=Ind|Tense=Pres|VerbForm=Fin 0 root
+    3 Leo Leo PROPN Number=Sing 4 nsubj kartṛ
+    4 took take VERB ${PAST} 2 ccomp
+    5 the the DET _ 6 det
+    6 key key NOUN Number=Sing 4 obj karman`, { 2: {}, 4: { main: false } }]);
+  for (const r of [ask(WHO_TOOK, says), askS(did("Leo"), says)]) { assert.equal(r.verdict, "open"); assert.equal(r.gap, "said_by_someone"); assert.deepEqual(r.near, ["o0.2"]); }
+});
+const denied = (extra = "") => talk([`1 Leo Leo PROPN Number=Sing 4 nsubj kartṛ
+  2 did do AUX ${PAST} 4 aux
+  3 not not PART Polarity=Neg 4 advmod
+  4 take take VERB ${INF} 0 root
+  5 the the DET _ 6 det
+  6 key key NOUN Number=Sing 4 obj karman${extra}`, { 4: { deny: true } }]);
+test("a denial told is a no; a denial of more than was asked is not", () => {
+  assert.equal(askS(did("Leo"), denied()).verdict, "denied"); const who = ask(WHO_TOOK, denied()); assert.equal(who.verdict, "open", "who did not take it is not who took it");
+  assert.equal(askS(did("Leo"), denied("\n  7 on on ADP _ 8 case\n  8 Monday Monday PROPN Number=Sing 4 obl kāla time")).verdict, "open", "not on Monday is not never");
+});
+test("told both ways is said so, and neither is chosen", () => {
+  const both = [...leo(), ...denied().map((t) => ({ ...t, id: "o1.4" }))]; const r = askS(did("Leo"), both); assert.equal(r.verdict, "open"); assert.equal(r.gap, "told_both_ways"); assert.deepEqual(r.near.sort(), ["o0.2", "o1.4"]);
+});
+test("may take is not took, and a hedge or a condition is no plain telling", () => {
+  const may = talk([`1 Leo Leo PROPN Number=Sing 3 nsubj kartṛ
+    2 may may AUX VerbForm=Fin 3 aux
+    3 take take VERB ${INF} 0 root
+    4 the the DET _ 5 det
+    5 key key NOUN Number=Sing 3 obj karman`, { 3: { asserted: false, hedge: "possibility" } }]);
+  assert.equal(ask(WHO_TOOK, may).verdict, "open"); assert.equal(askS(did("Leo"), may).verdict, "open");
+  const cues = { giver: "received", connectives: new Map([["if", ["condition"]]]), modals: new Map([["may", ["possibility"]]]), adverbs: new Map([["perhaps", ["possibility"]]]) };
+  const perhaps = talk([`${LEO}\n  13 perhaps perhaps ADV _ 2 advmod`, { 2: {} }]); assert.equal(ask(WHO_TOOK, perhaps, { cues }).gap, "hedged");
+  const iff = talk([LEO.replace("because because", "if if"), { 2: {} }]); assert.equal(ask(WHO_TOOK, iff, { cues }).gap, "conditional");
+});
+test("an adverb told and not asked stops a yes: nearly took is not took", () => {
+  assert.equal(askS(did("Leo"), talk([`${LEO}\n  13 nearly nearly ADV _ 2 advmod`, { 2: {} }])).gap, "told_with_more_on_it");
+});
+test("two who did it: both are named and neither is chosen", () => {
+  const two = [...leo(), ...talk([LEO.replace("1 Leo Leo", "1 Mia Mia"), { 2: {} }]).map((t) => ({ ...t, id: "o1.2" }))]; const r = ask(WHO_TOOK, two); assert.equal(r.gap, "several_fill_it"); assert.deepEqual(r.rivals, ["Leo", "Mia"]);
+});
+const SHE = `1 She she PRON Number=Sing|Person=3|PronType=Prs 2 nsubj kartṛ
+  2 took take VERB ${PAST} 0 root
+  3 the the DET _ 4 det
+  4 key key NOUN Number=Sing 2 obj karman`, ANA = `1 Ana Ana PROPN Number=Sing 2 nsubj kartṛ
+  2 slept sleep VERB ${PAST} 0 root`;
+test("a pronoun answers only when Penelope holds whom it is on, and the answer rests on that belief", () => {
+  const told = talk([ANA, { 2: {} }], [SHE, { 2: {} }]);
+  const held = ask(WHO_TOOK, told, { held: { "o1:n1": "Ana" } }); assert.equal(held.verdict, "filled"); assert.equal(held.fillers[0].words, "Ana"); assert.deepEqual(held.rests, ["belief Ana"]);
+  assert.equal(ask(WHO_TOOK, told).gap, "whom_is_open");
+  const lean = ask(WHO_TOOK, told, { held: { "o1:n1": { to: "Ana", standing: "leaning", possible: [{ word: "Ana" }, { word: "Mia" }] } } }); assert.equal(lean.gap, "whom_is_open"); assert.deepEqual(lean.rivals, ["Ana", "Mia"]);
+});
+test("how many: the number told of that thing, and not a number told of another", () => {
+  const boughs = talk([`1 Greta Greta PROPN Number=Sing 2 nsubj kartṛ
+    2 lost lose VERB ${PAST} 0 root
+    3 three three NUM NumType=Card 5 nummod
+    4 large large ADJ _ 5 amod
+    5 boughs bough NOUN Number=Plur 2 obj karman`, { 2: {} }]);
+  const q = (thing) => `1 How how ADV ${WHO} 2 advmod
+    2 many many ADJ _ 3 amod
+    3 ${thing}s ${thing} NOUN Number=Plur 6 obj karman
+    4 did do AUX ${PAST} 6 aux
+    5 Greta Greta PROPN Number=Sing 6 nsubj kartṛ
+    6 lose lose VERB ${INF} 0 root`;
+  const r = askS(q("bough"), boughs); assert.equal(r.verdict, "count"); assert.equal(r.value, "three"); assert.equal(askS(q("tree"), boughs).verdict, "open");
+});
+test("the same act in a language whose asking word is another's: a question of whom in Russian, answered by case and role", () => {
+  const told = talk([`1 Лев Лев PROPN Case=Nom|Number=Sing 2 nsubj kartṛ
+    2 встретил встретить VERB Mood=Ind|Tense=Past|VerbForm=Fin 0 root
+    3 Анну Анна PROPN Case=Acc|Number=Sing 2 obj karman`, { 2: {} }]);
+  const r = ask(`1 Кого кто PRON Case=Acc|PronType=Int 2 obj karman
+    2 встретил встретить VERB Mood=Ind|Tense=Past|VerbForm=Fin 0 root
+    3 Лев Лев PROPN Case=Nom|Number=Sing 2 nsubj kartṛ`, told); assert.equal(r.verdict, "filled"); assert.equal(r.fillers[0].words, "Анну");
+});
+test("that nothing was found is a stop that names what is missing, never 'the text does not say'", () => {
+  const r = ask(WHO_TOOK, talk([ANA, { 2: {} }])); assert.deepEqual([r.verdict, r.gap], ["open", "no_such_doing_told"]); assert.equal(ask(WHO_TOOK, []).gap, "nothing_told");
+});
