@@ -1,5 +1,5 @@
 // a connection the readings leave unmade: made-up links in no language
-import test from "node:test"; import assert from "node:assert/strict"; import fs from "node:fs"; import os from "node:os"; import path from "node:path"; import { unmadeOf, tiesOf, sayUnmade, THROUGH } from "./unmade-step.mjs";
+import test from "node:test"; import assert from "node:assert/strict"; import fs from "node:fs"; import os from "node:os"; import path from "node:path"; import { unmadeOf, tiesOf, sayUnmade, linksFromJanus, THROUGH, WORD_LAYER_GAP } from "./unmade-step.mjs";
 // two readings: one ties a to b through a doing, the other ties b to c. Nothing ties a to c.
 const links = [
   { doc: "d1", karaka: [{ arg: "a", head: "v1", role: "kartṛ" }, { arg: "b", head: "v1", role: "karman" }] },
@@ -62,6 +62,24 @@ test("on a log: one entry resting on every reading it read; asked again it adds 
     assert.equal((await sayUnmade({ P, dir })).wrote, 0); assert.equal(mine().length, 1);
     const withReason = await sayUnmade({ P, dir, reasoned: 1, ties: { "a\u0001c": "OPEN" } }); assert.equal(withReason.wrote, 1);
     const last = mine().at(-1).body; assert.equal(last.reasons.length, 1); assert.deepEqual(last.reasons[0].licence.licences, [["carries:b"]]); assert.equal(last.reasons[0].type.type, "abductive");
+  } finally { fs.rmSync(dir, { recursive: true, force: true }); }
+});
+test("on a log: janus's own links are read before the reader's words, and the entry says which layer it read", { skip: process.env.PHAROS_LIB ? false : "PHAROS_LIB (the log library) is not handed in" }, async () => {
+  const P = await import(process.env.PHAROS_LIB.startsWith("file:") ? process.env.PHAROS_LIB : `file://${process.env.PHAROS_LIB}`), dir = fs.mkdtempSync(path.join(os.tmpdir(), "unmade-layer-"));
+  try {
+    const pan = P.open("reading", { dir, writer: "panini" }); P.weave(pan, { cell: "DEF·Figure", kind: "kind", addr: "kind:panini.link_data", body: { name: "panini.link_data", cell: "SIG·Ground" } });
+    for (const l of links) P.weave(pan, { cell: "SIG·Ground", kind: "panini.link_data", addr: `link:${l.doc}`, body: l });
+    const first = await sayUnmade({ P, dir }); assert.equal(first.unmade, 1);
+    const mine = () => P.entries(P.open("reading", { dir, writer: "looker" })).filter((e) => e.kind === "janus.unmade");
+    assert.equal(mine().at(-1).body.layer, "panini.link_data"); assert.ok(mine().at(-1).body.gaps.includes(WORD_LAYER_GAP));
+    const jan = P.open("reading", { dir, writer: "janus" }); P.weave(jan, { cell: "DEF·Figure", kind: "kind", addr: "kind:janus.link", body: { name: "janus.link", cell: "CON·Figure" } });
+    const slot = (karaka, referent) => ({ karaka, via: null, rel: null, mention: `m:${referent}`, unwritten: false, referent, basis: "anchor", open: false });
+    for (const [doc, s, a, b] of [["d1", 0, "ent:A", "ent:B"], ["d2", 1, "ent:B", "ent:C"]])
+      P.weave(jan, { cell: "CON·Figure", kind: "janus.link", addr: `link:${doc}#s${s}`, body: { doc, sentence: s, standing: "proposed", doing: { place: `${doc}#s${s}t1`, alias_key: "k", frame: "karman+kartṛ", polarity: null }, slots: [slot("kartṛ", a), slot("karman", b)], unfilled: [] } });
+    const after = await sayUnmade({ P, dir }); assert.equal(after.wrote, 1);
+    const body = mine().at(-1).body; assert.equal(body.layer, "janus.link"); assert.ok(!body.gaps.includes(WORD_LAYER_GAP));
+    assert.deepEqual(body.pairs.map((p) => p.ends), [["ent:A", "ent:C"]], "the ends are referent ids, not words");
+    assert.deepEqual(linksFromJanus([{ addr: "x", body: { doc: "d", doing: { place: "p" }, slots: [slot("kartṛ", "ent:A"), { ...slot("karman", "ent:Z"), open: true }] } }])[0].karaka.map((k) => k.arg), ["ent:A"], "an open pointing word fills no slot here");
   } finally { fs.rmSync(dir, { recursive: true, force: true }); }
 });
 test("a log with no reading of panini's: the kind is written and no pair is claimed", { skip: process.env.PHAROS_LIB ? false : "PHAROS_LIB (the log library) is not handed in" }, async () => {

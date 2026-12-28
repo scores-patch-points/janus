@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 // janus/native/organs/unmade-step.mjs — JANUS'S STEP ON THE LOG FOR A CONNECTION THE TEXTS LEAVE UNMADE. One process; it is given the log's folder and nothing else, and it loads no other part.
-// It reads panini's `panini.link_data` (the kārakas of every reading on this log: which word stands in which place of which doing) and writes one `janus.unmade` a log:
+// It reads janus's own `janus.link` (a doing with each kāraka slot filled by a REFERENT id) where the log holds it, and the reader's `panini.link_data` (which WORD stands in
+// which place of which doing) only where it does not; the entry says which layer it read, and names a gap when it was the words. It writes one `janus.unmade` a log:
 //   pairs   each two things no reading ties, where a reading ties the first to a third and another reading ties that third to the second: the bridges, how many readings say each side,
 //           and the readings themselves. NOTHING SAYS IT IS TRUE, or worth trying: only that the texts here have the two sides and not the span across them.
 //   A connection is CON·Ground: the field of connections the readings leave open, never a connection that holds (CON·Figure, `bond`).
@@ -14,10 +15,17 @@
 //   node native/organs/unmade-step.mjs <logdir>  env: PHAROS_LIB (the log library's module; no default)
 import { existsSync, realpathSync } from "node:fs"; import path from "node:path"; import { fileURLToPath, pathToFileURL } from "node:url";
 export const WRITER = "janus", KIND = "janus.unmade", CELL = "CON·Ground";
+export const WORD_LAYER_GAP = "read_from_the_reader's_words_not_from_referents";
 export const GAPS = Object.freeze(["two_beings_of_one_name_in_two_readings_are_one", "one_thing_named_twice_unread", "direction_of_a_pair_unkept", "when_a_reading_was_made_unread", "a_tie_is_not_a_cause"]);
 /** the places through which two things of one doing are tied: the doer, the done-to, the one given to, the means. Handed in, never read off the words */
 export const THROUGH = Object.freeze(["kartṛ", "karman", "sampradāna", "karaṇa"]);
 const pairKey = (a, b) => (a < b ? `${a}\u0001${b}` : `${b}\u0001${a}`);
+
+/** linksFromJanus(entries) → the links of `tiesOf`'s shape, read from `janus.link`: a doing with each kāraka slot filled by a REFERENT id (link-step.mjs). An open
+ *  pointing word fills no slot here: nothing is chosen. A referent is Penelope's loan inside ONE work, so two readings' referents are two things until somebody says
+ *  they are one — that is `standing`, and nothing in the suite writes it yet. Read this way a span across works waits on that; read from the reader's `panini.link_data`
+ *  it does not, because those args are words, which is the weaker thing and is said on the entry. */
+export const linksFromJanus = (entries) => entries.map((e) => ({ doc: e.body.doc, karaka: (e.body.slots ?? []).filter((s) => s.referent && !s.open).map((s) => ({ arg: s.referent, head: e.body.doing?.place ?? e.addr, role: s.karaka })) }));
 
 /** tiesOf({ links, through }) → { tiedIn: Map(pair → Set(readings)), seen: Map(thing → Set(readings)), heads: Set(doings) }
  *  links: [{ doc, karaka: [{ arg, head, role }] }] as panini writes them. Two args of one head, each in one of `through`, are tied in that reading.
@@ -58,18 +66,26 @@ export function unmadeOf({ links, through = THROUGH, standing = null }) {
 export async function sayUnmade({ P, dir, most = 2000, reasoned = 0, ties = null }) {
   const h = P.open("reading", { dir, writer: WRITER }), all = P.entries(h), gone = P.takenBack(all), live = all.filter((e) => !gone.has(e.id));
   if (!P.hasKind(h, KIND)) P.weave(h, { cell: "DEF·Figure", kind: "kind", addr: `kind:${KIND}`, body: { name: KIND, cell: CELL } });
-  const newest = new Map(); for (const e of live) if (e.kind === "panini.link_data" && e.by === "panini" && e.body?.doc && !(newest.get(e.body.doc)?.at > e.at)) newest.set(e.body.doc, e);
-  const from = [...newest.values()].sort((a, b) => (a.body.doc < b.body.doc ? -1 : 1));
+  // THE LAYER: janus's own links (a doing with referent ids in its slots) where the log holds them; the reader's link_data (words) only where it does not, and then the entry says so.
+  const asLink = live.filter((e) => e.kind === "janus.link" && e.by === WRITER && e.body?.doc && e.body.standing !== "withdrawn");
+  const layer = asLink.length ? "janus.link" : "panini.link_data";
+  const newest = new Map(); if (!asLink.length) for (const e of live) if (e.kind === "panini.link_data" && e.by === "panini" && e.body?.doc && !(newest.get(e.body.doc)?.at > e.at)) newest.set(e.body.doc, e);
+  const from = asLink.length ? [...asLink].sort((a, b) => (a.addr < b.addr ? -1 : 1)) : [...newest.values()].sort((a, b) => (a.body.doc < b.body.doc ? -1 : 1));
   // the beings the reader gave standing, on this same log (khora's `being` entries): every surface it was met under points at the one being, named by its plainest surface
   const standing = new Map();
   for (const e of live) { if (e.kind !== "being" || !e.body?.surface) continue; const name = String(e.body.surface).normalize("NFC").toLowerCase();
     for (const sfc of [e.body.surface, ...(e.body.surfaces ?? [])]) { const w = String(sfc).normalize("NFC").toLowerCase(); const was = standing.get(w); if (!was || was.length > name.length) standing.set(w, name); } }
   for (const e of live) if (e.kind === "being" && e.addr) standing.set(String(e.addr), String(e.body?.surface ?? e.addr).normalize("NFC").toLowerCase());
-  const x = unmadeOf({ links: from.map((e) => ({ doc: e.body.doc, karaka: e.body.karaka })), ...(standing.size ? { standing } : {}) });
+  const asKaraka = layer === "janus.link" ? linksFromJanus(from) : from.map((e) => ({ doc: e.body.doc, karaka: e.body.karaka }));
+  // a referent id is already nameless: where the links come from janus, the beings' surfaces are not used to fold anything
+  const fold = layer === "janus.link" ? null : standing.size ? standing : null;
+  const x = unmadeOf({ links: asKaraka, ...(fold ? { standing: fold } : {}) });
   const kept = x.pairs.slice(0, most);
   let reasons = null;
   if (reasoned > 0) { const { reasonOf } = await import("./unmade-reason.mjs"); reasons = kept.slice(0, reasoned).map((p) => reasonOf(p, { ties })); }
-  const body = { readings: from.length, through: [...THROUGH], beings: standing.size, standing: standing.size ? "a thing is a being the reader gave standing" : "no being on this log: every word stood as a thing", ...x.count, pairs: kept, kept: kept.length, ...(reasons ? { reasons } : {}), gaps: [...GAPS] };
+  const body = { readings: layer === "janus.link" ? new Set(from.map((e) => e.body.doc)).size : from.length, layer, through: [...THROUGH], beings: standing.size,
+    standing: layer === "janus.link" ? "a thing is a referent Penelope lent, inside one work: nothing says when two works' referents are one" : standing.size ? "a thing is a being the reader gave standing" : "no being on this log: every word stood as a thing",
+    ...x.count, pairs: kept, kept: kept.length, ...(reasons ? { reasons } : {}), gaps: [...GAPS, ...(layer === "panini.link_data" ? [WORD_LAYER_GAP] : [])] };
   const addr = `unmade:${from.length ? P.canonical(from.map((e) => e.id)).slice(0, 32) : "none"}`, of = from.map((e) => e.id);
   const prior = live.filter((e) => e.addr === addr && e.by === WRITER).at(-1);
   if (prior && P.canonical(prior.body) === P.canonical(body)) return { wrote: 0, ...x.count };
