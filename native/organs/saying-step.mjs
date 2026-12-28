@@ -147,6 +147,10 @@ export async function fold({ dir, stage, saying = null }) {
         P.weave(h, { cell: KINDS["janus.to_sense"], kind: "janus.to_sense", addr: `to_sense:${saying}:${createHash("sha256").update(JSON.stringify(kinds.length ? [lang, words, kinds] : [lang, words])).digest("hex").slice(0, 32)}`, of: [saying, X.record].filter(Boolean), body: { saying, record: X.record, language: lang, words, ...(kinds.length ? { kinds } : {}) } }); } }
     return;
   }
+  if (stage === "develop") { // every work on the log: its doings tied by referent (mention-links.mjs, link-step.mjs), then what is open in it is generated towards (void-step.mjs)
+    const M = await import("./mention-links.mjs"), h = P.open("reading", { dir, writer: "janus" });
+    for (const doc of new Set(P.entries(h).filter((e) => e.kind === "observation" && e.body.doc).map((e) => e.body.doc))) M.depositLinks({ P, dir, doc }, M.linksOf(M.layerOf(P, h, doc)));
+    (await import("./link-step.mjs")).relateDoings({ P, dir }); (await import("./void-step.mjs")).sayVoids({ P, dir }); return; }
   if (stage === "links") { const { foldLinks } = await import("./link-fold.mjs"); foldLinks({ P, dir }); return; } // `dir` here is the folder the reader's own front door writes its read to (the instance's log)
   if (stage === "empty") { const { sayEmpty } = await import("./empty-step.mjs"); sayEmpty({ P, dir }); return; } // which slots of a doing hold nothing, how surprising that is and the chance the reader missed it: janus.empty, from khôra's observation and panini.owed, panini.missed
   if (stage === "left-open") { const { sayOwed } = await import("./owed-step.mjs"); sayOwed({ P, dir }); return; } // where each saying asks and what each telling fills: janus.owed, from khôra's observation and Penelope's intent
@@ -163,6 +167,7 @@ export const STAGES = Object.freeze([
   { stage: "answer", needs: ["janus.segment", "penelope.took-back", "penelope.earlier"], waits: ["janus.to_sense"] },
   { stage: "rivals", needs: ["janus.answer", "reader.rivals"], waits: ["janus.to_sense"], optional: "a change of language is not noticed:" },
   { stage: "links", needs: ["penelope.say"], front: true },
+  { stage: "develop", needs: ["janus.segment", "penelope.referents"], optional: "what is left open is not generated towards:" }, // void-step.mjs
   { stage: "empty", needs: ["reader.owed"], optional: "what a doing usually has, and what is missing here, is not written:" },
   { stage: "left-open", needs: ["penelope.notes"], optional: "what a saying leaves open is not written:" },
 ]);
