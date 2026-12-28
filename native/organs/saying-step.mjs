@@ -9,6 +9,8 @@
 //   answer     what was asked is answered from what was said (follows.mjs). Where working a sum needs what the dictionary says of a word, janus writes one ask for all the words
 //              it lacks, `janus.to_sense { saying, record, language, words }`, and stops with nothing written from them; the reader, whose dictionary it is, answers with
 //              `panini.senses { ask, language, senses }`; the instance starts this stage again and it goes on from the log, until every word it looks up is there
+//   rivals     where khôra was startled by a change of language and the reader read the sentence under each language (`reading`), what follows under each: `janus.rivals`
+//              (rivals.mjs). Which reading to take is not settled here
 //   links      the reader's link data on the log (`panini.link_data`, by writer panini) is folded into janus's karaka, binding and identity entries (link-gate.mjs)
 //   empty      for every reading on the log that panini has said what its doings usually have (`panini.owed`, `panini.missed`), the slots that hold nothing, how surprising
 //              that is and the chance the reader missed something there: `janus.empty` (empty-step.mjs). No kind and no verdict
@@ -133,12 +135,13 @@ export async function fold({ dir, stage, saying = null }) {
   if (stage === "segment") { const h = openJanus(dir, LOG), language = languageOf(P, h, saying), I = await instruments(language), report = reportOf(I.cues);
     tablesOff(P, h); segment(h, { reportFor: (lang) => (lang === language ? report : null) }); wordClauses(P, h); return; }
   if (stage === "reason") { const h = openJanus(dir, LOG), language = languageOf(P, h, saying), I = await instruments(language); reasonStage(P, h, saying, I, language); return; }
-  if (stage === "answer") {
+  if (stage === "answer" || stage === "rivals") { // `rivals`: what follows under each other reading of a startling passage (rivals.mjs), by the same instruments and dictionary
     const h = openJanus(dir, LOG), language = languageOf(P, h, saying), I = await instruments(language), D = sensesOff(P, h, language); tablesOff(P, h);
     if (D.refused) noteInstruments(P, h, language, [...I.gaps, D.refused]); // with no dictionary no sum is worked, and the reply carries why
     // the English side of the dictionary too: what an idiom of another language is translated by (clock.mjs)
     const E = language === "eng" ? D : sensesOff(P, h, "eng"), known = D.known ? () => { D.known(); E.known?.(); } : null;
-    try { await answer(openJanus(dir, LOG), { P, engines: I.engines, answers: D.answers ?? null, english: E.answers ?? null, known, cues: I.cues }); }
+    const run = stage === "answer" ? answer : (await import("./rivals.mjs")).reasonRivals;
+    try { await run(openJanus(dir, LOG), { P, saying, engines: I.engines, answers: D.answers ?? null, english: E.answers ?? null, known, cues: I.cues }); }
     catch (e) { if (!e?.pending) throw e; declare(P, h);
       for (const [lang, X] of new Map([[language, D], ["eng", E]])) { const words = [...X.lacking].sort(), kinds = [...X.unkinded ?? []].sort(); if (!words.length && !kinds.length) continue;
         P.weave(h, { cell: KINDS["janus.to_sense"], kind: "janus.to_sense", addr: `to_sense:${saying}:${createHash("sha256").update(JSON.stringify(kinds.length ? [lang, words, kinds] : [lang, words])).digest("hex").slice(0, 32)}`, of: [saying, X.record].filter(Boolean), body: { saying, record: X.record, language: lang, words, ...(kinds.length ? { kinds } : {}) } }); } }
@@ -158,6 +161,7 @@ export const STAGES = Object.freeze([
   { stage: "segment", needs: ["janus.open", "khora.perceive", "penelope.notes"] },
   { stage: "reason", needs: ["reader.read"], optional: "the open readings of a statement are not written:" },
   { stage: "answer", needs: ["janus.segment", "penelope.took-back", "penelope.earlier"], waits: ["janus.to_sense"] },
+  { stage: "rivals", needs: ["janus.answer", "reader.rivals"], waits: ["janus.to_sense"], optional: "a change of language is not noticed:" },
   { stage: "links", needs: ["penelope.say"], front: true },
   { stage: "empty", needs: ["reader.owed"], optional: "what a doing usually has, and what is missing here, is not written:" },
   { stage: "left-open", needs: ["penelope.notes"], optional: "what a saying leaves open is not written:" },
