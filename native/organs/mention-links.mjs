@@ -8,6 +8,9 @@
 //               Penelope's. Janus's own step (relate-mentions.mjs) asks for none; asked-cut.mjs takes one with an ask.
 //   person      first and second person: one being per person and number in a document. TYPED GAP: who is speaking is not tracked.
 // A rung's dials are the caller's (declared there with their provenance); none is set here.
+// ── tharp: who else touches what this file does (written by elinor/tharp.mjs; do not edit) ──
+// reads  khora.sentence; written by: khora/spine/record.mjs
+// ── /tharp ──
 import { createHash } from "node:crypto";
 
 export const WRITER = "janus";
