@@ -1,0 +1,82 @@
+{
+ "config": {
+  "hyperlexicon": "./data/hyperlexicon",
+  "door": "http://127.0.0.1:11460"
+ },
+ "env": {
+  "KHORA_JANUS_HOME": "{here}",
+  "JANUS_ALIASES": "file://{here}/native/organs/aliases.mjs",
+  "HL_DOOR": "{config:door}"
+ },
+ "data": [
+  {
+   "repo": "scores-patch-points/elinor",
+   "tag": "data-2026-12-22",
+   "file": "hyperlexicon-v2.tar.zst",
+   "sha256": "24199bd2fa016c57429cb2ee403652d637b4ef801c4859e13e37540e1e598b8d",
+   "to": "hyperlexicon"
+  }
+ ],
+ "install": [
+  {
+   "name": "layer",
+   "run": "instance/layer.mjs",
+   "needs": [
+    "words-to-compare"
+   ],
+   "makes": [
+    "layer"
+   ]
+  }
+ ],
+ "start": [
+  {
+   "name": "hyperlexicon",
+   "does": "every word's uses and givers",
+   "run": "instance/start-door.mjs",
+   "needs": [
+    "words"
+   ],
+   "makes": [
+    "dictionary-door"
+   ]
+  },
+  {
+   "name": "janus",
+   "does": "relates",
+   "run": "instance/start.mjs",
+   "needs": [
+    "sentence"
+   ]
+  }
+ ],
+ "saying": {
+  "name": "janus",
+  "file": "native/organs/saying-step.mjs",
+  "given": [
+   "KHORA_PRIORS_DIR"
+  ],
+  "shell": [
+   "MATH_DOOR",
+   "ELINOR_PYTHON",
+   "ELINOR_PY_MODULES"
+  ],
+  "env": {
+   "HYPERLEXICON_BIN": "{config:hyperlexicon}",
+   "JANUS_KEEP": "{run}/derived"
+  }
+ },
+ "door": {
+  "gaps": {
+   "log": "janus.phb",
+   "kind": "janus.instruments"
+  }
+ },
+ "offers": {
+  "hyperlexicon.asked": "native/organs/hyperlexicon/asked-step.mjs",
+  "claims.asked": "native/organs/asked-cut.mjs"
+ },
+ "tests": [
+  "native"
+ ]
+}
