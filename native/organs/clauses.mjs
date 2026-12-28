@@ -142,7 +142,7 @@ export function currentClauses(entries) {
 }
 
 // only a statement a person made is asserted: a question asks, and the system's own saying is no new evidence for what it repeats (it would only be hearing itself)
-const entryFor = (o, rec, i, c, j, joins, prior = null) => {
+export const entryFor = (o, rec, i, c, j, joins, prior = null) => {
   const own = o.body.source === "chat", act = o.body.act ?? "statement", barred = own ? { gap: "own_saying" } : act !== "statement" ? { gap: "not_a_statement", act } : null;
   return { cell: "SEG·Figure", kind: "clause", addr: `clause:${o.id}:${i}:${j}`, of: [o.id, ...joins, ...(prior ? [prior.id] : [])], body: { observation: o.id, source: o.body.source, ...(o.body.doc ? { doc: o.body.doc, sentences: o.body.records.length } : {}), language: rec.language, record: i, act, ...c, ...(barred ? { asserted: false, gaps: [...c.gaps, barred] } : {}) } };
 };
