@@ -23,11 +23,13 @@
 // for a language with no received table of connectives; JANUS_KEEP (a folder) keeps a derived one. MATH_DOOR, or ELINOR_PYTHON with ELINOR_PY_MODULES, for a second engine.
 // No dictionary and no reader of one is handed in: what a word means reaches janus as the reader's answer on the log, and each such use of the dictionary stands there.
 import fs from "node:fs"; import path from "node:path"; import zlib from "node:zlib"; import readline from "node:readline"; import { spawn } from "node:child_process"; import { createRequire } from "node:module"; import { createHash } from "node:crypto"; import { fileURLToPath, pathToFileURL } from "node:url";
-import { segment, openJanus, tablesOff } from "./clauses.mjs"; import { answer } from "./follows.mjs"; import { mathjsInstrument, doorInstrument } from "./instruments.mjs"; import { cueTable } from "./reasoning-flow.js"; import { worded } from "./aliases.mjs";
+import { segment, openJanus, tablesOff } from "./clauses.mjs"; import { answer } from "./follows.mjs"; import { mathjsInstrument, doorInstrument } from "./instruments.mjs"; import { cueTable, flow as reasoningFlow, trailsFromCredits } from "./reasoning-flow.js"; import { worded } from "./aliases.mjs";
 const HERE = path.dirname(fileURLToPath(import.meta.url)), own = (...p) => path.join(HERE, "..", ...p), LOG = "khora";
-export const KINDS = Object.freeze({ "janus.worded": "SIG·Figure", "janus.instruments": "INS·Ground", "janus.to_sense": "DEF·Ground" });
+export const KINDS = Object.freeze({ "janus.worded": "SIG·Figure", "janus.instruments": "INS·Ground", "janus.to_sense": "DEF·Ground", "reason-paths": "SYN·Figure", "reason-slot": "SEG·Ground" });
+const REASON_STATUS = Object.freeze({ openSlot: Object.freeze({ cell: "SIG·Ground", op: "SIG", grain: "Ground" }) });
 const lib = () => { if (!process.env.PHAROS_LIB) throw new Error("set PHAROS_LIB to the log library's module: janus holds no log library of its own"); return import(process.env.PHAROS_LIB.startsWith("file:") ? process.env.PHAROS_LIB : pathToFileURL(path.resolve(process.env.PHAROS_LIB)).href); };
 const declare = (P, h) => { for (const [name, cell] of Object.entries(KINDS)) if (!P.hasKind(h, name)) P.weave(h, { cell: "DEF·Figure", kind: "kind", addr: `kind:${name}`, body: { name, cell } }); };
+const reportOf = (cues) => { if (!cues?.attitudes) return null; const s = new Set(); for (const [w, senses] of cues.attitudes) if ((senses ?? []).includes("report")) s.add(String(w).toLowerCase()); return s; };
 
 // THE INSTRUMENTS, made once for each language in this process (they hold no saying: an engine, a table). What is missing is a gap, said in order.
 const made = new Map();
@@ -91,12 +93,46 @@ function sensesOff(P, h, language) {
   return { answers, known, lacking, unkinded, record };
 }
 
+/** reason: for each sentence of the saying, the composed path of least surprise (`reason-paths`, SYN·Figure) and each cue it left tied, with its candidate readings
+ *  (`reason-slot`, SEG·Ground), from the reader's own records and the competency Penelope's credits and standings put on the log. Re-run adds nothing. */
+function reasonStage(P, h, saying, I, language) {
+  const all = P.entries(h), reads = all.filter((e) => e.kind === "panini.sentence_read" && e.body.saying === saying).sort((a, b) => a.body.n - b.body.n);
+  if (!reads.length) return;
+  declare(P, h);
+  const credits = all.filter((e) => e.kind === "reason-credit").map((e) => e.body), admitted = new Set();
+  for (const e of all) if (e.kind === "reason-standing" && e.body?.status?.cell === "EVA·Pattern") admitted.add(`${e.body.route}|${e.body.head}`);
+  const trails = trailsFromCredits(credits), have = new Set(all.filter((e) => e.kind === "reason-paths").map((e) => e.addr));
+  for (const read of reads) {
+    const bytes = P.getBlob(h, read.body.records); if (!bytes) continue;
+    const records = JSON.parse(bytes.toString("utf8"));
+    records.forEach((rec, i) => {
+      const statement = `${saying}#s${read.body.n}.${i}`, addr = `reason-paths:${statement}`; if (have.has(addr)) return;
+      const f = reasoningFlow(rec, { cues: I.cues, trails, admit: (shape) => admitted.has(shape) });
+      if (!f.least || !(f.readings ?? []).length) return;
+      const path = P.weave(h, { cell: KINDS["reason-paths"], kind: "reason-paths", addr, of: [read.id], body: {
+        saying, n: read.body.n, record: i, statement, language, status: f.least.status, surprise: f.least.surprise, margin: f.margin ?? null, ties: f.ties, show: f.least.show,
+        readings: (f.least.readings ?? []).map((r) => ({ id: r.id, kind: r.kind, row: r.row, organ: r.organ, shape: r.shape, consumes: r.consumes, holes: r.holes })),
+        tied: (f.tied ?? []).map((c) => ({ cue: c.cue, kind: c.kind })), unclaimed: (f.unclaimed ?? []).map((u) => ({ kind: u.kind, status: u.status })) } });
+      const seen = new Set();
+      for (const c of f.tied ?? []) {
+        const cands = (f.readings ?? []).filter((r) => r.consumes.includes(c.cue)), key = cands.map((r) => r.id).sort().join(" ");
+        if (seen.has(key)) continue; seen.add(key);
+        P.weave(h, { cell: KINDS["reason-slot"], kind: "reason-slot", addr: `reason-slot:${statement}:${c.cue}`, of: [path.id], body: {
+          saying, n: read.body.n, record: i, statement, cue: c.cue, cueKind: c.kind, question: "which reading of this cue", slot: `${statement}#${c.cue}`, cursor: statement, giver: "janus reasoning-flow.js",
+          candidates: [...cands.map((r) => ({ value: r.kind, via: r.id, features: { shape: r.shape } })), { value: "idle", via: null, features: { cueKind: c.kind } }], status: REASON_STATUS.openSlot } });
+      }
+    });
+  }
+}
+
 /** fold({ dir, stage, saying }): one stage on the log at `dir` */
 export async function fold({ dir, stage, saying = null }) {
   if (!dir) throw new Error("no log folder named"); dir = path.resolve(dir); const P = await lib();
   if (stage === "open") { const h = openJanus(dir, LOG), language = languageOf(P, h); noteInstruments(P, h, language, (await instruments(language)).gaps);
     wordClauses(P, h); return; } // a talk begun before this step existed: its clauses get their reading with words now
-  if (stage === "segment") { const h = openJanus(dir, LOG); tablesOff(P, h); segment(h); wordClauses(P, h); return; }
+  if (stage === "segment") { const h = openJanus(dir, LOG), language = languageOf(P, h, saying), I = await instruments(language), report = reportOf(I.cues);
+    tablesOff(P, h); segment(h, { reportFor: (lang) => (lang === language ? report : null) }); wordClauses(P, h); return; }
+  if (stage === "reason") { const h = openJanus(dir, LOG), language = languageOf(P, h, saying), I = await instruments(language); reasonStage(P, h, saying, I, language); return; }
   if (stage === "answer") {
     const h = openJanus(dir, LOG), language = languageOf(P, h, saying), I = await instruments(language), D = sensesOff(P, h, language); tablesOff(P, h);
     if (D.refused) noteInstruments(P, h, language, [...I.gaps, D.refused]); // with no dictionary no sum is worked, and the reply carries why
@@ -120,6 +156,7 @@ export async function fold({ dir, stage, saying = null }) {
 export const STAGES = Object.freeze([
   { stage: "open", needs: [] },
   { stage: "segment", needs: ["janus.open", "khora.perceive", "penelope.notes"] },
+  { stage: "reason", needs: ["reader.read"], optional: "the open readings of a statement are not written:" },
   { stage: "answer", needs: ["janus.segment", "penelope.took-back", "penelope.earlier"], waits: ["janus.to_sense"] },
   { stage: "links", needs: ["penelope.say"], front: true },
   { stage: "empty", needs: ["reader.owed"], optional: "what a doing usually has, and what is missing here, is not written:" },
