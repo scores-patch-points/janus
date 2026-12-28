@@ -126,7 +126,7 @@ export const STAGES = Object.freeze([
   { stage: "left-open", needs: ["penelope.notes"], optional: "what a saying leaves open is not written:" },
 ]);
 async function watch() {
-  const at = process.env.PHAROS_LIB.startsWith("file:") ? process.env.PHAROS_LIB : pathToFileURL(path.resolve(process.env.PHAROS_LIB)).href, P = await lib(), { tend } = await import(new URL("./tend.mjs", at).href);
+  const P = await lib(), { tend } = P;
   let over = false; process.stdin.resume(); process.stdin.on("end", () => { over = true; });
   const dir = path.resolve(process.argv[3]);
   await tend({ P, dir, front: process.argv[4] ? path.resolve(process.argv[4]) : dir, part: "janus", stages: STAGES, answeredBy: { "janus.to_sense": "panini.senses" }, fold, stop: () => over }); process.exit(0);
