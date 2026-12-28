@@ -148,7 +148,9 @@ export async function fold({ dir, stage, saying = null }) {
     return;
   }
   if (stage === "develop") { // every work on the log: its doings tied by referent (link-step.mjs), then what is open in it is generated towards (void-step.mjs)
-    (await import("./link-step.mjs")).relateDoings({ P, dir }); (await import("./void-step.mjs")).sayVoids({ P, dir }); return; }
+    (await import("./link-step.mjs")).relateDoings({ P, dir });
+    const all = P.entries(P.open("reading", { dir, writer: "janus" })), reads = new Set(all.filter((e) => e.kind === "panini.sentence_read" && e.body.saying === saying).map((e) => e.id)), held = new Set(all.filter((e) => e.kind === "held_text" && (e.of ?? []).some((id) => reads.has(id))).map((e) => e.id));
+    (await import("./void-step.mjs")).sayVoids({ P, dir, only: new Set(all.filter((e) => e.kind === "observation" && held.has(e.body.held)).map((e) => e.body.doc)) }); return; }
   if (stage === "links") { const { foldLinks } = await import("./link-fold.mjs"); foldLinks({ P, dir }); return; } // `dir` here is the folder the reader's own front door writes its read to (the instance's log)
   if (stage === "empty") { const { sayEmpty } = await import("./empty-step.mjs"); sayEmpty({ P, dir }); return; } // which slots of a doing hold nothing, how surprising that is and the chance the reader missed it: janus.empty, from khôra's observation and panini.owed, panini.missed
   if (stage === "left-open") { const { sayOwed } = await import("./owed-step.mjs"); sayOwed({ P, dir }); return; } // where each saying asks and what each telling fills: janus.owed, from khôra's observation and Penelope's intent
