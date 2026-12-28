@@ -16,6 +16,9 @@
 import { existsSync, realpathSync } from "node:fs"; import path from "node:path"; import { fileURLToPath, pathToFileURL } from "node:url";
 export const WRITER = "janus", KIND = "janus.unmade", CELL = "CON·Ground";
 export const WORD_LAYER_GAP = "read_from_the_reader's_words_not_from_referents";
+/** the one kind janus reads for cross-work identity, and never writes: Penelope says which per-work referents are one thing ({ one, referents: [...] }). Without it a span cannot cross works. */
+export const STANDING_KIND = "penelope.standing";
+export const NO_STANDING_GAP = "no_penelope.standing_on_this_log_so_no_span_crosses_works";
 export const GAPS = Object.freeze(["two_beings_of_one_name_in_two_readings_are_one", "one_thing_named_twice_unread", "direction_of_a_pair_unkept", "when_a_reading_was_made_unread", "a_tie_is_not_a_cause"]);
 /** the places through which two things of one doing are tied: the doer, the done-to, the one given to, the means. Handed in, never read off the words */
 export const THROUGH = Object.freeze(["kartṛ", "karman", "sampradāna", "karaṇa"]);
@@ -76,16 +79,25 @@ export async function sayUnmade({ P, dir, most = 2000, reasoned = 0, ties = null
   for (const e of live) { if (e.kind !== "being" || !e.body?.surface) continue; const name = String(e.body.surface).normalize("NFC").toLowerCase();
     for (const sfc of [e.body.surface, ...(e.body.surfaces ?? [])]) { const w = String(sfc).normalize("NFC").toLowerCase(); const was = standing.get(w); if (!was || was.length > name.length) standing.set(w, name); } }
   for (const e of live) if (e.kind === "being" && e.addr) standing.set(String(e.addr), String(e.body?.surface ?? e.addr).normalize("NFC").toLowerCase());
+  // WHO SAYS TWO WORKS' REFERENTS ARE ONE THING: Penelope, on this same log, and nobody else. A referent is lent inside ONE work, so without her saying so no span
+  // can cross works and the count is honestly zero. Her entry is `penelope.standing`: body.one is the one thing, body.referents are the per-work referents it stands for.
+  // janus only READS it. Same kind, same referent and same word are three different things: her entry is the second, and neither of the others stands in for it.
+  const said = new Map();
+  for (const e of live) { if (e.kind !== STANDING_KIND || e.by !== "penelope" || !e.body?.one) continue;
+    for (const r of e.body.referents ?? []) said.set(String(r), String(e.body.one)); }
   const asKaraka = layer === "janus.link" ? linksFromJanus(from) : from.map((e) => ({ doc: e.body.doc, karaka: e.body.karaka }));
-  // a referent id is already nameless: where the links come from janus, the beings' surfaces are not used to fold anything
-  const fold = layer === "janus.link" ? null : standing.size ? standing : null;
+  // a referent id is already nameless: where the links come from janus, the beings' surfaces fold nothing, and only Penelope's standing may
+  // on the words, standing is a GATE: a word the reader gave no being is no end of a span. On the referents it is a FOLD only: every referent already stands, and her
+  // word folds two of them into one; a referent she has not spoken of stands as itself, inside its own work.
+  const fold = layer === "janus.link" ? (said.size ? { get: (r) => said.get(r) ?? r } : null) : standing.size ? standing : null;
   const x = unmadeOf({ links: asKaraka, ...(fold ? { standing: fold } : {}) });
   const kept = x.pairs.slice(0, most);
   let reasons = null;
   if (reasoned > 0) { const { reasonOf } = await import("./unmade-reason.mjs"); reasons = kept.slice(0, reasoned).map((p) => reasonOf(p, { ties })); }
-  const body = { readings: layer === "janus.link" ? new Set(from.map((e) => e.body.doc)).size : from.length, layer, through: [...THROUGH], beings: standing.size,
-    standing: layer === "janus.link" ? "a thing is a referent Penelope lent, inside one work: nothing says when two works' referents are one" : standing.size ? "a thing is a being the reader gave standing" : "no being on this log: every word stood as a thing",
-    ...x.count, pairs: kept, kept: kept.length, ...(reasons ? { reasons } : {}), gaps: [...GAPS, ...(layer === "panini.link_data" ? [WORD_LAYER_GAP] : [])] };
+  const body = { readings: layer === "janus.link" ? new Set(from.map((e) => e.body.doc)).size : from.length, layer, through: [...THROUGH], beings: standing.size, said: said.size,
+    standing: layer === "janus.link" ? (said.size ? `a thing is a referent Penelope lent inside one work, folded where her ${STANDING_KIND} says two works' referents are one` : `a thing is a referent Penelope lent, inside one work: no ${STANDING_KIND} on this log, so no span crosses works`) : standing.size ? "a thing is a being the reader gave standing" : "no being on this log: every word stood as a thing",
+    ...x.count, pairs: kept, kept: kept.length, ...(reasons ? { reasons } : {}),
+    gaps: [...GAPS, ...(layer === "panini.link_data" ? [WORD_LAYER_GAP] : []), ...(layer === "janus.link" && !said.size ? [NO_STANDING_GAP] : [])] };
   const addr = `unmade:${from.length ? P.canonical(from.map((e) => e.id)).slice(0, 32) : "none"}`, of = from.map((e) => e.id);
   const prior = live.filter((e) => e.addr === addr && e.by === WRITER).at(-1);
   if (prior && P.canonical(prior.body) === P.canonical(body)) return { wrote: 0, ...x.count };
