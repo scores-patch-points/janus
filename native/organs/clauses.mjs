@@ -4,6 +4,7 @@
 //   support-aux   which auxiliaries only carry tense, needed only when a clause is carried by a helper: missing there, it is a refusal
 //   mood-marking  without it a clause with no mood anywhere on it is not asserted, and says that is unmeasured
 //   helper-mood   without it a clause carried by a helper with no mood is not asserted, and says that is unmeasured
+import { createHash } from "node:crypto";
 import { referentIds } from "./referents.mjs";
 import { worded, writeClause, keyDigest } from "./aliases.mjs";
 import { joinOf, joinsOf } from "./reasoning-flow.js";
@@ -99,7 +100,11 @@ export function clausesOf(m, language, { report = null, act = "statement" } = {}
     };
     const written = (t) => JSON.stringify([t.lemma, t.upos, t.feats, t.markers, t.children.map((c) => `${c.role}>${written(c.node)}`).sort()]);
     const identity = { tense: feat(carrier, "Tense"), tree: tree(pred, null) };
-    const key = JSON.stringify([identity.tense, written(identity.tree)]);
+    // each level of that writing quotes the one under it again, so a very deep claim outgrows the longest string there can be. Only then, the same tree is written as
+    // digests; every key that could be written before is written as before.
+    const digested = (t) => createHash("sha256").update(JSON.stringify([t.lemma, t.upos, t.feats, t.markers, t.children.map((c) => `${c.role}>${digested(c.node)}`).sort()])).digest("hex");
+    let body; try { body = written(identity.tree); } catch (e) { if (!(e instanceof RangeError)) throw e; body = `deep:${digested(identity.tree)}`; }
+    const key = JSON.stringify([identity.tense, body]);
     const isAssertive = relation === "root" || (relation === "conj" && underRoot) || reportedBySpeaker;
     // in a language that never writes the indicative, a predicate with no mood on it or its helpers and not marked non-finite is taken as stated, and says it
     // was assumed (assertion_assumed): a command written without a mood mark is not told apart here
