@@ -46,6 +46,15 @@ const isDoing = (g, a) => (CLAUSAL.has(base(a.rel)) && !namedThere(g, a)) || (ba
 const spanOf = (g, k, role, acc = new Set()) => { acc.add(k); for (const a of g.kids(k)) if (!acc.has(a.to) && !(role !== "hetu" && role !== "prayojana" && ["kāla", "adhikaraṇa"].includes(a.karaka) && a.karaka !== role && base(a.rel) !== "nummod")) spanOf(g, a.to, role, acc); return acc; };
 const roleOf = (a) => a.karaka ?? a.panini ?? base(a.rel);
 const cased = (g, k) => g.marks(k).filter((x) => base(x.rel) === "case").map((x) => lo(x.lemma)).sort();
+/** kindAsked(meaning) → the key of the thing whose KIND is asked after, or null. "What is a goat?" and "what are wugs?" ask after the kind; "who is a goat?" after the ones that are one.
+ *  Read off the reader's marks only: an asking pronoun that asks after no person (Animacy=Nhum), tied by the subject arc to a noun under an indefinite article, or bare and plural. */
+export function kindAsked(m) {
+  const nodes = m?.nodes ?? [], node = new Map(nodes.map((n) => [n.key, n])), thing = new Set([...nodes, ...(m?.markers ?? [])].filter((x) => String(feat(x, "PronType") ?? "").split(",").includes("Int") && feat(x, "Animacy") === "Nhum").map((x) => x.key));
+  if (!thing.size) return null;
+  const aKind = (k) => { const n = node.get(k); if (n?.upos !== "NOUN") return false; const det = (m.markers ?? []).filter((x) => x.attachedTo === k && String(x.rel).split(":")[0] === "det"); return det.some((d) => feat(d, "Definite") === "Ind") || (!det.length && feat(n, "Number") === "Plur"); };
+  for (const a of m.arcs ?? []) { if (!(a.karaka === "kartṛ" || String(a.rel).split(":")[0] === "nsubj")) continue; const k = thing.has(a.to) ? a.from : thing.has(a.from) ? a.to : null; if (k != null && aKind(k)) return k; }
+  return null;
+}
 const marked = (x, v) => String(feat(x, "PronType") ?? "").split(",").includes(v);
 /** the words that ask, in a saying that asks: marked as asking, or marked relative and hanging straight on what is asked, where none is marked as asking (owed-step.mjs reads it so too: the reader gives the asking word either way). One inside a clause that only hangs on the asked one
  *  ("when she fell", "that she took") does not ask: it is looked at only where no other does, and then only in a clause that is itself what is said or wanted ("who do you think took it?") */
@@ -59,6 +68,8 @@ function moods(g, k, cues, support) {
 }
 
 export function openPlace({ meaning, polarity, told, whomAt = () => null, cues = null, whenOf, support = null }) {
+  // a kind asked after is not an open place among the things told of: those that are of the kind do not say what the kind is
+  if (kindAsked(meaning)) return { verdict: "open" };
   if (!meaning) return { verdict: "open", gap: "nothing_read" };
   const Q = graph(meaning), T = told.map((t) => ({ ...t, g: t.g ?? (t.g = graph(t.meaning)) })), rests = new Set(); if (!Q.head) return { verdict: "open", gap: "no_head" };
   const asking = askingIn(Q).filter((x) => !(x.attachedTo === Q.head && ["AUX", "PART"].includes(x.upos))); // an asking word that only helps the doing asks whether, and opens no place if (asking.length > 1) return { verdict: "open", gap: "asks_of_two_places" };
