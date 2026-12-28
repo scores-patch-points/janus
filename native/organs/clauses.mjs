@@ -40,13 +40,16 @@ const CORE = new Set(["kartṛ", "karman", "sampradāna"]);
 const CORE_ARGUMENT = new Set(["nsubj", "obj", "iobj"]);
 const kind = (rel) => String(rel).split(":")[0];
 const feat = (x, name) => x?.feats?.find((f) => f.name === name)?.value ?? null;
+const low = (s) => String(s ?? "").toLowerCase();
 const negative = (x) => feat(x, "Polarity") === "Neg" || feat(x, "PronType") === "Neg";
 // a discourse element ("No, ...", "Yes, ...") answers something said before; it is not this clause's own negation (UD: discourse)
 const own = (rel) => kind(rel) !== "discourse";
 const verbal = (n) => n.upos === "VERB" || n.upos === "AUX";
 
-/** clausesOf(meaning) -> [{ meaning, key, polarity, asserted, relation, gaps }] — one for the main clause, each coordinated clause and each embedded one. */
-export function clausesOf(m, language) {
+/** clausesOf(meaning, language, { report, act }) -> [{ meaning, key, polarity, asserted, relation, gaps }] — one for the main clause, each coordinated
+ *  clause and each embedded one. `report`: the verbs that report speech, from the language's own cue prior; a content clause (`ccomp`) of one of them whose
+ *  speaker is the asker (Person=1) in a statement is what the asker told, and stands asserted; any other report stays embedded, said by someone. */
+export function clausesOf(m, language, { report = null, act = "statement" } = {}) {
   const node = new Map(m.nodes.map((n) => [n.key, n])), marker = new Map(m.markers.map((x) => [x.key, x]));
   const out = (k) => m.arcs.filter((a) => a.from === k);
   const root = m.arcs.find((a) => !a.from && kind(a.rel) === "root");
@@ -60,6 +63,9 @@ export function clausesOf(m, language) {
 
   return found.map(({ pred, relation, underRoot }) => {
     const head = node.get(pred), gaps = [];
+    const pArc = m.arcs.find((a) => a.to === pred && a.from != null && ["ccomp", "parataxis"].includes(kind(a.rel))), pNode = pArc ? node.get(pArc.from) : null;
+    const pSubjArc = pArc ? m.arcs.find((a) => a.from === pArc.from && a.to != null && (a.karaka === "kartṛ" || kind(a.rel) === "nsubj")) : null, pSubj = pSubjArc ? node.get(pSubjArc.to) : null;
+    const reportedBySpeaker = relation === "ccomp" && act === "statement" && !!report?.has(low(pNode?.lemma)) && feat(pSubj, "Person") === "1";
     const marks = (n) => n.markers.map((k) => marker.get(k)).filter(Boolean);
     const headMarks = marks(head);
     // the word carrying tense and mood: the predicate when finite, else its first finite auxiliary or copula
@@ -94,7 +100,7 @@ export function clausesOf(m, language) {
     const written = (t) => JSON.stringify([t.lemma, t.upos, t.feats, t.markers, t.children.map((c) => `${c.role}>${written(c.node)}`).sort()]);
     const identity = { tense: feat(carrier, "Tense"), tree: tree(pred, null) };
     const key = JSON.stringify([identity.tense, written(identity.tree)]);
-    const isAssertive = relation === "root" || (relation === "conj" && underRoot);
+    const isAssertive = relation === "root" || (relation === "conj" && underRoot) || reportedBySpeaker;
     // in a language that never writes the indicative, a predicate with no mood on it or its helpers and not marked non-finite is taken as stated, and says it
     // was assumed (assertion_assumed): a command written without a mood mark is not told apart here
     const helpers = headMarks.filter((x) => ["aux", "cop"].includes(kind(x.rel)));
@@ -149,24 +155,24 @@ const put = (h, o, { body, ...entry }, prior = null) => writeClause(P, h, body, 
 const meant = (rec) => rec.taken?.meaning ?? rec.meaning;
 
 /** segment(h) -> clause entries written for every observation not yet cut. */
-export function segment(h, { refer = null, only = null } = {}) {
+export function segment(h, { refer = null, only = null, reportFor = null } = {}) {
   const all = P.entries(h), gone = P.takenBack(all), done = new Set(all.filter((e) => e.kind === "clause").map((e) => e.body.observation));
   const wrote = [];
   for (const o of all.filter((e) => e.kind === "observation" && !gone.has(e.id) && !done.has(e.id) && (!only || e.body.doc === only))) {
     // `refer` (janus referents) may write who each pronoun or name is into the meaning; the clauses then rest on the joins it used as well
-    const who = refer?.(o) ?? null;
-    o.body.records.forEach((rec, i) => clausesOf(who?.[i]?.meaning ?? meant(rec), rec.language).forEach((c, j) => wrote.push(put(h, o, entryFor(o, rec, i, c, j, who?.[i]?.of ?? [])))));
+    const who = refer?.(o) ?? null, act = o.body.act ?? "statement";
+    o.body.records.forEach((rec, i) => clausesOf(who?.[i]?.meaning ?? meant(rec), rec.language, { report: reportFor?.(rec.language) ?? null, act }).forEach((c, j) => wrote.push(put(h, o, entryFor(o, rec, i, c, j, who?.[i]?.of ?? [])))));
   }
   return wrote;
 }
 
 /** resegment(h, o, { records, refer }) -> { wrote, cut, held } — ONLY the records named are cut again (who is who has changed under them). A clause whose
  *  meaning and whose joins still stand is left as it is; the rest are superseded at the same address. */
-export function resegment(h, o, { records, refer, stands = (a, b) => a === b }) {
+export function resegment(h, o, { records, refer, stands = (a, b) => a === b, reportFor = null }) {
   const have = new Map(currentClauses(P.entries(h)).filter((e) => e.body.observation === o.id).map((e) => [e.addr, e]));
   const who = refer(o, records), wrote = []; let cut = 0, held = 0;
   for (const i of [...records].sort((a, b) => a - b)) {
-    const rec = o.body.records[i], found = clausesOf(who[i]?.meaning ?? meant(rec), rec.language), joins = who[i]?.of ?? [];
+    const rec = o.body.records[i], found = clausesOf(who[i]?.meaning ?? meant(rec), rec.language, { report: reportFor?.(rec.language) ?? null, act: o.body.act ?? "statement" }), joins = who[i]?.of ?? [];
     if (found.length !== [...have.values()].filter((e) => e.body.record === i).length) throw new Error(`record ${i} cuts into another number of clauses than before`);
     found.forEach((c, j) => {
       cut++; const prior = have.get(`clause:${o.id}:${i}:${j}`), next = entryFor(o, rec, i, c, j, joins, prior);
