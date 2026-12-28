@@ -39,10 +39,10 @@ export function develop({ works, standing = [], talk = {} }) {
   const lent = (x, giver) => one(talk[giver]?.[x.mention] ?? x.referent);
   const sentences = new Map(), links = [], asks = [];
   for (const w of works) (w.records ?? []).forEach((rec, order) => { const s = sentenceOf(w.doc, rec, order); sentences.set(`${w.doc}#${order}`, s); if (s.asking.length || s.commands) asks.push(s); });
-  const asked = new Set(asks.map((s) => `${s.doc}#${s.order}`));
+  const asked = new Set(asks.map((s) => `${s.doc}#${s.order}`)), asking_ = new Set(works.filter((w) => w.act && w.act !== "statement").map((w) => w.doc)); // what was not said as a statement tells nothing ("did it close?")
   for (const w of works) for (const l of w.links ?? []) { const at = `${l.body.doc}#${l.body.sentence}`, s = sentences.get(at); if (!s) continue;
     const key = [...s.nodes.keys()].find((k) => s.place(k) === l.body.doing.place); if (key == null) continue;
-    links.push({ id: l.id, addr: l.addr, s, key, alias: l.body.doing.alias_key, slots: l.body.slots.map((x) => ({ ...x, referent: lent(x, w.giver) })), told: !asked.has(at) }); }
+    links.push({ id: l.id, addr: l.addr, s, key, alias: l.body.doing.alias_key, slots: l.body.slots.map((x) => ({ ...x, referent: lent(x, w.giver) })), told: !asked.has(at) && !asking_.has(l.body.doc) }); }
   const linkAt = new Map(links.map((l) => [l.s.place(l.key), l]));
   const refAt = new Map(links.flatMap((l) => l.slots.map((x) => [x.mention.replace(/:[a-z]+$/, ""), x.referent])));   // regex-ok: a log address
   /** what fills a kāraka of one doing: a thing on a referent, or a doing */
@@ -89,7 +89,7 @@ export function sayVoids({ P, dir }) {
   for (const [name, cell] of Object.entries(KINDS)) if (!P.hasKind(h, name)) P.weave(h, { cell: "DEF·Figure", kind: "kind", addr: `kind:${name}`, body: { name, cell } });
   const newest = new Map(); for (const e of live) if ((e.kind === "observation" && e.by === "khora" && e.body.doc) || (e.kind === "janus.link" && e.by === WRITER)) { const k = `${e.kind}|${e.kind === "observation" ? e.body.doc : e.addr}`; if (!(newest.get(k)?.at > e.at)) newest.set(k, e); }
   const obs = [...newest.values()].filter((e) => e.kind === "observation"), lk = [...newest.values()].filter((e) => e.kind === "janus.link" && e.body.standing === "proposed");
-  const works = obs.map((o) => ({ doc: o.body.doc, giver: o.body.source, records: o.body.records, links: lk.filter((l) => l.body.doc === o.body.doc) })).sort((a, b) => (a.doc < b.doc ? -1 : 1));
+  const works = obs.map((o) => ({ doc: o.body.doc, giver: o.body.source, act: o.body.act, records: o.body.records, links: lk.filter((l) => l.body.doc === o.body.doc) })).sort((a, b) => (a.doc < b.doc ? -1 : 1));
   const talk = Object.fromEntries(live.filter((e) => e.kind === "penelope.talk_referents").sort((a, b) => (a.at < b.at ? -1 : 1)).map((e) => [e.body.source, e.body.referents])); // newest of each giver
   const out = develop({ works, standing: live.filter((e) => e.kind === "penelope.standing").map((e) => e.body), talk });
   const have = new Set(live.filter((e) => e.by === WRITER && e.kind.startsWith("janus.void")).map((e) => e.addr)), entryOf = new Map(), of = new Map(obs.map((o) => [o.body.doc, o.id])); let added = 0;

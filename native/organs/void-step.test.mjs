@@ -25,3 +25,8 @@ test("another work is gathered only by penelope.standing, never by the word", ()
   assert.ok(out.gaps.includes(NO_STANDING));
   assert.equal(develop({ works, standing: [{ one: "M", referents: ["M", "Q"] }] }).meets[0].doc, "book");
 });
+test("a sentence not said as a statement is never gathered as told", () => {
+  const t = told("w"), a = ask("w2", 0, "M");
+  const out = develop({ works: [{ doc: "w", act: "question", ...t }, { doc: "w2", records: [a.q], links: [a.l] }], standing: [{ one: "M", referents: ["M"] }] });
+  assert.equal(out.meets.length, 0);
+});
