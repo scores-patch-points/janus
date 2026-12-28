@@ -81,14 +81,14 @@ export function wordClauses(P, h) {
 // start is never mixed in. A word not there yet is noted and read as nothing said of it for the moment; known() then throws, and whoever was working with it writes nothing.
 const heardOf = new Map(); // log, record and language → { taken: the answers taken in, words: Map(word → senses) }
 function sensesOff(P, h, language) {
-  const all = P.entries(h), record = all.findLast((e) => e.kind === "instance.record")?.id ?? null, k = `${h.dir}|${record}|${language}`; if (!heardOf.has(k)) heardOf.set(k, { taken: new Set(), words: new Map() });
-  const { taken, words } = heardOf.get(k), asks = new Set(all.filter((e) => e.kind === "janus.to_sense" && e.body.record === record && e.body.language === language).map((e) => e.id)), lacking = new Set(); let refused = null;
+  const all = P.entries(h), record = all.findLast((e) => e.kind === "instance.record")?.id ?? null, k = `${h.dir}|${record}|${language}`; if (!heardOf.has(k)) heardOf.set(k, { taken: new Set(), words: new Map(), kinds: new Map() });
+  const { taken, words, kinds } = heardOf.get(k), asks = new Set(all.filter((e) => e.kind === "janus.to_sense" && e.body.record === record && e.body.language === language).map((e) => e.id)), lacking = new Set(), unkinded = new Set(); let refused = null;
   for (const e of all) { if (e.kind !== "panini.senses" || (e.by ?? e.writer) !== "panini" || !asks.has(e.body.ask)) continue; if (e.body.refused) { refused = e.body.refused; continue; } if (taken.has(e.id)) continue;
-    const b = P.getBlob(h, e.body.senses); if (!b) throw new Error("what the dictionary said is not in the log"); for (const [w, s] of Object.entries(JSON.parse(b.toString("utf8")))) words.set(w, s); taken.add(e.id); }
+    const b = P.getBlob(h, e.body.senses); if (!b) throw new Error("what the dictionary said is not in the log"); for (const [w, s] of Object.entries(JSON.parse(b.toString("utf8")))) words.set(w, s); if (e.body.kinds) { const k_ = P.getBlob(h, e.body.kinds); if (!k_) throw new Error("what the dictionary said is not in the log"); for (const [w, s] of Object.entries(JSON.parse(k_.toString("utf8")))) kinds.set(w, s); } taken.add(e.id); }
   if (refused) return { refused };
-  const answers = { get: (w) => { if (words.has(w)) return words.get(w); lacking.add(w); return []; } }; // the answers on the log, and a note of each word that is not among them
-  const known = () => { if (lacking.size) throw Object.assign(new Error("waiting for the dictionary's answer on the log"), { pending: true }); };
-  return { answers, known, lacking, record };
+  const answers = { get: (w) => { if (words.has(w)) return words.get(w); lacking.add(w); return []; }, kinds: (w) => { if (kinds.has(w)) return kinds.get(w); unkinded.add(w); return []; } }; // the answers on the log, and a note of each word that is not among them
+  const known = () => { if (lacking.size || unkinded.size) throw Object.assign(new Error("waiting for the dictionary's answer on the log"), { pending: true }); };
+  return { answers, known, lacking, unkinded, record };
 }
 
 /** fold({ dir, stage, saying }): one stage on the log at `dir` */
@@ -104,8 +104,8 @@ export async function fold({ dir, stage, saying = null }) {
     const E = language === "eng" ? D : sensesOff(P, h, "eng"), known = D.known ? () => { D.known(); E.known?.(); } : null;
     try { await answer(openJanus(dir, LOG), { P, engines: I.engines, answers: D.answers ?? null, english: E.answers ?? null, known, cues: I.cues }); }
     catch (e) { if (!e?.pending) throw e; declare(P, h);
-      for (const [lang, X] of new Map([[language, D], ["eng", E]])) { const words = [...X.lacking].sort(); if (!words.length) continue;
-        P.weave(h, { cell: KINDS["janus.to_sense"], kind: "janus.to_sense", addr: `to_sense:${saying}:${createHash("sha256").update(JSON.stringify([lang, words])).digest("hex").slice(0, 32)}`, of: [saying, X.record].filter(Boolean), body: { saying, record: X.record, language: lang, words } }); } }
+      for (const [lang, X] of new Map([[language, D], ["eng", E]])) { const words = [...X.lacking].sort(), kinds = [...X.unkinded ?? []].sort(); if (!words.length && !kinds.length) continue;
+        P.weave(h, { cell: KINDS["janus.to_sense"], kind: "janus.to_sense", addr: `to_sense:${saying}:${createHash("sha256").update(JSON.stringify(kinds.length ? [lang, words, kinds] : [lang, words])).digest("hex").slice(0, 32)}`, of: [saying, X.record].filter(Boolean), body: { saying, record: X.record, language: lang, words, ...(kinds.length ? { kinds } : {}) } }); } }
     return;
   }
   if (stage === "links") { const { foldLinks } = await import("./link-fold.mjs"); foldLinks({ P, dir }); return; } // `dir` here is the folder the reader's own front door writes its read to (the instance's log)
