@@ -3,8 +3,8 @@
 // would stand had those sentences been read so, and what this saying asks is answered from it by follows.mjs, the same as ever. Nothing of that other talk is written; what
 // is written is what followed under each, side by side. WHICH TO TAKE IS NOT SETTLED HERE: the weights are the reader's, the call is Penelope's.
 //   janus.rivals (EVA·Figure) { saying, source, startle, read_as, agrees,
-//     branches: [{ language, weight, stops: null | "no_reader" | "nothing_claimed" | "not_read", answers: [{ asked, kind: "inference" | "unanswered", body }] }] }
-//   `stops`: where reasoning under that reading ends before it starts. `agrees`: every reading that does not stop answers what was asked alike.
+//     branches: [{ language, weight, along?, without?, stops: null | "no_reader" | "nothing_claimed" | "not_read", answers: [{ asked, kind: "inference" | "unanswered", body }] }] }
+//   `along` / `without`: the other passages (startles) tried in this language with it, or left as they were read. `stops`: where reasoning under that reading ends before it starts. `agrees`: every reading that does not stop answers what was asked alike.
 // ONE THEORY AT A TIME, THROUGH THE WHOLE TALK (2026-12-29): a language still in the running for this passage and for others is tried for all of them together ("Lucas canta." and
 // "¿Canta Lucas?" are both Spanish or both Portuguese); passages it is not in the running for stay as they were read.
 // In the running is by the newest weight there is for that passage, Penelope's where she has weighed it again: what is settled in one language is not carried into another. DECLARED: Whom a pronoun in a sentence read otherwise is on is not carried over.
@@ -33,18 +33,21 @@ export async function reasonRivals(h, { P, saying, ...tools }) {
   const readOf = new Map(seen.map((o) => [o.id, (byId.get(o.body.held)?.of ?? []).find((id) => byId.get(id)?.kind === "panini.sentence_read")]));
   const now = new Set(seen.filter((o) => byId.get(readOf.get(o.id))?.body.saying === saying).map((o) => o.id));
   const out = [], sentencesOf = (x) => all.filter((e) => e.kind === "reading" && e.of?.includes(x.id) && e.body.sentences?.length), every = startles.map((x) => ({ x, readings: sentencesOf(x) }));
-  /** has it as much as RUNNING of the weight of that passage, as it is weighed now */
-  const running = (x, language) => inTheRunning(all.findLast((e) => e.kind === "penelope.language_held" && e.body.startle === x.id)?.body.weights ?? x.body.to, language);
+  /** has it as much as RUNNING of the weight of that passage, as it was heard or as it is weighed now: a talk may turn, so what was called once is still tried */
+  const running = (x, language) => inTheRunning(x.body.to, language) || inTheRunning(all.findLast((e) => e.kind === "penelope.language_held" && e.body.startle === x.id)?.body.weights ?? [], language);
+  const mayBe = (x, language) => (x.body.to.find((y) => y.language === language)?.weight ?? 0) >= 0.01, wordsOf = (x) => new Set([...new Intl.Segmenter("und", { granularity: "word" }).segment(x.body.text)].filter((w) => w.isWordLike).map((w) => w.segment.toLowerCase())), shares = (x, y) => { const a = wordsOf(x); return [...wordsOf(y)].some((w) => a.has(w)); };
   /** the other passages this language is still in the running for and was not read as: observation → its records under it */
-  const alongside = (startle, language) => { const m = new Map(); for (const { x, readings } of every) { if (x.id === startle.id || !running(x, language)) continue; const r = readings.find((y) => y.body.codec === language); if (!r) continue;
-    for (const o of seen) { if (o.body.records[0]?.language === language) continue; const y = r.body.sentences.find((z) => z.read === readOf.get(o.id)), bytes = y?.records ? P.getBlob(h, y.records) : null; if (bytes) m.set(o.id, JSON.parse(bytes.toString("utf8"))); } } return m; };
+  const alongside = (startle, language) => { const m = new Map(); m.with = new Set(); for (const { x, readings } of every) { if (x.id === startle.id || !(running(x, language) || (mayBe(x, language) && shares(x, startle)))) continue; const r = readings.find((y) => y.body.codec === language); if (!r) continue;
+    for (const o of seen) { if (o.body.records[0]?.language === language) continue; const y = r.body.sentences.find((z) => z.read === readOf.get(o.id)), bytes = y?.records ? P.getBlob(h, y.records) : null; if (bytes) { m.set(o.id, JSON.parse(bytes.toString("utf8"))); m.with.add(x.id); } } } return m; };
   for (const startle of startles) {
     const { readings } = every.find((y) => y.x.id === startle.id); if (!readings.length) continue;
     const reads = new Set(readings[0].body.sentences.map((x) => x.read)), own = seen.filter((o) => reads.has(readOf.get(o.id))); if (!own.length) continue;
     const readAs = own[0].body.records[0]?.language ?? null;
     const branches = [];
-    for (const r of readings) {
-      const b = { language: r.body.codec, weight: r.body.weight, stops: null, answers: [] }; branches.push(b); const beside = alongside(startle, r.body.codec);
+    // a language is tried with the other passages taken along, and again with them as they were read; how much each is worth is Penelope's to weigh
+    const theories = readings.flatMap((r) => { const beside = alongside(startle, r.body.codec), ids = [...beside.with]; return ids.length ? [{ r, beside, said: { along: ids } }, { r, beside: new Map(), said: { without: ids } }] : [{ r, beside, said: {} }]; });
+    for (const { r, beside, said } of theories) {
+      const b = { language: r.body.codec, weight: r.body.weight, ...said, stops: null, answers: [] }; branches.push(b);
       if (r.body.codec === readAs && !beside.size) { // the reading already reasoned over: what is on the log is its answer
         for (const q of asked(all, now)) { const a = all.findLast((e) => (e.kind === "inference" || e.kind === "unanswered") && e.body.asked === q.id); if (a) b.answers.push({ asked: q.id, kind: a.kind, body: a.body }); }
         continue; }
