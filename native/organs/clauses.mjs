@@ -59,10 +59,14 @@ export function clausesOf(m, language, { report = null, act = "statement" } = {}
   // a coordinated verb heads its own clause; a coordinated noun ("Dana and Omar") stays inside the clause it is part of
   const isClause = (a) => CLAUSAL.has(kind(a.rel)) && (kind(a.rel) !== "conj" || verbal(node.get(a.to)) || out(a.to).some((b) => b.panini === "kartṛ"));
   const found = [];
-  const walkAll = (k, relation, underRoot) => { found.push({ pred: k, relation, underRoot }); const seek = (x) => { for (const a of out(x)) { if (isClause(a)) walkAll(a.to, kind(a.rel), rootIsPred(k)); else seek(a.to); } }; seek(k); };
-  walkAll(root.to, "root", false);
+  // BESIDE: a clause set beside one that is said on its own ("…; this will shall be expressed in elections … and shall be held by secret vote") is said on its own too, and so is one
+  // coordinated with it. Until 2026-12-29 only a clause coordinated with the root was; one after a semicolon, and all that hung on it, was left as part of the root's claim.
+  // A clause set beside a verb that reports speech ("Go home, she said") is what someone said, not what the teller states: it stands only when the language's reporting verbs are known and
+  // this is not one. What is coordinated with a clause that does not stand does not stand either.
+  const walkAll = (k, relation, underRoot, beside, above) => { found.push({ pred: k, relation, underRoot, beside, above }); const seek = (x) => { for (const a of out(x)) { if (isClause(a)) { const r = kind(a.rel); walkAll(a.to, r, rootIsPred(k), x === k && (relation === "root" || beside) && (r === "conj" || (r === "parataxis" && !!report && !report.has(low(node.get(k)?.lemma)))), k); } else seek(a.to); } }; seek(k); };
+  walkAll(root.to, "root", false, false, null);
 
-  return found.map(({ pred, relation, underRoot }) => {
+  return found.map(({ pred, relation, underRoot, beside, above }) => {
     const head = node.get(pred), gaps = [];
     const pArc = m.arcs.find((a) => a.to === pred && a.from != null && ["ccomp", "parataxis"].includes(kind(a.rel))), pNode = pArc ? node.get(pArc.from) : null;
     const pSubjArc = pArc ? m.arcs.find((a) => a.from === pArc.from && a.to != null && (a.karaka === "kartṛ" || kind(a.rel) === "nsubj")) : null, pSubj = pSubjArc ? node.get(pSubjArc.to) : null;
@@ -105,7 +109,7 @@ export function clausesOf(m, language, { report = null, act = "statement" } = {}
     const digested = (t) => createHash("sha256").update(JSON.stringify([t.lemma, t.upos, t.feats, t.markers, t.children.map((c) => `${c.role}>${digested(c.node)}`).sort()])).digest("hex");
     let body; try { body = written(identity.tree); } catch (e) { if (!(e instanceof RangeError)) throw e; body = `deep:${digested(identity.tree)}`; }
     const key = JSON.stringify([identity.tense, body]);
-    const isAssertive = relation === "root" || (relation === "conj" && underRoot) || reportedBySpeaker;
+    const isAssertive = relation === "root" || (relation === "conj" && underRoot) || reportedBySpeaker || beside;
     // in a language that never writes the indicative, a predicate with no mood on it or its helpers and not marked non-finite is taken as stated, and says it
     // was assumed (assertion_assumed): a command written without a mood mark is not told apart here
     const helpers = headMarks.filter((x) => ["aux", "cop"].includes(kind(x.rel)));
@@ -115,7 +119,10 @@ export function clausesOf(m, language, { report = null, act = "statement" } = {}
     // the clause, and says it was taken as stated. A helper the table does not list is left as it was. The helper stays in the key: "shall X" is not "X".
     const bare = carrier && carrier !== head && !feat(carrier, "Mood") ? String(carrier.lemma).toLowerCase() : null;
     const helper = bare ? HELPERS?.[language]?.helpers[bare] ?? null : null;
-    const stated = helper?.hedge === false;
+    // A HEDGE DENIED THROUGH WHO OR WHAT ("No one may be compelled", "Nothing may be interpreted"): the denial is on the one spoken of, so it covers the helper: not even possibly. That states
+    // something, where "may" alone states nothing. "may not" is left as it was: the denial may be inside the hedge ("it may not rain") and nothing here tells which.
+    const deniedThroughArgument = out(pred).some((a) => CORE_ARGUMENT.has(kind(a.rel)) && (negative(node.get(a.to)) || negativeDet(a.to)));
+    const stated = helper?.hedge === false || (helper?.hedge === true && deniedThroughArgument);
     const finite = (!!carrier && feat(carrier, "Mood") === "Ind") || assumed || stated;
     if (!isAssertive) gaps.push({ gap: "embedded", relation });
     else if (assumed) gaps.push({ gap: "assertion_assumed", language });

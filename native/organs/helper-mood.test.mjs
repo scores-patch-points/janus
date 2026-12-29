@@ -55,3 +55,20 @@ test("without the table nothing is newly asserted, and it says the helper is unm
   const c = cut({ helper: ["shall", FIN] }, "eng", bare);
   assert.equal(c.asserted, false); assert.ok(gap(c, "helper_mood_unmeasured"));
 });
+// 2026-12-29: "No one may be compelled" was left unsaid as a hedge. Denied through who is spoken of, the denial covers the helper: not even possibly
+test("a hedge denied through the one spoken of states the clause; 'may not' is left as it was", () => {
+  const m = meaning({ helper: ["may", FIN] }); m.nodes[1].feats = f([["PronType", "Neg"]]);
+  const c = clausesOf(m, "eng")[0]; assert.equal(c.asserted, true); assert.equal(c.polarity, "deny"); assert.equal(gap(c, "assertion_assumed").helper, "may");
+  assert.equal(cut({ helper: ["may", FIN], not: true }).asserted, false);
+});
+// 2026-12-29: "X shall be the basis; this will shall be expressed in elections and shall be held by secret vote": what stands beside a said clause is said too
+const beside = (rel, rootLemma = "hold") => { const m = meaning({ helper: ["shall", FIN] }); m.nodes[0].lemma = rootLemma;
+  m.nodes.push({ key: "b", lemma: "express", upos: "VERB", feats: f(IND), markers: [] }, { key: "bs", lemma: "will", upos: "NOUN", feats: [], markers: [] }, { key: "c", lemma: "keep", upos: "VERB", feats: f(IND), markers: [] });
+  m.arcs.push({ from: "v", to: "b", rel, cell: null, panini: null }, { from: "b", to: "bs", rel: "nsubj", cell: null, panini: "kartṛ" }, { from: "b", to: "c", rel: "conj", cell: null, panini: null }); return m; };
+test("a clause set beside a said one is said on its own, and so is one coordinated with it, when the reporting verbs are known", () => {
+  const got = clausesOf(beside("parataxis"), "eng", { report: new Set(["say"]) }); assert.deepEqual(got.map((c) => [c.relation, c.asserted]), [["root", true], ["parataxis", true], ["conj", true]]);
+});
+test("beside a verb that reports speech, or with the reporting verbs unknown, it stays part of what was said", () => {
+  assert.deepEqual(clausesOf(beside("parataxis", "say"), "eng", { report: new Set(["say"]) }).map((c) => c.asserted), [true, false, false]);
+  assert.equal(clausesOf(beside("parataxis"), "eng")[1].asserted, false);
+});
