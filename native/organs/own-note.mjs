@@ -30,6 +30,21 @@
 // (prereg 8e1063e4, 40-subtopic subset) it denied 443 of 951 keeping 67 of 77, precision 0.081 -> 0.132,
 // above the highest of twenty deals at every k tried.
 //
+// READ THAT LAST FIGURE WITH THIS, which a peer session was right to ask for. The dealt null shuffles WHICH
+// pairs are denied, and the embedding's RANKING is itself informative, so the harder baseline is keeping its
+// own nearest N at the same survivor count:
+//     k=1  notes 508 holding 67, 0.1319    vs  top-508 by cosine holding 60, 0.1181   notes beat, NARROWLY
+//     k=3  notes 1,290 holding 88, 0.0682  vs  top-1,290 holding 88, 0.0682            AN EXACT TIE
+//     k=5  notes 1,765 holding 95, 0.0538  vs  top-1,765 holding 94, 0.0533            a tie in effect
+// The notes are NOT better than a tighter nearness cut on their own. What IS better is the two together,
+// because they are independent sources: ranked AND noted gives 275 pairs holding 54, precision 0.1964 at
+// k=1 (0.1104 at k=3, 0.0931 at k=5) — about half again what either reaches alone. The composition is the
+// result worth carrying; the dealt-null figure alone overstates the notes.
+//
+// AND ALL OF IT IS ONE CORPUS. A peer landed a same-meaning organ scoring 70.2% on 1,000 held-back MCL-WiC
+// pairs and 53.4% on 1,593 SemCor pairs, its 87%-confidence band running at 60%: one collection flattered
+// it. `upos` is this result's same exposure. The notes have NOT been run on a second corpus.
+//
 // NOT shown: the surviving precision is a narrower funnel, not a decision; `upos` does much of the extra
 // work and PROPN/NOUN is exactly the "London" / "the city" shape, so it may not carry on a corpus with more
 // of those. A clash is a REFUSAL TO HOLD, never a claim that two things are different in the world.
