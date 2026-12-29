@@ -4,17 +4,26 @@
 //   places   where a saying asks: the doing, and the kāraka of the word that asks; "whether" where it asks and no word holds the place
 //   claims   where it tells or requests: the doing, and the places it fills (a claim is left to be taken up or disputed; what else it leaves open is not known here)
 //   to_her   the signs that it was said to her
+//   takes    WHAT THE SAYING TAKES TO BE THERE, said without being asked or told (the owner, 2026-12-29: she "should be interrogating questions themselves on every turn"). "Who is the king of France?" leaves open who, and takes
+//            it that France has a king, now. That was nowhere: the reader read the "the", the tie to France and the present time rightly, and nothing said what follows from them, so every part after it looked for who
+//            and none asked whether (found 2026-12-29: the library gave a king out of a play, the web gave the president). One for each thing that is neither asked for nor newly brought in:
+//              definite   the reader marks it definite ("the king")        possessed   something is said to have it ("my brother", "France's king")        named   it is called by a name
+//            with what it is tied to (`of`: the places hung on it as its own), and the time the saying speaks of (`when`: the reader's tense on the doing, null where it marks none).
+//            NOT taken: what is brought in as new ("a king"), and the asking word. Whether a thing taken to be there IS there is not said here: it is a question in its own right, for whoever can meet it.
 // No word is in the entry: a doing and an asking word are named by their place. No list of words of any language is used.
 //   node native/organs/owed-step.mjs <logdir>   env: PHAROS_LIB
 // WHAT IS NOT KNOWN HERE (said on the entry): which empty place of a telling somebody expects to be filled (it needs counting; panini.owed is not in the saying's flow yet).
 import { existsSync, realpathSync } from "node:fs"; import path from "node:path"; import { fileURLToPath, pathToFileURL } from "node:url";
-export const WRITER = "janus", KIND = "janus.owed", CELL = "DEF·Ground", GAPS = Object.freeze(["expected_places_of_a_telling_unread"]);
+export const WRITER = "janus", KIND = "janus.owed", CELL = "DEF·Ground", GAPS = Object.freeze(["expected_places_of_a_telling_unread", "whether_what_is_taken_is_there_unasked", "taken_without_a_mark_of_definiteness_unread"]);
 const feat = (x, n) => x?.feats?.find((f) => f.name === n)?.value ?? null;
 export function leftOpen({ records, intent, toHer }) {
-  const places = [], claims = [];
+  const places = [], claims = [], takes = [];
   (records ?? []).forEach((rec, record) => {
     const nodes = new Map((rec.meaning?.nodes ?? []).map((n) => [n.key, n])), arcs = rec.meaning?.arcs ?? [], root = arcs.find((a) => !a.from)?.to; if (!root) return;
     const roleOf = (k) => arcs.find((a) => a.from && a.to === k)?.panini ?? null;
+    // what is taken to be there: read off the reader's own marks (Definite, a possessor hung on it, a name's class), never a word
+    const marks = rec.meaning?.markers ?? [], on = (k) => marks.filter((m) => m.attachedTo === k), when = feat(nodes.get(root), "Tense") ?? on(root).map((m) => feat(m, "Tense")).find(Boolean) ?? null, own = (k) => arcs.filter((a) => a.from === k && String(a.rel ?? "").split(":")[0] === "nmod").map((a) => a.to);
+    for (const n of nodes.values()) { if (feat(n, "PronType") === "Int" || feat(n, "PronType") === "Rel") continue; const def = on(n.key).some((m) => feat(m, "Definite") === "Def"), had = arcs.some((a) => a.from === n.key && (a.rel === "nmod:poss" || feat(nodes.get(a.to), "Poss") === "Yes")), by = def ? "definite" : had ? "possessed" : n.upos === "PROPN" ? "named" : null; if (by) takes.push({ record, at: n.key, by, of: own(n.key), when }); }
     if (intent === "asks") {
       // an asking word: marked as one, or marked relative and hanging straight on the doing (the reader gives the asking word either way)
       const asking = [...nodes.values()].filter((n) => feat(n, "PronType") === "Int" || (feat(n, "PronType") === "Rel" && (n.key === root || arcs.some((a) => a.from === root && a.to === n.key))));
@@ -22,7 +31,7 @@ export function leftOpen({ records, intent, toHer }) {
       else places.push({ record, doing: root, place: "whether" });
     } else claims.push({ record, doing: root, filled: [...new Set(arcs.filter((a) => a.from === root && a.karaka).map((a) => a.karaka))] });
   });
-  return { intent: intent ?? null, places, claims, to_her: toHer ?? null };
+  return { intent: intent ?? null, places, claims, takes, to_her: toHer ?? null };
 }
 export function sayOwed({ P, dir }) {
   const h = P.open("reading", { dir, writer: WRITER }), all = P.entries(h), gone = P.takenBack(all), out = [];
@@ -34,7 +43,7 @@ export function sayOwed({ P, dir }) {
     const intent = all.findLast((x) => x.kind === "intent" && x.by === "penelope" && x.body.observation === e.id)?.body.intent ?? e.body.act?.replace("question", "asks") ?? null, toHer = all.findLast((x) => x.kind === "said_to_her" && x.body.observation === e.id)?.body.signs ?? null;
     const body = { saying: saying.id, observation: e.id, source: e.body.source, ...leftOpen({ records: e.body.records, intent, toHer }), gaps: [...GAPS] }, addr = `owed:${e.id}`, prior = all.findLast((x) => x.addr === addr && x.by === WRITER);
     if (prior && P.canonical(prior.body) === P.canonical(body)) continue;
-    P.weave(h, { cell: CELL, kind: KIND, addr, body, of: prior ? [e.id, prior.id] : [e.id] }); out.push({ saying: saying.id, places: body.places.length, claims: body.claims.length });
+    P.weave(h, { cell: CELL, kind: KIND, addr, body, of: prior ? [e.id, prior.id] : [e.id] }); out.push({ saying: saying.id, places: body.places.length, claims: body.claims.length, takes: body.takes.length });
   }
   return out;
 }
