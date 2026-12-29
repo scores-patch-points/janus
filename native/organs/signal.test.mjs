@@ -1,0 +1,27 @@
+import test from "node:test"; import assert from "node:assert/strict";
+import { look, noiseBits, patches, rng, shuffled, tablesOf, wordsSave } from "./signal.mjs";
+// a language made here, so that nothing is taken from outside: words of its own, drawn over and over, and its letters counted as the reader counts them
+const WORDS = ["mano", "tirel", "so", "velka", "duri", "nam", "ostre", "pilano", "ke", "surat", "belim", "gona", "fihe", "rusta", "lo"], AZ = [..." abcdefghijklmnopqrstuvwxyz"];
+const talk = (seed, n) => { const r = rng(seed), o = []; while (o.join(" ").length < n) o.push(WORDS[Math.floor(r() * WORDS.length)]); return o.join(" ").slice(0, n).trim(); };
+function letters(spaces) { const A = spaces ? AZ : AZ.slice(1), K = A.length, id = new Map(A.map((c, i) => [c, i])), x = [...talk(1, 60000).replaceAll(" ", spaces ? " " : "")].map((c) => id.get(c)), bits = Buffer.alloc(K + K ** 4, 80), one = new Float64Array(K), four = new Map();
+  x.forEach((v) => one[v]++); for (let i = 0; i < K; i++) bits[i] = Math.min(255, Math.round(-Math.log2((one[i] + 0.5) / (x.length + K / 2)) * 8));
+  for (let i = 3; i < x.length; i++) { const h = (x[i - 3] * K + x[i - 2]) * K + x[i - 1]; let c = four.get(h); if (!c) four.set(h, (c = new Map([["n", 0]]))); c.set("n", c.get("n") + 1); c.set(x[i], (c.get(x[i]) ?? 0) + 1); }
+  for (const [h, c] of four) for (let d = 0; d < K; d++) bits[K + h * K + d] = Math.min(255, Math.round(-Math.log2(((c.get(d) ?? 0) + 0.02) / (c.get("n") + 0.02 * K)) * 8));
+  return { language: "made", spaces, letters: A, size: bits.length, bits }; }
+const T = [letters(true), letters(false)], know = tablesOf({ tables: T.map(({ bits, ...t }) => t), bits: Buffer.concat(T.map((t) => t.bits)) });
+const az = AZ.slice(1).join(""), shift = (t, key) => { let j = 0; return [...t].map((c) => (c === " " ? c : az[(az.indexOf(c) + key[j++ % key.length]) % 26])).join(""); };
+const TEXT = talk(9, 160);
+
+test("a text is read through letters standing for others, a key, its order and more than one of them", () => {
+  const r = rng(3), p = shuffled([...az], r), swapped = [...TEXT].map((c) => (c === " " ? c : p[az.indexOf(c)])).join("");
+  for (const [s, how] of [[swapped, /stand for others/], [shift(TEXT, [3, 11, 7]), /shifted by a key/], [[...TEXT].reverse().join(""), /backwards/], [[...shift(TEXT, [5, 2, 19])].reverse().join(""), /backwards, shifted/]]) { const g = look(s, know).guesses[0]; assert.equal(g.read, TEXT); assert.match(g.what, how); assert.ok(g.save > 50); }
+});
+test("a text that starts part of the way through noise is found where it is", () => { const r = rng(5), any = Array.from({ length: 80 }, () => az[Math.floor(r() * 26)]).join(""), g = look(any + TEXT.replaceAll(" ", ""), know).guesses[0]; assert.equal(g.kind, "language"); assert.equal(g.whole, false); assert.ok(g.read.includes(TEXT.replaceAll(" ", "").slice(20, 80))); });
+test("noise saves nothing worth the name, with the letters handed in and without", () => { let most = -Infinity; for (let i = 0; i < 12; i++) { const r = rng(40 + i), A = i % 3 === 0 ? az : i % 3 === 1 ? "0123456789abcdef" : "HT", s = Array.from({ length: 200 }, () => A[Math.floor(r() * A.length)]).join(""); most = Math.max(most, look(s, i % 2 ? null : know).guesses[0]?.save ?? 0); } assert.ok(most < 10, `noise saved ${most} bits`); });
+test("a string's own letters scrambled are no language", () => { const g = look(shuffled([...TEXT], rng(8)).join(""), know).guesses.find((x) => x.kind === "language"); assert.ok(!g || g.save < 10); });
+test("an order that is no language is found with no letters handed in", () => { const g = look(Array.from({ length: 30 }, (_, i) => 12 + 5 * (i >> 1) + 2 * (i & 1)).join(" ")).guesses[0]; assert.equal(g.kind, "order"); assert.match(g.what, /numbers/); assert.ok(g.save > 50); });
+test("the same string gives the same guesses", () => { const s = shift(TEXT, [3, 11, 7]); assert.deepEqual(look(s, know), look(s, know)); });
+test("words are held against noise in the same bits; what stands in no word is priced as noise", () => {
+  const w = (lp) => ({ languages: ["a", "b"], words: [{ at: [0, 4], form: "mano", lp }] }); assert.equal(wordsSave("mano", w([-2, -9])).language, "a"); assert.ok(wordsSave("mano", w([-2, -9])).save > 0); assert.ok(wordsSave("mano", w([-40, -41])).save < 0); assert.deepEqual(wordsSave("12 14", { languages: ["a"], words: [] }), { language: null, save: 0 });
+  assert.ok(Math.abs(noiseBits("mano") - wordsSave("mano", w([0, 0])).save) < 1e-9); });
+test("a reading that holds nowhere costs next to nothing over noise", () => { const L = know[0].joined, n = 50, y = new Int32Array(n).fill(-1), p = patches(L, y, new Float64Array(n).fill(1 / 26)).bits; assert.ok(p - n * Math.log2(26) < 3); });

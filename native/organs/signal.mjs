@@ -1,0 +1,148 @@
+// janus/native/organs/signal.mjs — WHAT IS IN THIS? (owner, 2026-12-29: "give her text that is in cipher and just stray data and have her use all her Janus skills to find the signal from noise, NL is just one
+// of her capacities".) Guesses about a string compete on one measure: the bits it takes to say all of it, each symbol priced before it is seen, the guess's own key paid for. Noise is each symbol by its own
+// frequency. What saves bits over that holds something; nothing here says which guess is taken (Penelope calls) and no kind of string is told to it.
+//   order      each symbol told by the ones before it, by its place in a round, by what stood so many places back; numbers told by the ones before them
+//   language   the symbols as letters of a language, through undoings laid one on another: other letters stood for, shifts by a key, read backwards, by columns, every so many apart, signs of several marks,
+//              in some places and not in others, some words and not others
+// How letters run in each language is handed in (the reader's `panini.letters`, off the log); with none, order alone is tried.
+// Givers: Rissanen (the shortest description), Solomonoff (weights 2^-bits), Dawid (each symbol priced before it is seen), Friedman (coincidences tell a key's length), Jakobsen (a letter key climbed by swaps),
+// Herbster and Warmuth (which guess is on may change on the way).
+// MEASURED (code frozen first, new texts and keys, 300 symbols, 2026-12-29): 34 of 35 texts in seven kinds of cipher read; 0 of 35 scrambled copies called a language; of kinds nothing was built for, 28 of 36 said to
+// hold something; 65 of 65 strings of thirteen kinds of noise said to hold nothing. The first tries, which missed (3 of 25 noise strings claimed; 26 of 35 read; 10 of 30 unseen kinds), are in the record of that work.
+// NOT DONE: a key longer than 12; a cipher that hides how often its letters come; a string under some twenty symbols says little. Only the first LOOKED symbols are looked at (a bound on cost).
+const STEP = 8; // the reader's tables: eighths of a bit
+const lg = Math.log2;
+export function rng(seed) { return () => { seed |= 0; seed = (seed + 0x6D2B79F5) | 0; let t = Math.imul(seed ^ (seed >>> 15), 1 | seed); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }; }
+export const shuffled = (a, r) => { a = [...a]; for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(r() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; };
+
+// ── ITS OWN ORDER: each ant smells one trail (the symbols just before; the place in a round of k; what stood k ago) and prices the next symbol from what followed that smell so far
+export function trails(x, K, { most = 24 } = {}) {
+  const n = x.length, T = [{ name: "noise", smell: () => 0 }]; for (let o = 1; o <= 3; o++) T.push({ name: `after the last ${o}`, smell: (i) => { let h = 0; for (let j = 1; j <= o; j++) h = h * (K + 1) + (i - j < 0 ? K : x[i - j]); return h; } });
+  for (let k = 2; k <= Math.min(most, n >> 2); k++) { T.push({ name: `place in a round of ${k}`, k, smell: (i) => i % k }); T.push({ name: `the one ${k} ago`, k, smell: (i) => (i < k ? K : x[i - k]) }); T.push({ name: `the one ${k} ago and the last`, k, smell: (i) => (i < k ? K : x[i - k]) * (K + 1) + (i ? x[i - 1] : K) }); }
+  // a step from an earlier one, whatever that one was: only where the symbols have an order of their own (digits)
+  const base = new Float64Array(K).fill(0), price0 = new Float64Array(n); for (let i = 0; i < n; i++) { price0[i] = (base[x[i]] + 0.5) / (i + K / 2); base[x[i]]++; }
+  const seen0 = (i) => price0[i];
+  return T.map((t) => { let bits = 0; if (t.name === "noise") { for (let i = 0; i < n; i++) bits -= lg(price0[i]); return { ...t, bits, key: 0 }; }
+    const C = new Map(); for (let i = 0; i < n; i++) { const s = t.smell(i); let c = C.get(s); if (!c) C.set(s, (c = { n: 0, m: new Map() })); const v = c.m.get(x[i]) ?? 0, D = c.m.size; bits -= lg((v + (D || 1) * seen0(i)) / (c.n + (D || 1))); c.n++; c.m.set(x[i], v + 1); } return { ...t, bits, key: lg(T.length) }; });
+}
+
+// ── AS NUMBERS: the string's numbers, each foretold from the ones before; a miss is priced by how large misses have been
+export function numbers(text, noise) {
+  const M = [...text.matchAll(/-?\d+(?:\.\d+)?/g)], N = M.map((m) => m[0]); if (N.length < 12 || N.join("").length / text.replace(/\s/g, "").length < 0.3) return []; // regex-ok: numerals
+  const dec = Math.max(...N.map((s) => (s.split(".")[1] ?? "").length)), v = N.map((s) => Math.round(+s * 10 ** dec)), n = v.length; if (v.some((q) => !Number.isSafeInteger(q))) return [];
+  const W = [["about a middle", null, 0], ["the last", (i) => v[i - 1], 1], ["the last and its step", (i) => 2 * v[i - 1] - v[i - 2], 2]]; for (let k = 2; k <= Math.min(24, n >> 2); k++) { W.push([`the one ${k} ago`, (i) => v[i - k], k]); W.push([`the one ${k} ago, and the drift`, (i) => v[i - k] + v[i - 1] - v[i - 1 - k], k + 1]); }
+  // ALL of the string is paid for, as noise pays for all of it: what stands between the numbers (told by the one before it), then each number, then any spelling that is not the plain one
+  const between = []; let p = 0; for (const m of M) { between.push(...text.slice(p, m.index), "#"); p = m.index + m[0].length; } between.push(...text.slice(p)); const kinds = new Set(between).size, C = new Map(); let frame = 0, last = "";
+  for (const c of between) { let q = C.get(last); if (!q) C.set(last, (q = { n: 0, m: new Map() })); const w = q.m.get(c) ?? 0; frame -= lg((w + 0.5) / (q.n + kinds / 2)); q.n++; q.m.set(c, w + 1); last = c; }
+  let odd = 0; N.forEach((s, i) => { const plain = s === (v[i] / 10 ** dec).toFixed(dec); frame -= lg(((plain ? i - odd : odd) + 0.5) / (i + 1)); if (!plain) { odd++; frame += 2 * lg(s.length + 1) + 2; } }); frame += 2 * lg(dec + 1);
+  // two-sided geometric misses, their size learned as it goes; the first ones: far from the middle so far
+  const price = (f, from) => { let bits = 0, s = 0, c = 0, sum = 0, dev = 0; for (let i = 0; i < n; i++) { const mid = i ? Math.round(sum / i) : 0, wide = i ? (dev + 10) / (i + 0.1) : 100, use = f && i >= from; const e = Math.abs(v[i] - (use ? f(i) : mid)), m = use ? (c ? (s + 1) / (c + 0.5) : wide) : wide, q = m / (m + 1); bits -= lg((1 - q) / (1 + q)) + e * lg(q); if (use) { s += e; c++; } sum += v[i]; dev += Math.abs(v[i] - mid); } return bits; };
+  return W.map(([name, f, from]) => ({ name: `numbers: ${name}`, save: noise - frame - price(f, from) - lg(W.length) }));
+}
+
+// ── AS SOMETHING SHE KNOWS: the symbols as letters of a language, through undoings that may be laid one on another: who stands for whom, a shift by place, the order read in
+const cost4 = (L, y) => { const { K, b4, b1 } = L; let s = 0; for (let i = 0; i < y.length; i++) s += i < 3 ? b1[y[i]] : b4[((y[i - 3] * K + y[i - 2]) * K + y[i - 1]) * K + y[i]]; return s / STEP; };
+/** patches: the reading holds in places and noise in others; which of the two is on is carried along and may change at any symbol (Herbster and Warmuth's fixed share). say[i]: the noise price of symbol i, as a chance */
+export const TURNS = 1 / 64;
+export function patches(L, y, say, { where = false } = {}) {
+  const { K, b1, b4 } = L; let on = 0.5, bits = 0; const W = where ? new Float64Array(y.length) : null;
+  for (let i = 0; i < y.length; i++) { const pl = y[i] < 0 ? 0 : 2 ** -((i < 3 || y[i - 1] < 0 || y[i - 2] < 0 || y[i - 3] < 0 ? b1[y[i]] : b4[((y[i - 3] * K + y[i - 2]) * K + y[i - 1]) * K + y[i]]) / STEP), p = on * pl + (1 - on) * say[i]; bits -= lg(p); on = (on * pl) / p; if (W) W[i] = on; on = on * (1 - TURNS) + (1 - on) * TURNS; }
+  return { bits, where: W };
+}
+/** relabel: the best standing-for of the symbols of x (0..S-1) by letters of L, climbed by swaps from several starts */
+export function relabel(L, x, S, rnd, { starts = 6, fixed = null } = {}) {
+  const K = L.K; if (S > K) return null; const n = x.length, f = new Array(S).fill(0); for (const v of x) f[v]++; const at = Array.from({ length: S }, () => []); x.forEach((v, i) => at[v].push(i));
+  const byF = f.map((c, i) => [c, i]).sort((a, b) => b[0] - a[0]).map((a) => a[1]), letters = [...L.b1].map((b, i) => [b, i]).sort((a, b) => a[0] - b[0]).map((a) => a[1]).filter((c) => fixed?.letter !== c); let best = null;
+  const gram = (y, i) => (i < 3 ? L.b1[y[i]] : L.b4[((y[i - 3] * K + y[i - 2]) * K + y[i - 1]) * K + y[i]]) / STEP, stamp = new Int32Array(n + 4); let mark = 0;
+  for (let s = 0; s < starts; s++) {
+    const slots = letters.map((c) => c); // slot j holds a letter; symbol byF[j] reads slot j; the spare letters stand after
+    const syms = byF.filter((v) => v !== fixed?.symbol); if (s) for (let q = 0; q < 6 + 2 * s; q++) { const a = Math.floor(rnd() * syms.length), b = Math.min(slots.length - 1, Math.max(0, a + Math.floor(rnd() * 9) - 4)); [slots[a], slots[b]] = [slots[b], slots[a]]; }
+    const y = new Int32Array(n); if (fixed) for (const i of at[fixed.symbol]) y[i] = fixed.letter; syms.forEach((v, j) => { for (const i of at[v]) y[i] = slots[j]; }); let c = cost4(L, y), moved = true;
+    const touch = (js, put) => { mark++; let was = 0, now = 0; const P = []; for (const j of js) if (j < syms.length) for (const i of at[syms[j]]) for (let q = i; q < Math.min(n, i + 4); q++) if (stamp[q] !== mark) { stamp[q] = mark; P.push(q); was += gram(y, q); } put(); for (const q of P) now += gram(y, q); return now - was; };
+    while (moved) { moved = false; for (let gap = 1; gap < slots.length; gap++) for (let a = 0; a + gap < slots.length && a < syms.length; a++) { const b = a + gap, swap = () => { [slots[a], slots[b]] = [slots[b], slots[a]]; for (const j of [a, b]) if (j < syms.length) for (const i of at[syms[j]]) y[i] = slots[j]; }; const d = touch([a, b], swap); if (d < -1e-6) { c += d; moved = true; } else swap(); } }
+    if (!best || c < best.bits) best = { bits: c, y: Int32Array.from(y) };
+  }
+  let key = 0; for (let i = 0; i < S - (fixed ? 1 : 0); i++) key += lg(letters.length - i); return { ...best, key };
+}
+/** shifts: the letters in their own order, moved along by a step that depends on the place in a round of k */
+export function shifts(L, x0, k, rnd = null, starts = 1, ringed = null) {
+  const ring = L.A.map((c, i) => [c, i]).filter(([c]) => c !== " " && (!ringed || ringed.has(c))).map((a) => a[1]), R = ring.length, pos = new Map(ring.map((v, i) => [v, i])); let j = 0; const cls = x0.map((v) => (pos.has(v) ? j++ % k : -1)), y = Int32Array.from(x0), sh = new Array(k).fill(0);
+  const put = (c, s) => { for (let i = 0; i < x0.length; i++) if (cls[i] === c) y[i] = ring[(pos.get(x0[i]) + s) % R]; };
+  for (let c = 0; c < k; c++) { let b = Infinity, bs = 0; for (let s = 0; s < R; s++) { let q = 0; for (let i = 0; i < x0.length; i++) if (cls[i] === c) q += L.b1[ring[(pos.get(x0[i]) + s) % R]] / STEP; if (q < b) { b = q; bs = s; } } sh[c] = bs; put(c, bs); }
+  let best = null; for (let g = 0; g < starts; g++) { if (g) for (let c = 0; c < k; c++) if (rnd() < 0.5) { sh[c] = Math.floor(rnd() * R); put(c, sh[c]); }
+  let c0 = cost4(L, y), moved = true; while (moved) { moved = false; for (let c = 0; c < k; c++) { let bs = sh[c]; for (let s = 0; s < R; s++) { put(c, s); const q = cost4(L, y); if (q < c0 - 1e-6) { c0 = q; bs = s; moved = true; } } sh[c] = bs; put(c, bs); } }
+  if (!best || c0 < best.bits) best = { bits: c0, y: Int32Array.from(y), sh: [...sh] }; else { best.sh.forEach((v, c) => { sh[c] = v; put(c, v); }); } }
+  return { ...best, key: k * lg(R) + lg(k + 1) * 2 + 1 };
+}
+/** columns: written in rows of k, read off column by column in some order */
+export function columns(L, x, k, rnd, { starts = 3 } = {}) {
+  const n = x.length, rows = Math.ceil(n / k), full = n % k || k; const build = (o) => { const y = new Int32Array(n); let p = 0; for (const c of o) { const h = c < full ? rows : rows - 1; for (let r = 0; r < h; r++) y[r * k + c] = x[p++]; } return y; }; let best = null;
+  for (let s = 0; s < starts; s++) { let o = shuffled(Array.from({ length: k }, (_, i) => i), rnd), c = cost4(L, build(o)), moved = true; while (moved) { moved = false; const tries = []; for (let a = 0; a < k; a++) for (let b = 0; b < k; b++) if (a !== b) { const m = [...o], [q] = m.splice(a, 1); m.splice(b, 0, q); tries.push(m); if (a < b) { const w = [...o]; [w[a], w[b]] = [w[b], w[a]]; tries.push(w); } } for (const m of tries) { const d = cost4(L, build(m)); if (d < c - 1e-6) { c = d; o = m; moved = true; } } } if (!best || c < best.bits) best = { bits: c, y: build(o), o }; }
+  let key = 2 * lg(k + 1); for (let i = 2; i <= k; i++) key += lg(i); return { ...best, key };
+}
+
+/** guesses(text, know, rnd) → every guess with the bits it saves over noise, the best first. know: [{ spaced, joined }] by language */
+export function guesses(text, know, rnd, { deep = 3 } = {}) {
+  const cs = [...text], A = [...new Set(cs)].sort(), id = new Map(A.map((c, i) => [c, i])), x = cs.map((c) => id.get(c)), own = trails(x, A.length), noise = own[0].bits, G = own.slice(1).map((t) => ({ what: t.name, kind: "order", save: noise - t.bits - t.key }));
+  for (const q of numbers(text, noise)) G.push({ what: q.name, kind: "order", save: q.save });
+  const tried = lg(know.length * 4), add = (L, r, how) => r && G.push({ what: `${L.l}: ${how}`, kind: "language", l: L.l, how, save: noise - r.bits - r.key - tried, read: [...r.y].map((c) => L.A[c]).join("") });
+  const sp = id.get(" "), spaced = sp !== undefined && cs.filter((c) => c === " ").length / cs.length > 0.08, orders = [["", x], ["backwards", [...x].reverse()]];
+  const direct = (L, order) => { const y = order.map((v) => L.id.get(A[v])); return y.some((v) => v === undefined) ? null : y; };
+  for (const { spaced: Ls, joined: Lj } of know) { const L = spaced ? Ls : Lj; if (!L) continue;
+    for (const [n, o] of orders) { const d = direct(L, o); if (d) add(L, { bits: cost4(L, d), y: d, key: 0 }, n || "as it stands"); }
+  }
+  // what noise asks for each symbol where it stands, so that a reading of a part is held against noise there
+  const say = new Float64Array(x.length); { const c = new Float64Array(A.length); x.forEach((v, i) => { say[i] = (c[v] + 0.5) / (i + A.length / 2); c[v]++; }); }
+  // EVERY k-th TAKEN APART: each strand is a language's or noise, whichever is cheaper, and strands need not agree
+  for (let k = 2; k <= 6; k++) { let bits = 0; const Y = [], who = []; for (let q = 0; q < k; q++) { const at = x.map((_, i) => i).filter((i) => i % k === q), z = at.map((i) => x[i]); let b = 0; for (const i of at) b -= lg(say[i]); let B = null; for (const { joined: L } of know) { const y = L && direct(L, z); if (y) for (const [n, o] of [["", y], ["backwards", [...y].reverse()]]) { const c = cost4(L, o) + lg(know.length * 2); if (c < b) { b = c; B = [L, o, n]; } } } bits += b + 1; if (B) { Y.push(B[1].map((c) => B[0].A[c]).join("")); who.push(B[0].l + (B[2] ? " backwards" : "")); } }
+    if (who.length) G.push({ what: `${who.join("+")}: every ${k} apart`, kind: "language", l: who.join("+"), how: `every ${k} apart`, save: noise - bits - lg(5), strands: Y }); }
+  // WORDS AMONG NOISE: each word is the language's or it is not, and how often is learned as it goes
+  if (spaced) { const ws = text.split(" "), cnt = new Map(); for (const c of cs) cnt.set(c, (cnt.get(c) ?? 0) + 1); let at = 0, seen = 0; const price = [], run = new Map(); for (const w of ws) { let b = 0; for (const c of [...w, " "]) { if (at === cs.length) break; b -= lg(((run.get(c) ?? 0) + 0.5) / (at + A.length / 2)); run.set(c, (run.get(c) ?? 0) + 1); at++; } price.push(b); }
+    for (const { spaced: L } of know) { if (!L) continue; let bits = 0, yes = 1, all = 2, hist = [L.id.get(" ")], kept = []; for (let i = 0; i < ws.length; i++) { const y = [...ws[i], ...(i < ws.length - 1 ? [" "] : [])].map((c) => L.id.get(c)); let b = Infinity; if (!y.some((v) => v === undefined)) { const h = [...hist, ...y]; b = 0; for (let j = hist.length; j < h.length; j++) b += (j < 3 ? L.b1[h[j]] : L.b4[((h[j - 3] * L.K + h[j - 2]) * L.K + h[j - 1]) * L.K + h[j]]) / STEP; }
+        const pl = yes / all, a = Number.isFinite(b) ? pl * 2 ** -b : 0, z = (1 - pl) * 2 ** -price[i]; bits -= lg(a + z); const own = a / (a + z); yes += own; all++; if (own > 0.5) { hist = [...hist, ...y].slice(-3); kept.push(ws[i]); } } if (kept.length < ws.length) G.push({ what: `${L.l}: some of the words`, kind: "language", l: L.l, how: "some of the words", save: noise - bits - tried, kept: kept.join(" ") }); } }
+  // THE RING a shift goes round: a language's own letters, or those that at least half of the languages written like it have (no æ, no letter strayed into its counts)
+  const LS = know.map((k) => (spaced ? k.spaced : k.joined)).filter(Boolean), common = new Map(LS.map((L) => { const m = L.A.filter((c) => c !== " "), near = LS.filter((o) => m.filter((c) => o.id.has(c)).length > m.length / 2); return [L, new Set(m.filter((c) => near.filter((o) => o.id.has(c)).length * 2 >= near.length))]; })), rings = (L, o) => { const c = common.get(L), all = L.A.length - (L.id.has(" ") ? 1 : 0); return c.size === all ? [null] : [null, c]; };
+  // MORE ANTS WHERE THE SCENT IS STRONGER: every language and key length once and cheaply, then the best trails walked again from many starts
+  const again = (Q, n, f) => Q.sort((a, b) => a[0] - b[0]).slice(0, n).forEach(f), S1 = [], C1 = [];
+  for (const { spaced: Ls, joined: Lj } of know) { const L = spaced ? Ls : Lj, d = L && direct(L, x); if (!d) continue; const back = [...d].reverse(); for (let k = 1; k <= 12; k++) for (const [n, o] of k > 1 ? [["", d], ["backwards, ", back]] : [["", d]]) for (const g of rings(L)) { const q = shifts(L, o, k, null, 1, g); S1.push([q.bits + q.key, L, o, k, n, g]); } let w = 0; for (const v of d) w += L.b1[v] / STEP; if (w - noise < 0.15 * x.length) for (let k = 2; k <= 9; k++) { const q = columns(L, d, k, rnd, { starts: 1 }); C1.push([q.bits + q.key, L, d, k]); } }
+  again(S1, 16 * deep, ([, L, d, k, n, g]) => add(L, shifts(L, d, k, rnd, k < 3 ? 1 : 12, g), `${n}shifted by a key of ${k}`)); again(C1, 4 * deep, ([, L, d, k]) => add(L, columns(L, d, k, rnd, { starts: 6 }), `read off by ${k} columns`));
+  // who stands for whom: every language quickly, then the likeliest again with more starts and in both orders
+  if (A.length <= 40 && A.length > 9) { const fix = (L) => (spaced ? { symbol: sp, letter: L.id.get(" ") } : null), Q = []; for (const { spaced: Ls, joined: Lj } of know) { const L = spaced ? Ls : Lj; if (!L) continue; for (const [n, o] of orders) { const r = relabel(L, o, A.length, rnd, { starts: 1, fixed: fix(L) }); if (r) Q.push([r.bits + r.key, L, n, o]); } }
+    for (const [, L, n, o] of Q.sort((a, b) => a[0] - b[0]).slice(0, 2 * deep)) add(L, relabel(L, o, A.length, rnd, { starts: 60, fixed: fix(L) }), `letters stand for others${n ? ", backwards" : ""}`); }
+  // IN PLACES: a shift that may grow by the same step each letter, either way round, holding in some stretches and not in others
+  { const P = []; for (const L of LS) for (const g of rings(L)) { const ring = L.A.map((c, i) => [c, i]).filter(([c]) => c !== " " && (!g || g.has(c))).map((q) => q[1]), R = ring.length, pos = new Map(ring.map((v, i) => [v, i])), d = x.map((v) => L.id.get(A[v]) ?? -1); if (d.filter((v) => v >= 0).length < x.length / 2) continue;
+      for (const back of [0, 1]) { const o = back ? [...d].reverse() : d, sy = back ? [...say].reverse() : say, pp = o.map((v) => pos.get(v) ?? -1); for (let step = 0; step < R; step++) for (let a = 0; a < R; a++) { const y = new Int32Array(o.length); for (let i = 0; i < y.length; i++) y[i] = pp[i] < 0 ? o[i] : ring[(pp[i] + a + step * i) % R]; const q = patches(L, y, sy).bits; P.push([q, L, y, sy, a, step, back, R]); if (P.length > 4000) { P.sort((u, v) => u[0] - v[0]); P.length = 6; } } } }
+    for (const [q, L, y, sy, a, step, back, R] of P.sort((u, v) => u[0] - v[0]).slice(0, 6)) { const W = patches(L, y, sy, { where: true }).where, kept = [...y].map((c, i) => (W[i] > 0.5 ? L.A[c] : "·")).join("").replace(/·+/g, "·"); G.push({ what: `${L.l}: in places${back ? ", backwards" : ""}${a || step ? `, shifted${step ? ` by ${step} more each letter` : ""}` : ""}`, kind: "language", l: L.l, how: "in places", save: noise - q - 2 * lg(R) - 2 - lg(know.length), kept }); } } // regex-ok: runs of a filler mark of her own
+  // SIGNS OF MORE THAN ONE MARK: read by twos and threes, a sign standing for a letter; the list of signs is paid for
+  for (const g of [2, 3, 4, 5, 6]) { if (x.length % g || spaced) continue; const z = []; for (let i = 0; i < x.length; i += g) z.push(x.slice(i, i + g).join(",")); const B = [...new Set(z)], S = B.length; if (S < 10 || S > 32 || z.length < 60) continue; const m = new Map(B.map((c, i) => [c, i])), y = z.map((c) => m.get(c)), list = S * lg(A.length ** g) - Array.from({ length: S }, (_, i) => lg(i + 1)).reduce((a, b) => a + b, 0), Q = [];
+    for (const { joined: L } of know) { const r = L && relabel(L, y, S, rnd, { starts: 3 }); if (r) Q.push([r.bits, L]); } for (const [, L] of Q.sort((a, b) => a[0] - b[0]).slice(0, deep)) { const r = relabel(L, y, S, rnd, { starts: 60 }); r.key += Math.max(0, list); add(L, r, `signs of ${g} marks stand for letters`); } }
+  // what was read is held up to every other language: near ones ("konnen wir" in Dutch letters) are told apart by the reading, not by which was climbed first
+  const top = G.filter((g) => g.read).sort((a, b) => b.save - a.save)[0]; if (top && top.save > 0) { const own = know.map((k) => (spaced ? k.spaced : k.joined)).find((L) => L?.l === top.l), was = cost4(own, [...top.read].map((c) => own.id.get(c)));
+    for (const k of know) { const L = spaced ? k.spaced : k.joined; if (!L || L.l === top.l) continue; const y = [...top.read].map((c) => L.id.get(c)); if (y.some((v) => v === undefined)) continue; G.push({ ...top, what: `${L.l}: ${top.how}`, l: L.l, save: top.save + was - cost4(L, y) }); } }
+  return G.sort((a, b) => b.save - a.save);
+}
+
+export const LOOKED = 600;
+/** tablesOf({ tables, bits }) -> [{ spaced, joined }]: the reader's letters as handed over, one pair for each language */
+export function tablesOf({ tables, bits }) {
+  const by = new Map(); let at = 0;
+  for (const t of tables) { const K = t.letters.length, L = { l: t.language, A: t.letters, id: new Map(t.letters.map((c, i) => [c, i])), K, b1: bits.subarray(at, at + K), b4: bits.subarray(at + K, at + t.size) }; at += t.size; if (!by.has(t.language)) by.set(t.language, {}); by.get(t.language)[t.spaces ? "spaced" : "joined"] = L; }
+  return [...by.values()].filter((x) => x.spaced && x.joined);
+}
+/** noiseBits(text) -> what the string costs as noise */
+export function noiseBits(text) { const cs = [...text], K = new Set(cs).size, c = new Map(); let bits = 0; cs.forEach((x, i) => { const v = c.get(x) ?? 0; bits -= lg((v + 0.5) / (i + K / 2)); c.set(x, v + 1); }); return bits; }
+/** wordsSave(text, weights) -> { language, save }: what is saved by taking the string for words of the likeliest language, by the reader's own price of each word; what stands in no word is priced as noise is */
+export function wordsSave(text, { languages, words }) {
+  const cs = [...text], K = new Set(cs).size, c = new Map(); let at = 0, noise = 0, rest = 0; const inWord = (i) => words.some((w) => w.at[0] <= i && i < w.at[1]);
+  cs.forEach((x, i) => { const v = c.get(x) ?? 0, b = -lg((v + 0.5) / (i + K / 2)); c.set(x, v + 1); noise += b; if (!inWord(at) && x !== " ") rest += b; at += x.length; });
+  if (!words.length) return { language: null, save: 0 }; let best = 0; const lp = languages.map((_, j) => words.reduce((a, w) => a + w.lp[j], 0)); lp.forEach((v, j) => { if (v > lp[best]) best = j; });
+  return { language: languages[best], save: noise + lp[best] / Math.LN2 - rest };
+}
+/** look(text, know) -> { looked, noise, guesses }: the best guesses first. The same string and tables give the same guesses (seeded by the string). `letters` true where letters would be of use and were not handed in */
+export function look(text, know = null) {
+  const own = [...text].slice(0, LOOKED).join(""), marks = own.toLowerCase(), said = [...marks.normalize("NFD")].filter((c) => /[\p{L}\p{N} ]/u.test(c)).join("").replace(/ +/g, " ").trim(); // regex-ok: letters and figures of any script, runs of spaces
+  const seed = [...own].reduce((a, c) => (a * 31 + c.codePointAt(0)) | 0, 7), pick = (G) => G.map(({ what, kind, l = null, how = null, save, read = null, kept = null, strands = null }) => ({ what, kind, language: l, how, save: +save.toFixed(1), read: read ?? kept, whole: !!read, ...(strands ? { strands } : {}) }));
+  const order = pick(guesses(own, [], rng(seed))), G = [...order.filter((g) => g.kind === "order")]; if (know?.length && said.length > 1) G.push(...pick(guesses(said, know, rng(seed))).filter((g) => g.kind === "language"));
+  const seen = new Set(), out = G.sort((a, b) => b.save - a.save || (a.what < b.what ? -1 : 1)).filter((g) => { const k = `${g.kind}|${g.language}|${g.read ?? g.what}`; return !seen.has(k) && seen.add(k); });
+  return { looked: [...own].length, noise: +noiseBits(own).toFixed(1), guesses: out };
+}

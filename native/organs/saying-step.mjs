@@ -11,6 +11,9 @@
 //              `panini.senses { ask, language, senses }`; the instance starts this stage again and it goes on from the log, until every word it looks up is there
 //   rivals     where khôra was startled by a change of language and the reader read the sentence under each language (`reading`), what follows under each: `janus.rivals`
 //              (rivals.mjs). Which reading to take is not settled here
+//   signal     where the reader's own price for each word (`panini.word_weights`) makes the saying dearer as words than as noise, or it holds no word at all, what else is in it: `janus.signal { saying, source, looked,
+//              noise, words: { language, save }, letters, guesses }` (signal.mjs), every guess with the bits it saves. How letters run in each language is asked of the reader once for a log
+//              (`janus.to_letters` → `panini.letters`). Ordinary talk writes nothing. Which guess to take is not settled here
 //   links      the reader's link data on the log (`panini.link_data`, by writer panini) is folded into janus's karaka, binding and identity entries (link-gate.mjs)
 //   empty      for every reading on the log that panini has said what its doings usually have (`panini.owed`, `panini.missed`), the slots that hold nothing, how surprising
 //              that is and the chance the reader missed something there: `janus.empty` (empty-step.mjs). No kind and no verdict
@@ -27,7 +30,7 @@
 import fs from "node:fs"; import path from "node:path"; import zlib from "node:zlib"; import readline from "node:readline"; import { spawn } from "node:child_process"; import { createRequire } from "node:module"; import { createHash } from "node:crypto"; import { fileURLToPath, pathToFileURL } from "node:url";
 import { segment, openJanus, tablesOff } from "./clauses.mjs"; import { answer } from "./follows.mjs"; import { mathjsInstrument, doorInstrument } from "./instruments.mjs"; import { cueTable, flow as reasoningFlow, trailsFromCredits } from "./reasoning-flow.js"; import { worded } from "./aliases.mjs";
 const HERE = path.dirname(fileURLToPath(import.meta.url)), own = (...p) => path.join(HERE, "..", ...p), LOG = "khora";
-export const KINDS = Object.freeze({ "janus.worded": "SIG·Figure", "janus.instruments": "INS·Ground", "janus.to_sense": "DEF·Ground", "reason-paths": "SYN·Figure", "reason-slot": "SEG·Ground" });
+export const KINDS = Object.freeze({ "janus.worded": "SIG·Figure", "janus.instruments": "INS·Ground", "janus.to_sense": "DEF·Ground", "janus.to_letters": "DEF·Ground", "janus.signal": "EVA·Figure", "reason-paths": "SYN·Figure", "reason-slot": "SEG·Ground" });
 const REASON_STATUS = Object.freeze({ openSlot: Object.freeze({ cell: "SIG·Ground", op: "SIG", grain: "Ground" }) });
 const lib = () => { if (!process.env.PHAROS_LIB) throw new Error("set PHAROS_LIB to the log library's module: janus holds no log library of its own"); return import(process.env.PHAROS_LIB.startsWith("file:") ? process.env.PHAROS_LIB : pathToFileURL(path.resolve(process.env.PHAROS_LIB)).href); };
 const declare = (P, h) => { for (const [name, cell] of Object.entries(KINDS)) if (!P.hasKind(h, name)) P.weave(h, { cell: "DEF·Figure", kind: "kind", addr: `kind:${name}`, body: { name, cell } }); };
@@ -129,6 +132,20 @@ function reasonStage(P, h, saying, I, language) {
   }
 }
 
+/** signal: a saying that is no language's words is held up to what else it may be (signal.mjs). The letters are asked for only where there are letters to read */
+async function signalStage(P, h, saying) {
+  const all = P.entries(h), s = all.find((e) => e.id === saying), w = all.find((e) => e.kind === "panini.word_weights" && e.body.saying === saying); if (!s || !w || all.some((e) => e.kind === "janus.signal" && e.body.saying === saying)) return;
+  const text = s.body.text, S = await import("./signal.mjs"), words = S.wordsSave(text, JSON.parse(P.getBlob(h, w.body.weights).toString("utf8"))); if (words.language && words.save >= 0) return;
+  let know = null, given = null;
+  if (words.language) { const sold = (typeof P.mode === "function" ? P.mode() : process.env.PHAROS_MODE) === "commercial", done = all.filter((e) => e.kind === "panini.letters" && !(sold && e.body.noncommercial?.length)); // in commercial mode, letters counted from what is non-commercial are as if never given
+    given = done.findLast((e) => e.body.tables) ?? done.find((e) => all.some((a) => a.id === e.body.ask && a.body.saying === saying)) ?? null;
+    const answers = all.findLast((e) => e.kind === "step.stages" && e.body.part === "reader")?.body.stages.some((x) => x.answers?.["janus.to_letters"]); // a reader that does not say it answers this is not asked: nothing waits for ever
+    if (!given && answers) { declare(P, h); P.weave(h, { cell: KINDS["janus.to_letters"], kind: "janus.to_letters", addr: `to_letters:${saying}`, of: [saying], body: { saying } }); return; }
+    if (given?.body.tables) know = S.tablesOf({ tables: given.body.tables, bits: zlib.gunzipSync(P.getBlob(h, given.body.bits)) }); }
+  const r = S.look(text, know); if (!words.language && !(r.guesses[0]?.save > 0)) return; // no word, and nothing in it either: a lone figure or mark is left to whoever reads those
+  declare(P, h); P.weave(h, { cell: KINDS["janus.signal"], kind: "janus.signal", addr: `signal:${saying}`, of: [saying, w.id, ...(given ? [given.id] : [])], body: { saying, source: s.body.source, looked: r.looked, noise: r.noise, words: { language: words.language, save: +words.save.toFixed(1) }, letters: know?.length ?? 0, guesses: r.guesses.slice(0, 12) } });
+}
+
 /** fold({ dir, stage, saying }): one stage on the log at `dir` */
 export async function fold({ dir, stage, saying = null }) {
   if (!dir) throw new Error("no log folder named"); dir = path.resolve(dir); const P = await lib();
@@ -153,6 +170,7 @@ export async function fold({ dir, stage, saying = null }) {
     (await import("./link-step.mjs")).relateDoings({ P, dir });
     const all = P.entries(P.open("reading", { dir, writer: "janus" })), reads = new Set(all.filter((e) => e.kind === "panini.sentence_read" && e.body.saying === saying).map((e) => e.id)), held = new Set(all.filter((e) => e.kind === "held_text" && (e.of ?? []).some((id) => reads.has(id))).map((e) => e.id));
     (await import("./void-step.mjs")).sayVoids({ P, dir, only: new Set(all.filter((e) => e.kind === "observation" && held.has(e.body.held)).map((e) => e.body.doc)) }); return; }
+  if (stage === "signal") { await signalStage(P, openJanus(dir, LOG), saying); return; }
   if (stage === "links") { const { foldLinks } = await import("./link-fold.mjs"); foldLinks({ P, dir }); return; } // `dir` here is the folder the reader's own front door writes its read to (the instance's log)
   if (stage === "empty") { const { sayEmpty } = await import("./empty-step.mjs"); sayEmpty({ P, dir }); return; } // which slots of a doing hold nothing, how surprising that is and the chance the reader missed it: janus.empty, from khôra's observation and panini.owed, panini.missed
   if (stage === "left-open") { const { sayOwed } = await import("./owed-step.mjs"); sayOwed({ P, dir }); return; } // where each saying asks and what each telling fills: janus.owed, from khôra's observation and Penelope's intent
@@ -168,6 +186,7 @@ export const STAGES = Object.freeze([
   { stage: "reason", needs: ["reader.read"], optional: "the open readings of a statement are not written:" },
   { stage: "answer", needs: ["janus.segment", "penelope.took-back", "penelope.earlier"], waits: ["janus.to_sense"] },
   { stage: "rivals", needs: ["janus.answer", "reader.rivals"], waits: ["janus.to_sense"], optional: "a change of language is not noticed:" },
+  { stage: "signal", needs: ["reader.heard"], waits: ["janus.to_letters"], optional: "a saying that is no language is not looked into:" },
   { stage: "links", needs: ["penelope.say"], front: true },
   { stage: "develop", needs: ["janus.segment", "penelope.referents"], optional: "what is left open is not generated towards:" }, // void-step.mjs
   { stage: "empty", needs: ["reader.owed"], optional: "what a doing usually has, and what is missing here, is not written:" },
@@ -177,7 +196,7 @@ async function watch() {
   const P = await lib(), { tend } = P;
   let over = false; process.stdin.resume(); process.stdin.on("end", () => { over = true; });
   const dir = path.resolve(process.argv[3]);
-  await tend({ P, dir, front: process.argv[4] ? path.resolve(process.argv[4]) : dir, part: "janus", stages: STAGES, answeredBy: { "janus.to_sense": "panini.senses" }, fold, stop: () => over }); process.exit(0);
+  await tend({ P, dir, front: process.argv[4] ? path.resolve(process.argv[4]) : dir, part: "janus", stages: STAGES, answeredBy: { "janus.to_sense": "panini.senses", "janus.to_letters": "panini.letters" }, fold, stop: () => over }); process.exit(0);
 }
 
 if (process.argv[1] && fs.existsSync(process.argv[1]) && fs.realpathSync(process.argv[1]) === fs.realpathSync(fileURLToPath(import.meta.url))) { // run as a command, by whatever path
