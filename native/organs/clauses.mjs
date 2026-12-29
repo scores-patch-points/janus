@@ -57,7 +57,9 @@ export function clausesOf(m, language, { report = null, act = "statement" } = {}
   if (!root) return [];
   const rootIsPred = (k) => k === root.to;
   // a coordinated verb heads its own clause; a coordinated noun ("Dana and Omar") stays inside the clause it is part of
-  const isClause = (a) => CLAUSAL.has(kind(a.rel)) && (kind(a.rel) !== "conj" || verbal(node.get(a.to)) || out(a.to).some((b) => b.panini === "kartṛ"));
+  // … and so does a coordinated word that carries a copula or helper of its own ("has the right to social security and IS entitled to realization …": until 2026-12-29 "entitled" was left inside the first claim)
+  const helpedItself = (n) => (n?.markers ?? []).some((k) => ["cop", "aux"].includes(kind(marker.get(k)?.rel)));
+  const isClause = (a) => CLAUSAL.has(kind(a.rel)) && (kind(a.rel) !== "conj" || verbal(node.get(a.to)) || helpedItself(node.get(a.to)) || out(a.to).some((b) => b.panini === "kartṛ"));
   const found = [];
   // BESIDE: a clause set beside one that is said on its own ("…; this will shall be expressed in elections … and shall be held by secret vote") is said on its own too, and so is one
   // coordinated with it. Until 2026-12-29 only a clause coordinated with the root was; one after a semicolon, and all that hung on it, was left as part of the root's claim.

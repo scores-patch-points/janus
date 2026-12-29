@@ -72,3 +72,10 @@ test("beside a verb that reports speech, or with the reporting verbs unknown, it
   assert.deepEqual(clausesOf(beside("parataxis", "say"), "eng", { report: new Set(["say"]) }).map((c) => c.asserted), [true, false, false]);
   assert.equal(clausesOf(beside("parataxis"), "eng")[1].asserted, false);
 });
+// 2026-12-29: "Everyone has the right to social security and is entitled to realization": a coordinated describing word with its own copula is its own claim
+test("a coordinated word that carries a copula of its own heads a clause; one that carries none stays inside", () => {
+  const m = meaning({}); m.markers.push({ key: "c1", lemma: "be", rel: "cop", feats: f(IND) });
+  m.nodes.push({ key: "a", lemma: "entitled", upos: "ADJ", feats: [], markers: ["c1"] }, { key: "a2", lemma: "glad", upos: "ADJ", feats: [], markers: [] });
+  m.arcs.push({ from: "v", to: "a", rel: "conj", cell: null, panini: null }, { from: "v", to: "a2", rel: "conj", cell: null, panini: null });
+  const got = clausesOf(m, "eng"); assert.deepEqual(got.map((c) => c.relation), ["root", "conj"]); assert.equal(got[1].asserted, true); assert.ok(!got[0].meaning.nodes.some((n) => n.key === "a")); assert.ok(got[0].meaning.nodes.some((n) => n.key === "a2"));
+});
