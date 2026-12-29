@@ -18,3 +18,7 @@ test("non-commercial mode, the default: everything is cut, and the log says whic
     const all = P.entries(h), T = P.tainted(all), clause = (o) => all.find((e) => e.kind === "clause" && e.body.observation === o.id); assert.equal(T.has(clause(clean).id), false);
     for (const o of [own, rests]) assert.equal(T.get(clause(o).id)?.[0].what, NC[0].what, "the clause carries the reason of what it was cut from"); } finally { if (was != null) process.env.PHAROS_MODE = was; }
 });
+test("a log cut in non-commercial mode and read in commercial mode gives only the clauses that may be used", needs, () => {
+  const was = process.env.PHAROS_MODE; try { delete process.env.PHAROS_MODE; const { h, clean } = planted(); C.segment(h); assert.equal(C.currentClauses(P.entries(h)).length, 3);
+    process.env.PHAROS_MODE = "commercial"; assert.deepEqual(C.currentClauses(P.entries(h)).map((e) => e.body.observation), [clean.id]); } finally { if (was == null) delete process.env.PHAROS_MODE; else process.env.PHAROS_MODE = was; }
+});

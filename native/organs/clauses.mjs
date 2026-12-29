@@ -151,7 +151,8 @@ export function openJanus(dir, name = "beliefs") {
 /** currentClauses(entries) → the clauses that stand: of those at one address only the newest, since a later cutting supersedes the earlier one; and none that was
  *  taken back, or whose saying was */
 export function currentClauses(entries) {
-  const by = new Map(), gone = P.takenBack(entries); for (const e of worded(entries)) if (e.kind === "clause" && !gone.has(e.id) && !gone.has(e.body.observation)) by.set(e.addr, e);
+  // in commercial mode a clause that is non-commercial is not current, whenever it was cut: a log made in non-commercial mode and read in commercial mode gives only what may be used (mayUse, below)
+  const by = new Map(), gone = P.takenBack(entries), may = mayUse(entries, gone); for (const e of worded(entries)) if (e.kind === "clause" && !gone.has(e.id) && !gone.has(e.body.observation) && may.has(e.id)) by.set(e.addr, e);
   return [...by.values()];
 }
 
