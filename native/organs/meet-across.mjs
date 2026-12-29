@@ -59,7 +59,8 @@ function mutual(A, B) {
   const out = []; for (let i = 0; i < A.length; i++) if (ab[i] >= 0 && ba[ab[i]] === i) out.push({ i, j: ab[i], like: av[i] });
   return out.sort((p, q) => q.like - p.like || p.i - q.i);
 }
-/** the two tellings laid along one line by the things already met. A passage one of them leaves out is stepped over at no cost. */
+/** B is laid along A, and which is which changes some pairs: so on the log the SHORTER telling is always laid along the longer (meetAcross), never by an address.
+ *  the two tellings laid along one line by the things already met. A passage one of them leaves out is stepped over at no cost. */
 function line(A, B, M, words) {
   const n = Math.max(8, Math.floor(A.n / words)), m = Math.max(8, Math.floor(B.n / words)), K = M.length;
   const windows = (X, pick, len) => { const W = Array.from({ length: len }, () => new Float64Array(K)); M.forEach((p, k) => { for (const u of X.things[pick(p)].at) W[Math.min(len - 1, Math.floor(u * len))][k] = 1; });
@@ -96,7 +97,7 @@ export function meetAcross({ P, dir, a, b, log = "reading", deals = 19, seed = 1
   if (!a || !b || a === b) throw new TypeError("meetAcross: two different documents are needed; that they are tellings of one work is the caller's to say");
   const [x, y] = [a, b].sort(), h = P.open(log, { dir, writer: WRITER }), all = P.entries(h);   // sorted, so the order asked in changes nothing
   const SA = sentencesOf(P, all, h, x), SB = sentencesOf(P, all, h, y); for (const [d, s] of [[x, SA], [y, SB]]) if (!s.length) return { gap: "document_not_on_the_log", doc: d };
-  const A = recurrencesOf(SA, x), B = recurrencesOf(SB, y), M = lineUp(A, B, { deals, seed }), addr = `meet:${x}~${y}`, pairs = M.stands ? M.pairs : [];
+  const A = recurrencesOf(SA, x), B = recurrencesOf(SB, y), M = B.n > A.n ? lineUp(B, A, { deals, seed }) : lineUp(A, B, { deals, seed }), addr = `meet:${x}~${y}`, pairs = M.stands ? M.pairs : [];
   const newest = new Map(); for (const e of all) if (!(newest.get(e.addr)?.at > e.at)) newest.set(e.addr, e);
   const gone = P.takenBack(all), stood = (ad, body) => { const e = newest.get(ad); return e && !gone.has(e.id) && P.canonical(e.body) === P.canonical(body) ? e : null; };
   for (const [kind, cell] of Object.entries(KINDS)) if (!P.hasKind(h, kind)) P.weave(h, { cell: "DEF·Figure", kind: "kind", addr: `kind:${kind}`, body: { name: kind, cell } });

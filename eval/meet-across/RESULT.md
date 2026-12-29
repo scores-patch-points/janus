@@ -26,6 +26,12 @@ English-Finnish 61.1% of 36 (47.4), Finnish-Hungarian 10.0% of 30 (16.7), at cha
 Parts I and II as one text: English-Hungarian 71.3% of 122; English-Finnish at chance, and refused by the organ.
 The refusal is not the same as being wrong or right: it refused English-Finnish part II (61.1% right), and let Finnish-Hungarian part II stand by 0.002 (at chance).
 
+**Which telling is laid along which** was left to the documents' addresses in the first version, and it changes pairs: English-Hungarian part I 149 met one way, 180 the other
+(after the notes 77.9% and 75.5% right); English-Finnish part I stood one way and was refused the other. Found by running the installed parts end to end. Now the shorter is always
+laid along the longer, which is the way every figure here between English and another language of Gulliver was taken (Finnish-Hungarian was taken the other way; it is
+at or near chance both ways). Keeping only pairs found both ways was tried and is no better than keeping as many of the surest
+(Gulliver 70.7% of 92 against 75.3% of 89).
+
 **What failed, or is not shown**
 - An abridged telling is the weak place: beside a full one it met in each part alone and lost its way over both.
 - The rule for Gulliver asked for twice the dealt mean. It is 1.88 times. As written, that FAILS.

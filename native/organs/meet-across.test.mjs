@@ -42,6 +42,11 @@ test("on the log: proposals and note denials, each by its own name, no word writ
   assert.ok(!mine.flatMap((e) => [e.addr, ...leaves(e.body)]).some((v) => words.has(v)), "no word is on janus's entries");
   const n = said(dir).length, two = meetAcross({ P, dir, a: "db", b: "da" }); assert.equal(two.added, 0); assert.equal(said(dir).length, n);
 });
+test("which document has the smaller address changes nothing: the shorter telling is laid along the longer", needs, () => {
+  const short = tell(S, "c", 11, { drop: (i) => i % 16 > 11 }), met = (long, less) => { const dir = mkdtempSync(join(tmpdir(), "meet-")); onLog(dir, [[long, SA], [less, short]]); const r = meetAcross({ P, dir, a: long, b: less, deals: 3 }), bare = (x) => x.slice(x.lastIndexOf("#s"));
+    return r.pairs.map((p) => (p.a.startsWith(`sha256:${long}#`) ? [p.a, p.b] : [p.b, p.a]).map(bare).join("~")).sort(); };
+  const one = met("a1", "z9"); assert.ok(one.length > 20); assert.deepEqual(met("z9", "a1"), one);
+});
 test("two texts that do not line up: nothing is proposed, and the fold says why", needs, () => {
   const dir = mkdtempSync(join(tmpdir(), "meet-")); onLog(dir, [["da", SA], ["dd", tell(story(22), "d", 22)]]); const r = meetAcross({ P, dir, a: "da", b: "dd" });
   assert.equal(r.met, 0); assert.ok(r.gaps.includes("does_not_line_up")); assert.equal(said(dir).filter((e) => e.kind === "same_referent").length, 0);
