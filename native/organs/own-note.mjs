@@ -24,6 +24,13 @@
 // What was measured, for whoever sets that trust (CD2CR train, denial correctness against a base of 0.9796):
 //   Number 6,646 denials, 59 wrong, 0.9911 | upos 7,324 / 63, 0.9914 | Degree 5 / 0, 1.0000
 //   Person 12 / 2, 0.8333 | PronType 10 / 2, 0.8000 — BELOW the base rate, asserted for ~100 of 3,636
+//
+// HELD DATA THEN REFUSED `Degree` (prereg 5037af6fea80900cf873: CorefUD 1.4's Dutch-OpenBoek,
+// English-FantasyCoref, French-LitBankFr and Latin-CorefLat, none opened before that run, notes unchanged,
+// nothing retuned). On FantasyCoref `Degree` reads 0.8667 against that corpus's base of 0.9820 — BELOW it:
+// 45 denials, 6 wrong. Its 1.0000 above rested on FIVE denials, too few to judge. `Number` and `upos` held
+// above base on all four. So COUNT THE DENIALS BEHIND A RATE before trusting it; a perfect score on a
+// handful is the one held data took away. Those four collections are no longer unseen for this question.
 // Together Number+Degree+upos denied 12,180 of 20,551 pairs losing 111 of 419 identities, against a dealt
 // null (20 deals) of 248 lost (232-271) and survivor precision 0.0205 (0.0177-0.0223) against its 0.0368:
 // fewer identities lost than every deal, and precision above every deal. On an embedding's own nominations
