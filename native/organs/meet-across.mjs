@@ -20,7 +20,7 @@
 //
 // MEASURED, texts read by the full reader, the check being the pinned Wiktionary (do the two headwords' English glosses share a content word), which
 // this organ never sees. RESULTS: eval/meet-across/RESULT.md.
-// WHAT IS NOT SHOWN: texts that are not tellings of one work; two abridged tellings (Finnish and Hungarian Gulliver, 15.9% right against a dealt 95th of 13.0); anything but
+// WHAT IS NOT SHOWN: texts that are not tellings of one work; two abridged tellings (Finnish and Hungarian Gulliver, part I 15.9% right against a dealt 95th of 13.0, part II at chance); anything but
 // two books; that a met pair is one MEANING rather than two things that keep company.
 import { existsSync, realpathSync } from "node:fs"; import path from "node:path"; import { fileURLToPath, pathToFileURL } from "node:url";
 import { sameReferent } from "./aliases.mjs";

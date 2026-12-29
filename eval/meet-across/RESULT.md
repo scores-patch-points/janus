@@ -21,10 +21,16 @@ By pair, Gulliver, notes let stand: English-Hungarian 77.9% of 77 | English-Finn
 **Refusing works that are not one work.** 19 deals of the second text's passages. True pairs that stand: 9 of 9. Alice against Gulliver, every language:
 11 of 12 refused, 1 stood (Italian against English, 0.602 against a highest deal of 0.594).
 
+**Again on Gulliver, part II, unseen, same dials** (notes here are the experiment's own two, part of speech and Number): English-Hungarian 66.7% of 72 (dealt 95th 43.1),
+English-Finnish 61.1% of 36 (47.4), Finnish-Hungarian 10.0% of 30 (16.7), at chance. Going from Finnish to Hungarian by way of English did not help (15.4% of 13).
+Parts I and II as one text: English-Hungarian 71.3% of 122; English-Finnish at chance, and refused by the organ.
+The refusal is not the same as being wrong or right: it refused English-Finnish part II (61.1% right), and let Finnish-Hungarian part II stand by 0.002 (at chance).
+
 **What failed, or is not shown**
+- An abridged telling is the weak place: beside a full one it met in each part alone and lost its way over both.
 - The rule for Gulliver asked for twice the dealt mean. It is 1.88 times. As written, that FAILS.
 - A control, one telling run backwards, stayed a little above its null (29.3% against a 95th of 28.5). Dealt blocks fell to it in five of five.
-- Two abridged tellings (Finnish and Hungarian): little above dealing.
+- Two abridged tellings (Finnish and Hungarian): little above dealing in part I, at chance in part II.
 - About half the Finnish and Hungarian headwords have no gloss, so the check sees only part.
 - Two books, six languages, both stories. No text that is not a translation. A met pair may be two things that keep company, not one meaning.
 - `Number` alone denied few (8 and 13 checkable) and on those was right about half the time; `upos` does the work. Too few to judge `Number` here.
