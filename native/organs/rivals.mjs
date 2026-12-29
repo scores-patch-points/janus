@@ -6,12 +6,15 @@
 //     branches: [{ language, weight, stops: null | "no_reader" | "nothing_claimed" | "not_read", answers: [{ asked, kind: "inference" | "unanswered", body }] }] }
 //   `stops`: where reasoning under that reading ends before it starts. `agrees`: every reading that does not stop answers what was asked alike.
 // ONE THEORY AT A TIME, THROUGH THE WHOLE TALK (2026-12-29): a language still in the running for this passage and for others is tried for all of them together ("Lucas canta." and
-// "¿Canta Lucas?" are both Spanish or both Portuguese); passages it is not in the running for stay as they were read. DECLARED: Whom a pronoun in a sentence read otherwise is on is not carried over.
+// "¿Canta Lucas?" are both Spanish or both Portuguese); passages it is not in the running for stay as they were read.
+// In the running is by the newest weight there is for that passage, Penelope's where she has weighed it again: what is settled in one language is not carried into another. DECLARED: Whom a pronoun in a sentence read otherwise is on is not carried over.
 import { answer } from "./follows.mjs"; import { clausesOf, entryFor } from "./clauses.mjs";
 export const KINDS = Object.freeze({ "janus.rivals": "EVA·Figure" });
 const OUT = new Set(["inference", "unanswered", "told_together"]);
 /** what an answer says, whatever entries it rests on: two readings differ only where this differs */
 export const gist = (a) => JSON.stringify(a.kind === "inference" ? [a.body.polarity, a.body.value ?? null, (a.body.fillers ?? []).map((f) => f.words ?? f.who)] : [a.body.verdict]);
+export const RUNNING = 0.05; // what is left over when another is settled (Penelope's SETTLED, 0.95)
+export const inTheRunning = (weights, language) => (weights.find((x) => x.language === language)?.weight ?? 0) >= RUNNING;
 /** a reading under which what was asked cannot even be read leads nowhere: it stops there, it is no other answer. The one it was read as is no exception where another reading makes
  *  something follow: that nothing can be made of it so is what speaks against it. */
 export function markUnread(branches, readAs) {
@@ -30,8 +33,10 @@ export async function reasonRivals(h, { P, saying, ...tools }) {
   const readOf = new Map(seen.map((o) => [o.id, (byId.get(o.body.held)?.of ?? []).find((id) => byId.get(id)?.kind === "panini.sentence_read")]));
   const now = new Set(seen.filter((o) => byId.get(readOf.get(o.id))?.body.saying === saying).map((o) => o.id));
   const out = [], sentencesOf = (x) => all.filter((e) => e.kind === "reading" && e.of?.includes(x.id) && e.body.sentences?.length), every = startles.map((x) => ({ x, readings: sentencesOf(x) }));
+  /** has it as much as RUNNING of the weight of that passage, as it is weighed now */
+  const running = (x, language) => inTheRunning(all.findLast((e) => e.kind === "penelope.language_held" && e.body.startle === x.id)?.body.weights ?? x.body.to, language);
   /** the other passages this language is still in the running for and was not read as: observation → its records under it */
-  const alongside = (startle, language) => { const m = new Map(); for (const { x, readings } of every) { if (x.id === startle.id) continue; const r = readings.find((y) => y.body.codec === language); if (!r) continue;
+  const alongside = (startle, language) => { const m = new Map(); for (const { x, readings } of every) { if (x.id === startle.id || !running(x, language)) continue; const r = readings.find((y) => y.body.codec === language); if (!r) continue;
     for (const o of seen) { if (o.body.records[0]?.language === language) continue; const y = r.body.sentences.find((z) => z.read === readOf.get(o.id)), bytes = y?.records ? P.getBlob(h, y.records) : null; if (bytes) m.set(o.id, JSON.parse(bytes.toString("utf8"))); } } return m; };
   for (const startle of startles) {
     const { readings } = every.find((y) => y.x.id === startle.id); if (!readings.length) continue;
