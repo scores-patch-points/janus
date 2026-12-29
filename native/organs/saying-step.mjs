@@ -101,8 +101,10 @@ function reasonStage(P, h, saying, I, language) {
   const all = P.entries(h), reads = all.filter((e) => e.kind === "panini.sentence_read" && e.body.saying === saying).sort((a, b) => a.body.n - b.body.n);
   if (!reads.length) return;
   declare(P, h);
-  const credits = all.filter((e) => e.kind === "reason-credit").map((e) => e.body), admitted = new Set();
-  for (const e of all) if (e.kind === "reason-standing" && e.body?.status?.cell === "EVA·Pattern") admitted.add(`${e.body.route}|${e.body.head}`);
+  // only a credit somebody else settled counts (`settled_by`): what Penelope called with no further word from anyone is her own guess, and would teach her that she was right.
+  // A shape is admitted by its newest standing: one that no longer beats chance is let go.
+  const credits = all.filter((e) => e.kind === "reason-credit" && e.body.settled_by).map((e) => e.body), admitted = new Set();
+  for (const e of all) if (e.kind === "reason-standing") { const k = `${e.body.route}|${e.body.head}`; if (e.body.status?.cell === "EVA·Pattern" && e.body.settled) admitted.add(k); else admitted.delete(k); }
   const trails = trailsFromCredits(credits), have = new Set(all.filter((e) => e.kind === "reason-paths").map((e) => e.addr));
   for (const read of reads) {
     const bytes = P.getBlob(h, read.body.records); if (!bytes) continue;

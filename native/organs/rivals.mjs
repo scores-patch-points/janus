@@ -5,12 +5,20 @@
 //   janus.rivals (EVA·Figure) { saying, source, startle, read_as, agrees,
 //     branches: [{ language, weight, stops: null | "no_reader" | "nothing_claimed" | "not_read", answers: [{ asked, kind: "inference" | "unanswered", body }] }] }
 //   `stops`: where reasoning under that reading ends before it starts. `agrees`: every reading that does not stop answers what was asked alike.
-// DECLARED: one passage is read otherwise at a time, the others as they were read. Whom a pronoun in a sentence read otherwise is on is not carried over.
+// ONE THEORY AT A TIME, THROUGH THE WHOLE TALK (2026-12-29): a language still in the running for this passage and for others is tried for all of them together ("Lucas canta." and
+// "¿Canta Lucas?" are both Spanish or both Portuguese); passages it is not in the running for stay as they were read. DECLARED: Whom a pronoun in a sentence read otherwise is on is not carried over.
 import { answer } from "./follows.mjs"; import { clausesOf, entryFor } from "./clauses.mjs";
 export const KINDS = Object.freeze({ "janus.rivals": "EVA·Figure" });
 const OUT = new Set(["inference", "unanswered", "told_together"]);
 /** what an answer says, whatever entries it rests on: two readings differ only where this differs */
 export const gist = (a) => JSON.stringify(a.kind === "inference" ? [a.body.polarity, a.body.value ?? null, (a.body.fillers ?? []).map((f) => f.words ?? f.who)] : [a.body.verdict]);
+/** a reading under which what was asked cannot even be read leads nowhere: it stops there, it is no other answer. The one it was read as is no exception where another reading makes
+ *  something follow: that nothing can be made of it so is what speaks against it. */
+export function markUnread(branches, readAs) {
+  const lost = (b) => !b.stops && b.answers.length > 0 && b.answers.every((a) => a.kind === "unanswered" && a.body.verdict === "unread"), follows = branches.some((b) => !b.stops && b.answers.some((a) => a.kind === "inference"));
+  for (const b of branches) if (lost(b) && (b.language !== readAs || follows)) b.stops = "not_read";
+  return branches;
+}
 const asked = (entries, obs) => entries.filter((e) => e.kind === "clause" && obs.has(e.body.observation) && (e.body.act ?? "statement") !== "statement" && e.body.relation === "root");
 
 export async function reasonRivals(h, { P, saying, ...tools }) {
@@ -21,20 +29,24 @@ export async function reasonRivals(h, { P, saying, ...tools }) {
   // observation → the reader's read of its sentence (the held text it was perceived from rests on both)
   const readOf = new Map(seen.map((o) => [o.id, (byId.get(o.body.held)?.of ?? []).find((id) => byId.get(id)?.kind === "panini.sentence_read")]));
   const now = new Set(seen.filter((o) => byId.get(readOf.get(o.id))?.body.saying === saying).map((o) => o.id));
-  const out = [];
+  const out = [], sentencesOf = (x) => all.filter((e) => e.kind === "reading" && e.of?.includes(x.id) && e.body.sentences?.length), every = startles.map((x) => ({ x, readings: sentencesOf(x) }));
+  /** the other passages this language is still in the running for and was not read as: observation → its records under it */
+  const alongside = (startle, language) => { const m = new Map(); for (const { x, readings } of every) { if (x.id === startle.id) continue; const r = readings.find((y) => y.body.codec === language); if (!r) continue;
+    for (const o of seen) { if (o.body.records[0]?.language === language) continue; const y = r.body.sentences.find((z) => z.read === readOf.get(o.id)), bytes = y?.records ? P.getBlob(h, y.records) : null; if (bytes) m.set(o.id, JSON.parse(bytes.toString("utf8"))); } } return m; };
   for (const startle of startles) {
-    const readings = all.filter((e) => e.kind === "reading" && e.of?.includes(startle.id) && e.body.sentences?.length); if (!readings.length) continue;
-    const reads = new Set(readings[0].body.sentences.map((x) => x.read)), turned = seen.filter((o) => reads.has(readOf.get(o.id))); if (!turned.length) continue;
-    const ids = new Set(turned.map((o) => o.id)), readAs = turned[0].body.records[0]?.language ?? null;
+    const { readings } = every.find((y) => y.x.id === startle.id); if (!readings.length) continue;
+    const reads = new Set(readings[0].body.sentences.map((x) => x.read)), own = seen.filter((o) => reads.has(readOf.get(o.id))); if (!own.length) continue;
+    const readAs = own[0].body.records[0]?.language ?? null;
     const branches = [];
     for (const r of readings) {
-      const b = { language: r.body.codec, weight: r.body.weight, stops: null, answers: [] }; branches.push(b);
-      if (r.body.codec === readAs) { // the reading already reasoned over: what is on the log is its answer
+      const b = { language: r.body.codec, weight: r.body.weight, stops: null, answers: [] }; branches.push(b); const beside = alongside(startle, r.body.codec);
+      if (r.body.codec === readAs && !beside.size) { // the reading already reasoned over: what is on the log is its answer
         for (const q of asked(all, now)) { const a = all.findLast((e) => (e.kind === "inference" || e.kind === "unanswered") && e.body.asked === q.id); if (a) b.answers.push({ asked: q.id, kind: a.kind, body: a.body }); }
         continue; }
-      const recordsOf = new Map();
-      for (const o of turned) { const x = r.body.sentences.find((y) => y.read === readOf.get(o.id)), bytes = x?.records ? P.getBlob(h, x.records) : null; if (bytes) recordsOf.set(o.id, JSON.parse(bytes.toString("utf8"))); }
-      if (recordsOf.size !== turned.length) { b.stops = "no_reader"; continue; }
+      const recordsOf = new Map(beside);
+      for (const o of own) { const x = r.body.sentences.find((y) => y.read === readOf.get(o.id)), bytes = x?.records ? P.getBlob(h, x.records) : null; if (bytes) recordsOf.set(o.id, JSON.parse(bytes.toString("utf8"))); }
+      const turned = seen.filter((o) => recordsOf.has(o.id)), ids = new Set(turned.map((o) => o.id));
+      if (own.some((o) => !recordsOf.has(o.id))) { b.stops = "no_reader"; continue; }
       // the talk as it would stand: the same entries, those sentences read otherwise and cut again, and nothing that was concluded from the reading left behind
       let claimed = false; const clauses = new Map(); // observation → the clauses of the other reading
       for (const o of turned) clauses.set(o.id, recordsOf.get(o.id).flatMap((rec, i) => clausesOf(rec.meaning, rec.language).map((c, j) => { const e = entryFor(o, rec, i, c, j, []); if (e.body.asserted || e.body.act !== "statement") claimed = true; return { ...e, id: `rival:${r.id}:${o.id}:${i}:${j}`, at: o.at, by: "janus" }; })));
@@ -49,8 +61,7 @@ export async function reasonRivals(h, { P, saying, ...tools }) {
       for (const m of mine) { const x = q.filter((c) => c.body.observation === m.body.observation)[mine.filter((c) => c.body.observation === m.body.observation).indexOf(m)], a = x && wrote.findLast((e) => (e.kind === "inference" || e.kind === "unanswered") && e.body.asked === x.id);
         if (a) b.answers.push({ asked: m.id, kind: a.kind, body: { ...a.body, asked: m.id } }); }
     }
-    // a reading under which what was asked cannot even be read leads nowhere: it stops there, it is no other answer
-    for (const b of branches) if (!b.stops && b.language !== readAs && b.answers.length && b.answers.every((a) => a.kind === "unanswered" && a.body.verdict === "unread")) b.stops = "not_read";
+    markUnread(branches, readAs);
     const open = branches.filter((b) => !b.stops), agrees = asked(all, now).every((q) => new Set(open.map((b) => { const a = b.answers.find((x) => x.asked === q.id); return a ? gist(a) : "none"; })).size <= 1);
     out.push({ startle, readings, body: { saying, source, startle: startle.id, read_as: readAs, agrees, branches } });
   }
