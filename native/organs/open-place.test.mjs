@@ -92,6 +92,22 @@ test("may take is not took, and a hedge or a condition is no plain telling", () 
 test("an adverb told and not asked stops a yes: nearly took is not took", () => {
   assert.equal(askS(did("Leo"), talk([`${LEO}\n  13 nearly nearly ADV _ 2 advmod`, { 2: {} }])).gap, "told_with_more_on_it");
 });
+test("asked who, an adverb nobody weighed keeps the answer to the telling itself, whatever the adverb: no bare name", () => {
+  for (const w of ["nearly", "almost", "quickly", "zorply"]) { const r = ask(WHO_TOOK, talk([`1 Leo Leo PROPN Number=Sing 3 nsubj kartṛ
+    2 ${w} ${w} ADV _ 3 advmod
+    3 took take VERB ${PAST} 0 root
+    4 the the DET _ 5 det
+    5 key key NOUN Number=Sing 3 obj karman`, { 3: {} }])); assert.equal(r.verdict, "filled"); assert.equal(r.place, "said"); assert.equal(r.fillers[0].words, `Leo ${w} took the key`); }
+  const plain = ask(WHO_TOOK, leo()); assert.equal(plain.fillers[0].words, "Leo"); assert.notEqual(plain.place, "said");
+});
+test("a being is known by its place: an adjective with its own determiner fills it, one without does not", () => {
+  const told = (det) => talk([`1 ${det ? "The the DET Definite=Def 2 det" : "The the ADV _ 3 advmod kāla"}
+    2 rich rich ADJ Degree=Pos 3 nsubj kartṛ
+    3 took take VERB ${PAST} 0 root
+    4 the the DET _ 5 det
+    5 key key NOUN Number=Sing 3 obj karman`, { 3: {} }]);
+  const r = ask(WHO_TOOK, told(true)); assert.equal(r.verdict, "filled"); assert.equal(r.fillers[0].words, "The rich"); assert.equal(ask(WHO_TOOK, told(false)).gap, "not_a_being");
+});
 test("two who did it: both are named and neither is chosen", () => {
   const two = [...leo(), ...talk([LEO.replace("1 Leo Leo", "1 Mia Mia"), { 2: {} }]).map((t) => ({ ...t, id: "o1.2" }))]; const r = ask(WHO_TOOK, two); assert.equal(r.gap, "several_fill_it"); assert.deepEqual(r.rivals, ["Leo", "Mia"]);
 });

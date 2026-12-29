@@ -188,6 +188,12 @@ export function openPlace({ meaning, polarity, told, whomAt = () => null, cues =
   }
   const want = hits.filter((h) => h.pol === polarity && h.binds.length); if (!want.length) return hits.length ? stop("told_the_other_way", { near: hits.flatMap(usedOf) }) : nearest();
   const fillers = []; let open = null;
+  // A BEING IS KNOWN BY ITS PLACE, not only by its word class: an adjective with a determiner of its own that stands where a thing named stands (nsubj, obj, iobj) is one ("the rich bought it"; "the key",
+  // where the reader took the word for an adjective).
+  const standsAsOne = (b) => one(b.y).upos === "ADJ" && ["nsubj", "obj", "iobj"].includes(base(b.a.rel)) && b.y.g.marks(b.y.k).some((m) => base(m.rel) === "det");
+  // AN ADVERB TOLD AND NOT ASKED, that nobody here has weighed, may take back what the doing says ("almost caught") or only colour it ("quickly caught"). A yes stops at it (above). Where a place is asked, the
+  // answer is then the telling as it was told and no bare name, so it claims no more than was said. No word is named here.
+  const coloured = (h) => h.extra.some((a) => h.f.t.g.node.get(a.to).upos === "ADV" && a.karaka == null), asTold = (h) => h.f.t.words([...h.f.t.g.under(h.f.k)]);
   for (const h of want) for (const b of h.binds) {
     if (b.number) { fillers.push({ h, number: true, value: lo(one(b.y).lemma), words: b.y.t.words([b.y.k]), thing: b.thing }); continue; }
     const n = one(b.y), role = b.a.karaka ?? null;
@@ -195,7 +201,7 @@ export function openPlace({ meaning, polarity, told, whomAt = () => null, cues =
       const all = h.f.t.g.kids(h.f.k).filter((a) => a.karaka === role && (isDoing(h.f.t.g, a) ? role !== "adhikaraṇa" && (role !== "kāla" || finite(h.f.t.g, a.to)) : NOMINAL.has(h.f.t.g.node.get(a.to).upos) && h.f.t.g.node.get(a.to).upos !== "PRON" && (role !== "kāla" || /time/.test(String(a.karakaVia))))); // regex-ok: how the reader says it reached the label (karakaVia), not language
       if (!all.length) { open ??= stop("the_place_is_not_known_for_one", { near: usedOf(h) }); continue; }
       fillers.push({ h, who: all.map((a) => lo(h.f.t.g.node.get(a.to).lemma)).join(", "), words: all.map((a) => h.f.t.words([...spanOf(h.f.t.g, a.to, role)], isDoing(h.f.t.g, a) && role === "hetu" ? "mark" : null)).join(", ") }); continue; }
-    if (!NOMINAL.has(n.upos)) { open ??= stop("not_a_being", { near: usedOf(h) }); continue; }
+    if (!NOMINAL.has(n.upos) && !standsAsOne(b)) { open ??= stop("not_a_being", { near: usedOf(h) }); continue; }
     const s = stands(b.y); if (!s) { open ??= stop("whom_is_open", { near: usedOf(h), rivals: belief(b.y, b.y.k)?.body.possible?.map((c) => c.word) ?? [] }); continue; } if (s.asker) { open ??= stop("the_asker_fills_it", { near: usedOf(h) }); continue; }
     const kin = [s.x, ...joined(s.x, 0).map((c) => c.x)], named = kin.find((z) => one(z).upos === "PROPN"), say = (z) => { const keep = new Set([z.k]); for (const a of z.g.kids(z.k)) if (!["acl", "appos", "parataxis", "conj"].includes(base(a.rel)) || (base(a.rel) === "conj" && !isDoing(z.g, a))) z.g.under(a.to, keep); return z.t.words([...keep], "case"); };
     fillers.push({ h, x: s.x, on: s.on, who: lo(one(named ?? s.x).lemma), words: named && named !== s.x ? `${say(named)}, ${say(s.x)}` : say(s.x) }); }
@@ -203,6 +209,7 @@ export function openPlace({ meaning, polarity, told, whomAt = () => null, cues =
   const first = fillers[0]; if (fillers.some((f) => (first.number ? f.value !== first.value : first.x && f.x ? !isOne(first.x, f.x) && !isOne(f.x, first.x) : f.words !== first.words))) return stop(first.number ? "two_numbers_told_of" : "several_fill_it", { near: want.flatMap(usedOf), rivals: [...new Set(fillers.map((f) => f.words))] });
   if (open) return open; doneWith(first.h); for (const e of first.on ?? []) rests.add(e); const used = [...new Set(fillers.flatMap((f) => usedOf(f.h)))];
   const own = [...new Set(first.h.own.map(roleOf))]; if (own.length) rowsAsked.askers_own = own;
+  if (coloured(first.h)) { rowsAsked.asked = rowsAsked.place; rowsAsked.place = "said"; first.words = asTold(first.h); }
   if (first.number) return { verdict: "count", ...rowsAsked, value: first.words, thing: first.thing, used, rests: [...rests] };
   return { verdict: "filled", ...rowsAsked, fillers: [{ who: first.who, words: first.words, rests: used }], used, rests: [...rests] };
 }
