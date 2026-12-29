@@ -179,11 +179,19 @@ export function placesOf(entries) {
 // stays in the record beside it. It is on the observation itself, so whichever process cuts the saying first cuts the same claim.
 const meant = (rec) => rec.taken?.meaning ?? rec.meaning;
 
-/** segment(h) -> clause entries written for every observation not yet cut. */
+// THE FRUIT OF THE POISON TREE (pharos taint; the owner, 2026-12-29). In commercial mode nothing is cut from an observation that is non-commercial, by its own word or by what it rests on: no clause,
+// so no tie and no belief. In non-commercial mode (the default) everything is cut, and a clause rests on its observation, so whoever asks the log finds it tainted too. A log library that
+// cannot tell (an older one) is refused in commercial mode, never silently taken as clean.
+function mayUse(all, gone) {
+  const m = typeof P.mode === "function" ? P.mode() : process.env.PHAROS_MODE === "commercial" ? "commercial" : "noncommercial"; if (m !== "commercial") return { has: () => true };
+  if (typeof P.usable !== "function") throw new Error("commercial mode: this log library cannot tell what is non-commercial (no usable()); nothing is cut");
+  return new Set(P.usable(all, "commercial", { takenBack: gone }).map((e) => e.id));
+}
+/** segment(h) -> clause entries written for every observation not yet cut (in commercial mode: every one that is not non-commercial). */
 export function segment(h, { refer = null, only = null, reportFor = null } = {}) {
   const all = P.entries(h), gone = P.takenBack(all), done = new Set(all.filter((e) => e.kind === "clause").map((e) => e.body.observation));
-  const wrote = [], places = placesOf(all);
-  for (const o of all.filter((e) => e.kind === "observation" && !gone.has(e.id) && !done.has(e.id) && (!only || e.body.doc === only))) {
+  const wrote = [], places = placesOf(all), may = mayUse(all, gone);
+  for (const o of all.filter((e) => e.kind === "observation" && !gone.has(e.id) && !done.has(e.id) && may.has(e.id) && (!only || e.body.doc === only))) {
     // `refer` (janus referents) may write who each pronoun or name is into the meaning; the clauses then rest on the joins it used as well
     const who = refer?.(o) ?? null, act = o.body.act ?? "statement";
     o.body.records.forEach((rec, i) => clausesOf(who?.[i]?.meaning ?? meant(rec), rec.language, { report: reportFor?.(rec.language) ?? null, act }).forEach((c, j) => wrote.push(put(h, o, entryFor(o, rec, i, c, j, who?.[i]?.of ?? []), null, places.has(o.id) ? `${places.get(o.id)}:${i}:${j}` : null))));
