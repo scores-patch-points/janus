@@ -1,0 +1,1 @@
+Two measures of Panini `experiments/beliefs-by-position` (rules and result are there): `out.mjs`, a source taken out again; `sizes.mjs`, how large totals and record are. They run janus's own `place-totals.mjs`, so they live here; moved from Panini 2026-12-29 without a letter changed. They read local files that are not published.
