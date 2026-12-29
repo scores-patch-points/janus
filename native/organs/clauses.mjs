@@ -153,7 +153,18 @@ export const entryFor = (o, rec, i, c, j, joins, prior = null) => {
 };
 
 // a clause goes into the log as referents and roles; what it was said with goes beside it (aliases.mjs)
-const put = (h, o, { body, ...entry }, prior = null) => writeClause(P, h, body, entry, { prior, doc: o.body.doc ?? null });
+const put = (h, o, { body, ...entry }, prior = null, place = null) => writeClause(P, h, body, entry, { prior, doc: o.body.doc ?? null, place });
+
+/** placesOf(entries) -> Map(observation id -> where it was said): which text, who said it, and which time they said that text. No clock and no entry id is in it, so the same talk held again has
+ *  the same places; the same words from another asker, or said again, are another place. The count is within one text, so a door that reads by document counts the same; a saying taken back
+ *  still counts, so nothing later moves. An observation that names no document has no place here, and its clauses are named by their address. */
+export function placesOf(entries) {
+  const times = new Map(), out = new Map();
+  for (const e of entries) { if (e.kind !== "observation" || !e.body?.doc) continue;
+    const k = JSON.stringify([e.body.doc, e.body.source ?? null]), n = times.get(k) ?? 0; times.set(k, n + 1);
+    out.set(e.id, createHash("sha256").update(`said\u0000${k}\u0000${n}`).digest("hex")); }
+  return out;
+}
 
 // A record may carry what a word nobody had met was taken for (`taken`: whoever holds beliefs decided it before the saying was logged, and says so in an entry of their own). The claim is cut from that meaning; what was typed
 // stays in the record beside it. It is on the observation itself, so whichever process cuts the saying first cuts the same claim.
@@ -162,11 +173,11 @@ const meant = (rec) => rec.taken?.meaning ?? rec.meaning;
 /** segment(h) -> clause entries written for every observation not yet cut. */
 export function segment(h, { refer = null, only = null, reportFor = null } = {}) {
   const all = P.entries(h), gone = P.takenBack(all), done = new Set(all.filter((e) => e.kind === "clause").map((e) => e.body.observation));
-  const wrote = [];
+  const wrote = [], places = placesOf(all);
   for (const o of all.filter((e) => e.kind === "observation" && !gone.has(e.id) && !done.has(e.id) && (!only || e.body.doc === only))) {
     // `refer` (janus referents) may write who each pronoun or name is into the meaning; the clauses then rest on the joins it used as well
     const who = refer?.(o) ?? null, act = o.body.act ?? "statement";
-    o.body.records.forEach((rec, i) => clausesOf(who?.[i]?.meaning ?? meant(rec), rec.language, { report: reportFor?.(rec.language) ?? null, act }).forEach((c, j) => wrote.push(put(h, o, entryFor(o, rec, i, c, j, who?.[i]?.of ?? [])))));
+    o.body.records.forEach((rec, i) => clausesOf(who?.[i]?.meaning ?? meant(rec), rec.language, { report: reportFor?.(rec.language) ?? null, act }).forEach((c, j) => wrote.push(put(h, o, entryFor(o, rec, i, c, j, who?.[i]?.of ?? []), null, places.has(o.id) ? `${places.get(o.id)}:${i}:${j}` : null))));
   }
   return wrote;
 }

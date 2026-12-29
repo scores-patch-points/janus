@@ -87,14 +87,17 @@ export function worded(entries) {
 /** writeClause(P, h, body, entry, { prior, doc }) -> the clause written as referents and roles, its words in an entry of their own beside it, carrying the
  *  same key and document so that a view of one document finds both. Returns the entry as a reader sees it. A referent link the earlier cutting at this
  *  address said, and this one no longer does, is denied. */
-export function writeClause(P, h, { meaning, key, ...body }, entry, { prior = null, doc = null } = {}) {
+export function writeClause(P, h, { meaning, key, ...body }, entry, { prior = null, doc = null, place = null } = {}) {
   kinds(P, h);
-  const s = split(meaning, entry.addr), filed = keyDigest(key);
-  const c = P.weave(h, { ...entry, body: { ...body, key: filed, split: 1, meaning: s.claim } }), id = c.id ?? c;
+  // WHERE IT WAS SAID is `place`, not the clause's own address: that address holds a log entry's id, and an entry's id holds the time it was written, so the same talk held twice gave its
+  // mentions other addresses each time. A clause cut again keeps the place it was first cut at; one cut before places were kept goes on being named by its address.
+  const kept = prior ? prior.body.place ?? null : place, at = kept ?? entry.addr;
+  const s = split(meaning, at), filed = keyDigest(key);
+  const c = P.weave(h, { ...entry, body: { ...body, key: filed, split: 1, ...(kept ? { place: kept } : {}), meaning: s.claim } }), id = c.id ?? c;
   P.weave(h, { cell: ALIAS_KINDS.aliases, kind: "aliases", addr: `aliases:${entry.addr}`, of: [id], body: { clause: id, at: entry.addr, source: body.source, ...(body.observation ? { observation: body.observation } : {}), ...(doc ? { doc } : {}), key: filed, aliases: s.aliases } });
   const links = (list) => new Map(list.filter((a) => a.referent !== undefined).map((a) => [a.address, a.referent]));
-  const now = links(s.aliases), was = prior ? links(split(prior.body.meaning, entry.addr).aliases) : new Map();
+  const now = links(s.aliases), was = prior ? links(split(prior.body.meaning, at).aliases) : new Map();
   for (const [a, b] of was) if (now.get(a) !== b) sameReferent(P, h, { a, b, by: "janus", polarity: "deny", of: [id] });
   for (const [a, b] of now) if (was.get(a) !== b) sameReferent(P, h, { a, b, by: "janus", of: [id] });
-  return { ...(typeof c === "object" ? c : { id }), kind: entry.kind, addr: entry.addr, body: { ...body, key: `ref:${claimKey(s.claim)}`, filed, claim: s.claim, meaning } };
+  return { ...(typeof c === "object" ? c : { id }), kind: entry.kind, addr: entry.addr, body: { ...body, ...(kept ? { place: kept } : {}), key: `ref:${claimKey(s.claim)}`, filed, claim: s.claim, meaning } };
 }
