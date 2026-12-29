@@ -25,3 +25,10 @@ test("words are held against noise in the same bits; what stands in no word is p
   const w = (lp) => ({ languages: ["a", "b"], words: [{ at: [0, 4], form: "mano", lp }] }); assert.equal(wordsSave("mano", w([-2, -9])).language, "a"); assert.ok(wordsSave("mano", w([-2, -9])).save > 0); assert.ok(wordsSave("mano", w([-40, -41])).save < 0); assert.deepEqual(wordsSave("12 14", { languages: ["a"], words: [] }), { language: null, save: 0 });
   assert.ok(Math.abs(noiseBits("mano") - wordsSave("mano", w([0, 0])).save) < 1e-9); });
 test("a reading that holds nowhere costs next to nothing over noise", () => { const L = know[0].joined, n = 50, y = new Int32Array(n).fill(-1), p = patches(L, y, new Float64Array(n).fill(1 / 26)).bits; assert.ok(p - n * Math.log2(26) < 3); });
+test("a text that holds in places is found under a key and under swapped letters, and what is noise is left out", () => {
+  const r = rng(11), junk = (n) => Array.from({ length: n }, () => az[Math.floor(r() * 26)]).join(""), joined = TEXT.replaceAll(" ", ""), p = shuffled([...az], r), swapped = [...TEXT].map((c) => (c === " " ? c : p[az.indexOf(c)])).join("");
+  for (const [s, plain] of [[shift(joined, [4, 9, 17]) + junk(70), joined], [`${swapped} ${junk(60)}`, TEXT]]) { const g = look(s, know).guesses[0], read = g.read.split("·").sort((a, b) => b.length - a.length)[0]; assert.match(g.what, /in places/); assert.ok(plain.includes(read.slice(4, -4)) && read.length > plain.length * 0.6, g.read); }
+});
+test("two texts by turns, each shifted by its own step, are taken apart", () => {
+  const a = talk(21, 110).replaceAll(" ", ""), b = talk(22, 110).replaceAll(" ", ""), x = shift(a, [5]), y = shift(b, [16]), n = Math.min(x.length, y.length), g = look(Array.from({ length: n }, (_, i) => x[i] + y[i]).join(""), know).guesses[0]; assert.match(g.what, /every 2 apart/); assert.ok(g.save > 50);
+});
