@@ -1,5 +1,6 @@
 // janus/native/organs/instruments.mjs — THE ENGINES reckon.mjs IS HANDED, each made to answer the same two questions: what do you document, and what is this?
 //   { name, fns (reckon.mjs functionsOf, off the engine's own documentation), arith (the categories its arithmetic lives in, or null for all of it),
+//     written(text) (whether the text is a sum in the engine's own notation: numbers, its signs between them, brackets, and nothing else),
 //     quote (it takes an expression that holds a symbol as quoted text), evaluate(expression) → { value, type: "boolean" | "number" | "other", number? } | { refused } }
 // Janus imports no engine: math.js is handed in as the loaded library, a Python tool as the address of its door (native/instruments/python-door.py), which
 // whoever runs janus starts. DECLARED, typed in: PROBES (the numbers a found definition is checked at); MATHJS_ARITH (math.js's own names for the categories its arithmetic lives in); 14 digits shown, written out in full between 1e-9 and 1e15.
@@ -23,6 +24,7 @@ export function mathjsInstrument(engine) {
     // own notation ("The square of x is x * x.") is first written out by that definition, so "square(x)" is "x ^ 2" and can be differentiated.
     symbolic(text) { return engine.simplify(engine.parse(text).transform((n) => (n.isFunctionNode && defs.has(n.fn?.name) && n.args.length === 1 ? engine.parse(defs.get(n.fn.name)).transform((y) => (y.isSymbolNode && y.name === "x" ? new engine.ParenthesisNode(n.args[0]) : y)) : n))).toString(); },
     defined: (name) => defs.has(name),
+    written(text) { let n; try { n = engine.parse(text); } catch { return false; } let signs = 0, only = true; n.traverse((x) => { if (x.isOperatorNode && !x.implicit) { if (x.args.length > 1) signs++; } else if (x.isRelationalNode) signs++; else if (!(x.isParenthesisNode || (x.isConstantNode && typeof x.value === "number"))) only = false; }); return only && signs > 0; },
     evaluate(expression) { let v; try { v = engine.evaluate(expression); } catch (e) { if (!String(e?.message).startsWith("Undefined symbol")) throw e;
         // rewritten, not worked: if a function that takes a whole expression (its documentation calls the argument `expr`) is still standing, nothing was done
         const out = this.symbolic(expression), undone = engine.parse(out).filter((n) => n.isFunctionNode && takesExpr.has(n.fn?.name)).map((n) => n.fn.name);

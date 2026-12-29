@@ -509,7 +509,7 @@ export async function answer(h, { P, engines = [], answers = null, english = nul
     // Q1: a sum that was said
     let sum = { gap: "no_engine_handed_in" };
     const whether = (q.body.act ?? "") === "question" && ![...rec?.meaning.nodes ?? [], ...rec?.meaning.markers ?? []].some((x) => feat(x, "PronType") === "Int");
-    if (engines.length && answers && rec) { try { sum = await reckon(rowsOf(rec), { engines, answers, whether }); known?.(); } catch (e) { if (e?.pending) throw e; sum = { gap: "reckoning_failed", why: String(e?.message ?? e).slice(0, 160) }; } }
+    if (engines.length && answers && rec) { try { sum = await reckon(rowsOf(rec), { engines, answers, whether, line: (rec.surface?.lines ?? []).map((l) => l.split("\t")).map((c) => ({ id: Number(c[0]), form: c[1], upos: c[3] })) }); known?.(); } catch (e) { if (e?.pending) throw e; sum = { gap: "reckoning_failed", why: String(e?.message ?? e).slice(0, 160) }; } }
     if (!sum.gap) { wrote.push(P.weave(h, { cell: KINDS.inference, kind: "inference", addr: addr("affirm"), of: [q.id], body: { key: q.body.key, polarity: "affirm", supports: [{ premises: [] }], asked: q.id, source: q.body.source, method: "computation", row: "Q1", by: sum.engine, expression: sum.expression, value: sum.value, givers: sum.givers, worked: sum.worked, tried: sum.tried } })); continue; }
     // X2, Q2: a claim that is asked, from what the asker said
     // a sum was said but not worked (a word no engine reads, a reach both ways): that is the answer; the numbers are not then reasoned about as beings

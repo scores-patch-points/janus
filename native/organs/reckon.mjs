@@ -11,6 +11,9 @@
 //       the dictionary labels a sense of it as mathematics (MATH_TAGS) and it IS the function's name, or opens the function's description
 //       ("Differentiate f ..."), or stands in the first sentence of the description ("Test whether a value is prime"). Where several functions fit, each
 //       is worked and the ones the engine takes must agree.
+//   A SUM WRITTEN IN NOTATION ("12 + 5", "(2 + 3) * 4") is no language's words, so no word of it is looked up: the longest stretch of what was written that the engine
+//   itself parses as numbers and its signs (its `written`) is handed over whole, brackets and all, and stands as one number among whatever was said around it. A sign the
+//   engine does not write (×, ÷) is the one whose operation the dictionary's sense of it names. A written sign is never read by its dictionary form ("+" was "and").
 //   A number said as a word ("twelve") is the numeral its dictionary sense gives. A word of an open class that names no operation is a gap, never skipped.
 //   HOW FAR a function said before its numbers reaches ("the square root of 144 plus 25") is not settled here: each reach is worked, and where they differ
 //   the answer is both, named, never one of them.
@@ -19,8 +22,10 @@
 //   mathematics); OPEN; MANY (how many candidate functions one word may bring before it is called contested); that a function the engine writes between its
 //   arguments ("x * y") is said between them, as is any function of exactly two that stands between two numbers, that any other is said before its numbers when numbers follow it and after its number otherwise, and that in
 //   "take A from B" the one taken from (apādāna) is the first argument; that a one-letter word the reader did not mark a determiner or a person is a SYMBOL;
+//   that "=" with nothing after it asks for the value, and between two written sides is the engines' ==; that a token the dictionary has as a word ("9/11"), or three numbers
+//   and more joined by one "-" or "/" with no space (a date), is not a sum;
 //   that a function of two handed one expression with one symbol in it is handed that symbol too; that two engines agree when their numbers are equal.
-// NOT DONE: equations said in words ("equals"), percentages, units, numbers said in several words ("twenty four"), any language whose dictionary was not handed in.
+// NOT DONE: "x" written for ×; a sum whose value is wanted in the middle of other sums' words is still subject to how far those reach; equations said in words ("equals"), percentages, units, numbers said in several words ("twenty four"), any language whose dictionary was not handed in.
 const RELATING = new Set(["verb", "prep"]), MATH_TAGS = new Set(["arithmetic", "mathematics", "algebra", "calculus", "geometry", "number theory", "trigonometry", "mathematical analysis", "combinatorics", "statistics"]), MANY = 8;
 const SIGNS = new Set(["+", "-", "*", "/", "^"]); // DECLARED: the signs of the notation every engine handed in reads
 const OPEN = new Set(["NOUN", "VERB", "ADJ", "ADV", "PROPN", "INTJ", "X", "SYM"]);
@@ -82,6 +87,23 @@ export function valueOf(r, { answers }) {
   const got = new Set((answers.get(lo(r.form)) ?? []).filter((s) => s.pos === "num").flatMap((s) => (s.glosses ?? []).flatMap((g) => g.match(/\p{Nd}+/gu) ?? []))); // regex-ok: the numerals a dictionary sense writes
   return got.size === 1 ? [...got][0] : null;
 }
+/** signOf(form, E, { answers }) → the engine's own sign for a written one: itself, or by the dictionary: its first sense in mathematics is one word that a verb of arithmetic is defined by ("Multiplication." … "To perform multiplication"), or that is defined by a form of the verb ("division" … "dividing a number"). null when none, or more than one */
+export function signOf(form, { fns, arith }, { answers }) {
+  const infix = [...fns.values()].filter((f) => f.infix); if (infix.some((f) => f.infix === form)) return form; if (/[\p{L}\p{N}]/u.test(form)) return null; // regex-ok: a sign has no letter or digit of any script in it
+  const maths = (w) => (answers.get(lo(w)) ?? []).filter((s) => (s.tags ?? []).some((t) => MATH_TAGS.has(t))), named = maths(form).map((s) => words(s.glosses?.[0] ?? "")).find((w) => w.length === 1)?.[0]; if (!named) return null;
+  const of = maths(named).flatMap((s) => words(s.glosses?.[0] ?? "")), hit = infix.filter((f) => (!arith || arith.has(f.category)) && /^\p{L}+$/u.test(f.name) && !f.infix.startsWith(".") && maths(f.name).some((s) => s.pos === "verb") && (maths(f.name).some((s) => s.pos === "verb" && words(s.glosses?.[0] ?? "").includes(named)) || of.some((w) => (answers.get(w) ?? []).some((s) => (s.of ?? []).map(lo).includes(lo(f.name)))))); // regex-ok: a name in letters; the engine's element-by-element signs are written with a dot
+  return hit.length === 1 ? hit[0].infix : null;
+}
+const DATED = /^\p{Nd}+([-/])\p{Nd}+(\1\p{Nd}+)+$/u; // regex-ok: three numbers and more joined by one - or /, in any script's figures
+/** notationIn(line, E, { answers }) → { text, from, to, alone } | null: the longest stretch of what was written that is a sum in the engine's notation. line: [{ id, form, upos }] as written, marks and all */
+export function notationIn(line, E, { answers }) {
+  if (!E?.written || !line?.some((t) => /\p{Nd}/u.test(t.form))) return null; // regex-ok: a figure of any script
+  const number = (t) => /^[\p{Nd}.,]+$/u.test(t.form), marks = line.map((t) => (/\p{L}/u.test(t.form) ? null : number(t) ? (valueOf(t, { answers }) ?? t.form) : /\p{Nd}/u.test(t.form) ? t.form : t.form === "=" ? "==" : ["(", ")"].includes(t.form) ? t.form : undefined)); // regex-ok: figures; a word is no part of a sum
+  const signs = (i) => (marks[i] === undefined ? (marks[i] = signOf(line[i].form, E, { answers })) : marks[i]); let best = null;
+  for (let i = 0; i < line.length; i++) { let text = ""; for (let j = i; j < line.length && signs(j) != null; j++) { text += (text ? " " : "") + signs(j); if (best && j - i <= best.to - best.from) continue; if (j === i && (!/\p{Nd}/u.test(text) || number(line[i]) || DATED.test(text) || (answers.get(lo(text)) ?? []).length)) continue; if (E.written(text)) best = { text, from: i, to: j }; } } // regex-ok: a figure
+  if (!best) return null; const rest = line.filter((t, i) => i < best.from || i > best.to), wants = line[best.to + 1]?.form === "=" && !line.slice(best.to + 2).some((t) => t.upos !== "PUNCT") ? line[best.to + 1].id : null;
+  return { text: best.text, ids: new Set([...line.slice(best.from, best.to + 1).map((t) => t.id), ...(wants != null ? [wants] : [])]), at: line[best.from].id, alone: !rest.some((t) => t.upos !== "PUNCT" && t.id !== wants) };
+}
 const feat = (r, n) => r.feats?.find((f) => f.name === n)?.value ?? null;
 const symbolOf = (r) => ([...String(r.form ?? "")].length === 1 && /^\p{L}$/u.test(r.form) && r.upos !== "DET" && !feat(r, "Person") ? r.form : null); // regex-ok: one letter of any script, a mark for an unknown, not a word of the language
 
@@ -89,9 +111,12 @@ const symbolOf = (r) => ([...String(r.form ?? "")].length === 1 && /^\p{L}$/u.te
 function readWith(rows, E, { answers, whether, described, helpers = [] }) {
   const toks = [], givers = [], fns = E.fns;
   for (let i = 0; i < rows.length; i++) { const r = rows[i];
+    // an asking word asks for the value and names no operation, nor does the word of quantity that stands right after it ("how much is")
+    if (feat(r, "PronType") === "Int") { if (rows[i + 1] && ["ADJ", "ADV", "DET"].includes(rows[i + 1].upos) && rows.some((x) => x.written)) i++; if (rows.some((x) => x.written)) continue; }
     let n = 0; while (rows[i + n] && OPEN.has(rows[i + n].upos) && rows[i + n].upos !== "NUM") n++;
     let two = null; for (; n >= 2 && !two; n--) two = phraseOf(rows.slice(i, i + n).map((x) => x.form), { fns, arith: E.arith, answers }); n++;
     if (two && two.fns.every((f) => !f.infix)) { const said = rows.slice(i, i + n).map((x) => x.form).join(" "); toks.push({ among: two.fns }); givers.push({ word: said, names: two.fns.map((f) => f.name).join(" or "), by: two.by }); i += n - 1; continue; }
+    if (r.written) { toks.push({ num: `(${r.form})`, syms: [], sum: r.form }); givers.push({ word: r.form, names: "a sum as it was written", by: "the engine's own notation" }); continue; }
     if (r.upos === "NUM") { const v = valueOf(r, { answers }); if (v == null) return { gap: "number_unread", word: r.form }; toks.push({ num: v, syms: [], from: r.karaka === "apādāna" }); continue; }
     const sym = symbolOf(r); if (sym) { toks.push({ num: sym, syms: [sym], from: r.karaka === "apādāna" }); continue; }
     // a word this engine has no name for, that another engine names outright AND can write out by its own documented definition ("squared" is x ^ 2):
@@ -110,12 +135,15 @@ function readWith(rows, E, { answers, whether, described, helpers = [] }) {
     const said = valueOf(r, { answers }); if (said != null && OPEN.has(r.upos)) { toks.push({ num: said, syms: [], from: r.karaka === "apādāna" }); continue; }
     if (OPEN.has(r.upos)) return { gap: "word_names_no_operation", word: r.form };
   }
-  if (!toks.some((t) => t.among) || !toks.some((t) => t.num)) return { gap: "no_sum_said" };
+  if (!toks.some((t) => t.among || t.sum) || !toks.some((t) => t.num)) return { gap: "no_sum_said" };
+  if (toks.length === 1 && toks[0].sum) toks[0].num = toks[0].sum; // alone it needs no brackets of ours
   return { toks, givers };
 }
 
-/** reckon(rows, { engines, answers, whether }) → { expression, value, givers, engine, worked, tried } | { gap, tried }. rows: [{ form, lemma, upos, feats, karaka }] in said order. */
-export async function reckon(rows, { engines, answers, whether = false }) {
+/** reckon(rows, { engines, answers, whether }) → { expression, value, givers, engine, worked, tried } | { gap, tried }. rows: [{ id, form, lemma, upos, feats, karaka }] in said order; line: what was written, every mark in it, [{ id, form, upos }]. */
+export async function reckon(rows, { engines, answers, whether = false, line = null }) {
+  const sum = line && notationIn(line, engines.find((E) => E.written), { answers });
+  if (sum) { rows = [...rows.filter((r) => !sum.ids.has(r.id)), { id: sum.at, form: sum.text, lemma: sum.text, upos: "NUM", feats: [], written: true }].sort((a, b) => a.id - b.id); if (sum.alone) { whether = false; rows = rows.filter((r) => r.written); } }
   // first by what settles a word outright (a dictionary definition that IS the operation, the engine's own name); an engine's descriptions are asked only
   // when no engine works the sum that way, so a loose match in one engine never contests a plain reading in another
   let worked = [], tried = [];
