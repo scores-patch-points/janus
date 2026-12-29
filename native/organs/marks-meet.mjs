@@ -1,6 +1,7 @@
 // marks-meet.mjs: WHICH MARK OF ONE GIVER IS WHICH MARK OF ANOTHER, worked out from where they fall on the same words, never from what they are called. It proposes; it holds nothing.
 // Read from the log: two `panini.marked_schema` (fields are nameless, "field:<hash>"; the rows are a blob of columns). Written: one janus.marks_meet (CON·Pattern) resting on both.
 //   1. THE SAME WORDS. Of all pairs of columns, the one whose runs of three values are met once in each file and shared most often. From each such run the two files are walked on, both ways, while they agree.
+//      STRETCH: measured where both files name the chapter (New Testament, Herodotus): of stretches of 3 words 248 of 267 were another passage, of 5 or more 12 of 1,759.
 //      The field that lined them up is not offered as a meeting: agreeing on it is how the words were chosen.
 //      Nothing is put in order first, so a file with its chapters elsewhere, or with other books in it, lines up where it does and nowhere else.
 //   2. THE SAME FIELD. For each pair of fields, how much the value of one tells of the value of the other, on the words both fill (bits, over the larger of the two spreads), times the share of
@@ -8,10 +9,11 @@
 //   3. THE SAME VALUE. Within tied fields, how often each two values fall together, and how often one falls where the other field says nothing (-1), counted in BLOCKS stretches, so that whoever judges can take any one stretch away.
 //   body { a, b, line: { a, b }, words, fields: [{ a, b, tells, dealt, as }], values: <blob>, places: <blob>, alone: { a: [refs], b: [refs] } }     `alone`: fields nothing in the other file answers to
 //   A field that names rows is no claim and is not met; one that points at rows (a head, who is meant) says a place in its own file, so its values are not to be compared as they stand: a gap, named.
+//   What a file says of a whole sentence (`per`) is not said of its words, and is left out.
 // GAPS: one field against several (a past that one giver cuts in two fields) is left alone, and said to be; a word one file has cut in two is not lined up.
 //   node native/organs/marks-meet.mjs <logdir> <schema id> <schema id>      env PHAROS_LIB
 import { existsSync, realpathSync } from "node:fs"; import path from "node:path"; import { fileURLToPath, pathToFileURL } from "node:url";
-export const WRITER = "janus", KIND = "janus.marks_meet", CELL = "CON·Pattern", BLOCKS = 10, GAPS = Object.freeze(["one_field_against_several_unread", "a_word_cut_in_two_unread", "what_points_at_a_word_unread"]);
+export const WRITER = "janus", KIND = "janus.marks_meet", CELL = "CON·Pattern", BLOCKS = 10, STRETCH = 5, GAPS = Object.freeze(["one_field_against_several_unread", "a_word_cut_in_two_unread", "what_points_at_a_word_unread"]);
 
 // two columns as the rows whose value the other file uses too, in order: [row, value as a number both share]. What only one file writes (a comma, where the other leaves commas out) is stepped over
 const shared = (x, y) => { const code = new Map(x.values.map((v, i) => [v, i])), to = y.values.map((v) => code.get(v) ?? -1), met = new Set(to), cut = (at, f) => { const rows = [], vals = []; at.forEach((c, i) => { const v = c < 0 ? -1 : f(c); if (v >= 0) { rows.push(i); vals.push(v); } }); return { rows, vals }; };
@@ -28,7 +30,9 @@ export function lineUp(A, B) {
   const { r, s, t } = best, to = new Map(), from = new Map(), join = (i, j) => { if (i < 0 || j < 0 || i >= s.vals.length || j >= t.vals.length || to.has(i) || from.has(j) || s.vals[i] !== t.vals[j]) return false; to.set(i, j); from.set(j, i); return true; };
   for (const [i, j] of r) for (let k = 0; k < 3; k++) join(i + k, j + k);
   for (const [i, j] of [...to]) for (const d of [1, -1]) for (let k = d; join(i + k, j + k); k += d);
-  return { a: best.a, b: best.b, pairs: [...to].map(([i, j]) => [s.rows[i], t.rows[j]]).sort((x, y) => x[0] - y[0]) };
+  // one passage is a stretch of at least STRETCH words that agree; shorter, it is a turn of phrase two books share
+  const kept = [], line = [...to].sort((x, y) => x[0] - y[0]); for (let k = 0, e; k < line.length; k = e) { for (e = k + 1; e < line.length && line[e][0] === line[e - 1][0] + 1 && line[e][1] === line[e - 1][1] + 1; e++); if (e - k >= STRETCH) kept.push(...line.slice(k, e)); }
+  return { a: best.a, b: best.b, pairs: kept.map(([i, j]) => [s.rows[i], t.rows[j]]).sort((x, y) => x[0] - y[0]) };
 }
 // more than half its words name a row, and one nearer than chance has it by half as much again (measured: heads and who-is-meant 0.02 to 0.5, a person marked "3" about 1)
 const pointsAtRows = (f) => f.points > 0.5 && f.near < 0.67;
@@ -53,8 +57,8 @@ export function meetMarks(A, B, { seed = 1, claim = () => true } = {}) {
 
 /** meetOnLog({ P, dir, a, b }) -> the body written; asked again with nothing changed it adds nothing */
 export function meetOnLog({ P, dir, a, b }) {
-  const h = P.open("reading", { dir, writer: WRITER }), all = P.entries(h), gone = P.takenBack(all), get = (id) => { const e = all.find((x) => x.id === id && x.kind === "panini.marked_schema" && !gone.has(x.id)); if (!e) throw new Error(`no marked file at ${id}`); return e; };
-  const [x, y] = [get(a), get(b)], rows = (e) => JSON.parse(P.getBlob(h, e.body.rows).toString("utf8")), unmet = new Set([...x.body.fields, ...y.body.fields].filter((f) => f.names || pointsAtRows(f)).map((f) => f.ref)), m = meetMarks(rows(x), rows(y), { claim: (ref) => !unmet.has(ref) }), as = new Map([...x.body.fields, ...y.body.fields].map((f) => [f.ref, f.as])), blob = (v) => P.putBlob(h, Buffer.from(JSON.stringify(v)));
+  const h = P.open("reading", { dir, writer: WRITER }), all = P.entries(h), gone = P.takenBack(all), get = (id) => { const e = all.find((x) => x.id === id && x.kind === "panini.marked_schema" && !gone.has(x.id)); if (!e) throw new Error(`no marked file at ${id}`); if (e.body.comes_back === false) throw new Error(`the file at ${id} was not cut whole: what was read of it is not all it says`); return e; };
+  const [x, y] = [get(a), get(b)], rows = (e) => JSON.parse(P.getBlob(h, e.body.rows).toString("utf8")), unmet = new Set([...x.body.fields, ...y.body.fields].filter((f) => f.names || pointsAtRows(f)).map((f) => f.ref)), whole = new Set([...x.body.fields, ...y.body.fields].filter((f) => f.per).map((f) => f.ref)), words = (R) => ({ ...R, columns: R.columns.filter((c) => !whole.has(c.ref)) }), m = meetMarks(words(rows(x)), words(rows(y)), { claim: (ref) => !unmet.has(ref) }), as = new Map([...x.body.fields, ...y.body.fields].map((f) => [f.ref, f.as])), blob = (v) => P.putBlob(h, Buffer.from(JSON.stringify(v)));
   const body = { a, b, line: m.line, words: m.words, fields: m.fields.map((f) => ({ ...f, as: [as.get(f.a), as.get(f.b)] })), values: blob(m.values), places: blob(m.places), alone: m.alone, standing: "proposed", gaps: [...GAPS] }, addr = `marks_meet:${a}~${b}`;
   if (!P.hasKind(h, KIND)) P.weave(h, { cell: "DEF·Figure", kind: "kind", addr: `kind:${KIND}`, body: { name: KIND, cell: CELL } });
   const prior = all.findLast((e) => e.kind === KIND && e.addr === addr && !gone.has(e.id)); if (prior && P.canonical(prior.body) === P.canonical(body)) return { id: prior.id, ...body, added: 0 };
