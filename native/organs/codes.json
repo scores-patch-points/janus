@@ -1,0 +1,17 @@
+{
+ "about": "Published ways of writing a text in other signs, as their standards give them. Read by written.mjs; nothing here is made up or tuned.",
+ "digits": [
+  { "name": "base16", "source": "RFC 4648, section 8", "signs": "0123456789ABCDEF", "bits": 4, "folds": true },
+  { "name": "base32", "source": "RFC 4648, section 6", "signs": "ABCDEFGHIJKLMNOPQRSTUVWXYZ234567", "bits": 5, "folds": true, "pad": "=" },
+  { "name": "base64", "source": "RFC 4648, section 4", "signs": "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/", "bits": 6, "pad": "=" },
+  { "name": "base64url", "source": "RFC 4648, section 5", "signs": "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_", "bits": 6, "pad": "=" },
+  { "name": "octets in twos", "source": "RFC 20 and RFC 3629 (the octets of a text, each as eight binary figures)", "signs": "01", "bits": 1 }
+ ],
+ "signals": [
+  { "name": "Morse code", "source": "Recommendation ITU-R M.1677-1 (2009), sections 1.1 and 2",
+   "dot": [".", "·", "•"], "dash": ["-", "−", "–", "—", "_"], "between_words": ["/", "|"],
+   "signs": { ".-": "a", "-...": "b", "-.-.": "c", "-..": "d", ".": "e", "..-..": "é", "..-.": "f", "--.": "g", "....": "h", "..": "i", ".---": "j", "-.-": "k", ".-..": "l", "--": "m", "-.": "n", "---": "o", ".--.": "p", "--.-": "q", ".-.": "r", "...": "s", "-": "t", "..-": "u", "...-": "v", ".--": "w", "-..-": "x", "-.--": "y", "--..": "z",
+    ".----": "1", "..---": "2", "...--": "3", "....-": "4", ".....": "5", "-....": "6", "--...": "7", "---..": "8", "----.": "9", "-----": "0",
+    ".-.-.-": ".", "--..--": ",", "---...": ":", "..--..": "?", ".----.": "'", "-....-": "-", "-..-.": "/", "-.--.": "(", "-.--.-": ")", ".-..-.": "\"", "-...-": "=", ".-.-.": "+", ".--.-.": "@" } }
+ ]
+}
