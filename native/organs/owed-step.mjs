@@ -22,6 +22,8 @@
 import { existsSync, realpathSync } from "node:fs"; import path from "node:path"; import { fileURLToPath, pathToFileURL } from "node:url";
 export const WRITER = "janus", KIND = "janus.owed", CELL = "DEF·Ground", GAPS = Object.freeze(["expected_places_of_a_telling_unread", "whether_what_is_taken_is_there_unasked", "how_many_there_are_uncounted", "taken_without_a_mark_of_definiteness_unread"]);
 const feat = (x, n) => x?.feats?.find((f) => f.name === n)?.value ?? null;
+/** a feature that may hold several values at once ("Int,Rel": the German "wer" asks and relates) */
+const has = (x, n, v) => String(feat(x, n) ?? "").split(",").includes(v);
 export function leftOpen({ records, intent, toHer }) {
   const places = [], claims = [], takes = [];
   (records ?? []).forEach((rec, record) => {
@@ -29,21 +31,23 @@ export function leftOpen({ records, intent, toHer }) {
     const roleOf = (k) => arcs.find((a) => a.from && a.to === k)?.panini ?? null;
     // what is taken to be there: read off the reader's own marks (Definite, a possessor hung on it, a name's class), never a word
     const marks = rec.meaning?.markers ?? [], on = (k) => marks.filter((m) => m.attachedTo === k), when = feat(nodes.get(root), "Tense") ?? on(root).map((m) => feat(m, "Tense")).find(Boolean) ?? null, own = (k) => arcs.filter((a) => a.from === k && String(a.rel ?? "").split(":")[0] === "nmod").map((a) => a.to);
-    const asks = (k) => feat(nodes.get(k), "PronType") === "Int" || feat(nodes.get(k), "PronType") === "Rel", CORE = new Set(["kartṛ", "karman", "sampradāna"]);
+    // AN ASKING WORD, as the reader says it, in either of its two ways (found by reading eight languages, 2026-12-30: only the first was looked for, and only as the one value): the word's own mark (PronType Int, or Rel; a word may
+    // carry both), or the reader's having told its role from the language's table of question words (`karakaVia` "wh-gloss:…": "warum", "почему")
+    const told = new Set(arcs.filter((a) => String(a.karakaVia ?? "").startsWith("wh-gloss:")).map((a) => a.to)), asksInt = (k) => has(nodes.get(k), "PronType", "Int") || told.has(k), asks = (k) => asksInt(k) || has(nodes.get(k), "PronType", "Rel"), CORE = new Set(["kartṛ", "karman", "sampradāna"]);
     // a doing that is asked ABOUT: there is an asking word, it is not the doing itself, and the doing is a doing (the reader's class of it), not what a thing is said to be
     if (intent === "asks" && nodes.get(root)?.upos === "VERB" && [...nodes.keys()].some((k) => k !== root && asks(k))) takes.push({ record, at: root, by: "done", of: arcs.filter((a) => a.from === root && CORE.has(a.karaka ?? a.panini) && !asks(a.to)).map((a) => a.to), when });
     for (const n of nodes.values()) if (!asks(n.key) && (on(n.key).some((m) => feat(m, "NumType") === "Ord") || arcs.some((a) => a.from === n.key && feat(nodes.get(a.to), "NumType") === "Ord"))) takes.push({ record, at: n.key, by: "counted", of: [], when });
-    for (const n of nodes.values()) { if (feat(n, "PronType") === "Int" || feat(n, "PronType") === "Rel") continue; const def = on(n.key).some((m) => feat(m, "Definite") === "Def"), indef = on(n.key).some((m) => feat(m, "Definite") === "Ind"),
+    for (const n of nodes.values()) { if (asks(n.key)) continue; const def = on(n.key).some((m) => feat(m, "Definite") === "Def"), indef = on(n.key).some((m) => feat(m, "Definite") === "Ind"),
         // HAD BY SOMEBODY, however the language says it (found by reading eight languages, 2026-12-30: only English's way was looked for, and "my sister" was missed in all the others): a possessor hung on it, a word marked
         // as possessing that stands on it as a marker ("mi hermana", "ma sœur", "meine Schwester", "моя сестра"), or the thing's own ending saying whose it is (Turkish "kardeşim": the reader's [psor] features)
-        had = arcs.some((a) => a.from === n.key && (a.rel === "nmod:poss" || feat(nodes.get(a.to), "Poss") === "Yes")) || on(n.key).some((m) => feat(m, "Poss") === "Yes") || (n.feats ?? []).some((f) => String(f.name).endsWith("[psor]")),
+        had = arcs.some((a) => a.from === n.key && (a.rel === "nmod:poss" || feat(nodes.get(a.to), "Poss") === "Yes" || (String(a.rel ?? "").split(":")[0] === "nmod" && has(nodes.get(a.to), "PronType", "Prs")))) /* "o cachorro dela": a personal word hung on it as its own */ || on(n.key).some((m) => feat(m, "Poss") === "Yes" || (m.upos === "DET" && has(m, "PronType", "Prs"))) /* a personal word standing on it as a determiner can only say whose it is ("minha irmã", where the reader gives no Poss) */ || (n.feats ?? []).some((f) => String(f.name).endsWith("[psor]")),
         // TIED, WITH NO ARTICLE TO SAY SO: in a question, the thing the question turns on (its root, where that is no doing) that is said to be something's ("король Франции", "Fransa'nın kralı", "法国的国王") is taken to be there as
         // "the king of France" is, unless the reader marks it as newly brought in. Weaker than an article, and said to be: `by` "tied"
-        tied = intent === "asks" && n.key === root && n.upos === "NOUN" && !indef && own(n.key).length > 0,
+        tied = intent === "asks" && n.upos === "NOUN" && !indef && own(n.key).length > 0 && (n.key === root || (asksInt(root) && arcs.some((a) => a.from === root && a.to === n.key && String(a.rel ?? "").split(":")[0] === "nsubj"))) /* or the subject, where the asking word is what is said of it ("X's king is who?") */,
         by = def ? "definite" : had ? "possessed" : tied ? "tied" : n.upos === "PROPN" ? "named" : null; if (by) takes.push({ record, at: n.key, by, of: own(n.key), when }); }
     if (intent === "asks") {
       // an asking word: marked as one, or marked relative and hanging straight on the doing (the reader gives the asking word either way)
-      const asking = [...nodes.values()].filter((n) => feat(n, "PronType") === "Int" || (feat(n, "PronType") === "Rel" && (n.key === root || arcs.some((a) => a.from === root && a.to === n.key))));
+      const asking = [...nodes.values()].filter((n) => asksInt(n.key) || (has(n, "PronType", "Rel") && (n.key === root || arcs.some((a) => a.from === root && a.to === n.key))));
       if (asking.length) for (const n of asking) places.push({ record, doing: root, place: roleOf(n.key) ?? "kriyā", at: n.key });
       else places.push({ record, doing: root, place: "whether" });
     } else claims.push({ record, doing: root, filled: [...new Set(arcs.filter((a) => a.from === root && a.karaka).map((a) => a.karaka))] });
