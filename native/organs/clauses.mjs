@@ -126,7 +126,7 @@ export function clausesOf(m, language, { report = null, act = "statement" } = {}
     const deniedThroughArgument = out(pred).some((a) => CORE_ARGUMENT.has(kind(a.rel)) && (negative(node.get(a.to)) || negativeDet(a.to)));
     const stated = helper?.hedge === false || (helper?.hedge === true && deniedThroughArgument);
     const finite = (!!carrier && feat(carrier, "Mood") === "Ind") || assumed || stated;
-    if (!isAssertive) gaps.push({ gap: "embedded", relation });
+    if (!isAssertive) gaps.push({ gap: "embedded", relation, ...(helper?.hedge === true ? { helper: bare, hedge: true } : {}) }); /* "all agree that they may be held": what stands inside is hedged too, and says so */
     else if (assumed) gaps.push({ gap: "assertion_assumed", language });
     else if (stated) gaps.push({ gap: "assertion_assumed", language, helper: bare });
     else if (!finite) {
