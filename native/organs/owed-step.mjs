@@ -9,6 +9,8 @@
 //            and none asked whether (found 2026-12-29: the library gave a king out of a play, the web gave the president). One for each thing that is neither asked for nor newly brought in:
 //              definite   the reader marks it definite ("the king")        possessed   something is said to have it ("my brother", "France's king")        named   it is called by a name
 //            with what it is tied to (`of`: the places hung on it as its own), and the time the saying speaks of (`when`: the reader's tense on the doing, null where it marks none).
+//              done       a doing that a question asks something ABOUT, and so takes to have happened: "Why did Canada invade Brazil?" takes it that Canada invaded Brazil (`of`: who and what stand in it, the asking word left out)
+//              counted    a thing told by its place in a row ("his second prize") takes it that there are that many: the reader marks the word that counts (NumType=Ord)
 //            NOT taken: what is brought in as new ("a king"), and the asking word. Whether a thing taken to be there IS there is not said here: it is a question in its own right, for whoever can meet it.
 //   stage    WHERE THE SAYING STANDS, WITH NO CONTEXT AT ALL (the owner, 2026-12-29: "a question even without context has a stage. It is being asked by an asker to a chatbot on a date and time"): who said it, to
 //            her, when it arrived (the saying's own record of it, written once as it was heard), the device's locale, and whether it is of an earlier talk. Copied from the saying, never taken from a clock here.
@@ -17,7 +19,7 @@
 //   node native/organs/owed-step.mjs <logdir>   env: PHAROS_LIB
 // WHAT IS NOT KNOWN HERE (said on the entry): which empty place of a telling somebody expects to be filled (it needs counting; panini.owed is not in the saying's flow yet).
 import { existsSync, realpathSync } from "node:fs"; import path from "node:path"; import { fileURLToPath, pathToFileURL } from "node:url";
-export const WRITER = "janus", KIND = "janus.owed", CELL = "DEF·Ground", GAPS = Object.freeze(["expected_places_of_a_telling_unread", "whether_what_is_taken_is_there_unasked", "taken_without_a_mark_of_definiteness_unread"]);
+export const WRITER = "janus", KIND = "janus.owed", CELL = "DEF·Ground", GAPS = Object.freeze(["expected_places_of_a_telling_unread", "whether_what_is_taken_is_there_unasked", "how_many_there_are_uncounted", "taken_without_a_mark_of_definiteness_unread"]);
 const feat = (x, n) => x?.feats?.find((f) => f.name === n)?.value ?? null;
 export function leftOpen({ records, intent, toHer }) {
   const places = [], claims = [], takes = [];
@@ -26,6 +28,10 @@ export function leftOpen({ records, intent, toHer }) {
     const roleOf = (k) => arcs.find((a) => a.from && a.to === k)?.panini ?? null;
     // what is taken to be there: read off the reader's own marks (Definite, a possessor hung on it, a name's class), never a word
     const marks = rec.meaning?.markers ?? [], on = (k) => marks.filter((m) => m.attachedTo === k), when = feat(nodes.get(root), "Tense") ?? on(root).map((m) => feat(m, "Tense")).find(Boolean) ?? null, own = (k) => arcs.filter((a) => a.from === k && String(a.rel ?? "").split(":")[0] === "nmod").map((a) => a.to);
+    const asks = (k) => feat(nodes.get(k), "PronType") === "Int" || feat(nodes.get(k), "PronType") === "Rel", CORE = new Set(["kartṛ", "karman", "sampradāna"]);
+    // a doing that is asked ABOUT: there is an asking word, it is not the doing itself, and the doing is a doing (the reader's class of it), not what a thing is said to be
+    if (intent === "asks" && nodes.get(root)?.upos === "VERB" && [...nodes.keys()].some((k) => k !== root && asks(k))) takes.push({ record, at: root, by: "done", of: arcs.filter((a) => a.from === root && CORE.has(a.karaka ?? a.panini) && !asks(a.to)).map((a) => a.to), when });
+    for (const n of nodes.values()) if (!asks(n.key) && (on(n.key).some((m) => feat(m, "NumType") === "Ord") || arcs.some((a) => a.from === n.key && feat(nodes.get(a.to), "NumType") === "Ord"))) takes.push({ record, at: n.key, by: "counted", of: [], when });
     for (const n of nodes.values()) { if (feat(n, "PronType") === "Int" || feat(n, "PronType") === "Rel") continue; const def = on(n.key).some((m) => feat(m, "Definite") === "Def"), had = arcs.some((a) => a.from === n.key && (a.rel === "nmod:poss" || feat(nodes.get(a.to), "Poss") === "Yes")), by = def ? "definite" : had ? "possessed" : n.upos === "PROPN" ? "named" : null; if (by) takes.push({ record, at: n.key, by, of: own(n.key), when }); }
     if (intent === "asks") {
       // an asking word: marked as one, or marked relative and hanging straight on the doing (the reader gives the asking word either way)
