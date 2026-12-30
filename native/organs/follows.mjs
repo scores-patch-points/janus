@@ -448,7 +448,10 @@ export async function answer(h, { P, engines = [], answers = null, english = nul
   for (const [kind, cell] of Object.entries(KINDS)) if (!P.hasKind(h, kind)) P.weave(h, { cell: "DEF·Figure", kind: "kind", addr: `kind:${kind}`, body: { name: kind, cell } });
   const entries = worded(P.entries(h)), byId = new Map(entries.map((e) => [e.id, e])), clauses = currentClauses(entries);
   writeFollowsOn(h, { P, cues, entries, clauses }); // how one clause follows another, for whoever weighs who is spoken of next
-  const done = new Set(entries.filter((e) => e.kind === "inference" || e.kind === "unanswered").map((e) => e.body.asked));
+  // A QUESTION WITH NO ANSWER STAYS OPEN (2026-12-29; until then `unanswered` closed it for good): when its asker has told something since, it is asked again of all that is now told. An answer found then is an
+  // inference like any other, on the question it answers; where there is still none, nothing is written again. Only what stood `open`, and only in the language now spoken (the words looked up are that language's).
+  const done = new Set(entries.filter((e) => e.kind === "inference").map((e) => e.body.asked)), was = new Map(); { const at = new Map(entries.map((e, i) => [e.id, i])), last = new Map(); for (const c of clauses) if (c.body.asserted) last.set(c.body.source, Math.max(last.get(c.body.source) ?? -1, at.get(c.id))); const now = entries.findLast((e) => e.kind === "clause")?.body.language;
+    for (const e of entries) if (e.kind === "unanswered") { was.set(e.body.asked, e); const q = byId.get(e.body.asked); if (e.body.verdict !== "open" || q?.body.language !== now || !(last.get(e.body.source) > at.get(e.id))) done.add(e.body.asked); } }
   const wrote = [];
   // WHOM A PRONOUN IS ON is a belief Penelope holds on this log (her whom-talk.mjs, kind whom_in_talk; the newest for a word stands). Janus does not settle it: it reasons over
   // the one she takes the word for, names that belief in what it writes and rests the answer on it, so a changed belief is a changed ground. A word she holds open is not
@@ -541,6 +544,7 @@ export async function answer(h, { P, engines = [], answers = null, english = nul
       if (["open", "unread"].includes(why.verdict)) { const w = whereTheyDiffer({ meaning: qm.meaning, told: toldFrom(clauses.filter((c) => c.body.source === q.body.source && (c.body.act ?? "statement") === "statement"), byId) }); if (w) { const { gap = "no_reason_told", ...rest } = w; why = { ...why, verdict: "open", gaps: [{ gap }], why: rest }; }
         // how to test it, asked next: the last thing this asker was left without a reason for, and what was told to differ
         else if (testAsked(qm.meaning, { answers })) { known?.(); const last = P.entries(h).findLast((e) => e.kind === "unanswered" && e.body.source === q.body.source && e.body.why); if (last) why = { ...why, verdict: "open", gaps: [{ gap: "how_to_test_it" }], why: { ...last.body.why, how: true, about: last.id } }; } }
+      if (was.has(q.id)) return; // still open, and said so already
       wrote.push(P.weave(h, { cell: KINDS.unanswered, kind: "unanswered", addr: `unanswered:${q.id}`, of: [q.id, ...new Set(whom.map((x) => x.entry))], body: { asked: q.id, source: q.body.source, key: q.body.key, ...(whom.length ? { whom } : {}), ...(about ? { about } : {}), ...why } })); };
     // WHAT TIME IS ASKED NOW is answered from when the saying was heard, before anything told is reasoned from. With no dictionary nothing is read of the words (hyperlexicon.mjs rule).
     const heard = q.body.act === "question" && answers ? clockOf(obs) : null;
