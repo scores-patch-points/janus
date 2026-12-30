@@ -35,7 +35,10 @@ export function leftOpen({ records, intent, toHer }) {
     // carry both), or the reader's having told its role from the language's table of question words (`karakaVia` "wh-gloss:…": "warum", "почему")
     const told = new Set(arcs.filter((a) => String(a.karakaVia ?? "").startsWith("wh-gloss:")).map((a) => a.to)), asksInt = (k) => has(nodes.get(k), "PronType", "Int") || told.has(k), asks = (k) => asksInt(k) || has(nodes.get(k), "PronType", "Rel"), CORE = new Set(["kartṛ", "karman", "sampradāna"]);
     // a doing that is asked ABOUT: there is an asking word, it is not the doing itself, and the doing is a doing (the reader's class of it), not what a thing is said to be
-    if (intent === "asks" && nodes.get(root)?.upos === "VERB" && [...nodes.keys()].some((k) => k !== root && asks(k))) takes.push({ record, at: root, by: "done", of: arcs.filter((a) => a.from === root && CORE.has(a.karaka ?? a.panini) && !asks(a.to)).map((a) => a.to), when });
+    // IN A SAYING THAT ASKS, A JOINING WORD THAT JOINS ITS CLAUSE TO NOTHING IS WHAT ASKS (found in the reader's rows, 2026-12-30: "Perché …?", "Почему …?" and "Que nome …?" come as joining words hung on the root, with no
+    // mark of asking). A joining word ties a clause to another; on the root there is no other. That it is an asking is Penelope's to say (`intent`), which the reader cannot know; so this is read here, by shape, with no word
+    const joiner = intent === "asks" ? marks.find((m) => m.attachedTo === root && String(m.rel ?? "").split(":")[0] === "mark") ?? null : null;
+    if (intent === "asks" && nodes.get(root)?.upos === "VERB" && ([...nodes.keys()].some((k) => k !== root && asks(k)) || joiner)) takes.push({ record, at: root, by: "done", of: arcs.filter((a) => a.from === root && CORE.has(a.karaka ?? a.panini) && !asks(a.to)).map((a) => a.to), when });
     for (const n of nodes.values()) if (!asks(n.key) && (on(n.key).some((m) => feat(m, "NumType") === "Ord") || arcs.some((a) => a.from === n.key && feat(nodes.get(a.to), "NumType") === "Ord"))) takes.push({ record, at: n.key, by: "counted", of: [], when });
     for (const n of nodes.values()) { if (asks(n.key)) continue; const def = on(n.key).some((m) => feat(m, "Definite") === "Def"), indef = on(n.key).some((m) => feat(m, "Definite") === "Ind"),
         // HAD BY SOMEBODY, however the language says it (found by reading eight languages, 2026-12-30: only English's way was looked for, and "my sister" was missed in all the others): a possessor hung on it, a word marked
@@ -49,6 +52,7 @@ export function leftOpen({ records, intent, toHer }) {
       // an asking word: marked as one, or marked relative and hanging straight on the doing (the reader gives the asking word either way)
       const asking = [...nodes.values()].filter((n) => asksInt(n.key) || (has(n, "PronType", "Rel") && (n.key === root || arcs.some((a) => a.from === root && a.to === n.key))));
       if (asking.length) for (const n of asking) places.push({ record, doing: root, place: roleOf(n.key) ?? "kriyā", at: n.key });
+      else if (joiner) places.push({ record, doing: root, place: joiner.karaka ?? "asked", at: joiner.key ?? null }); // which place it asks for the reader did not say: "asked"
       else places.push({ record, doing: root, place: "whether" });
     } else claims.push({ record, doing: root, filled: [...new Set(arcs.filter((a) => a.from === root && a.karaka).map((a) => a.karaka))] });
   });
