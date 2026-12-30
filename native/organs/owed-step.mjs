@@ -10,6 +10,9 @@
 //              definite   the reader marks it definite ("the king")        possessed   something is said to have it ("my brother", "France's king")        named   it is called by a name
 //            with what it is tied to (`of`: the places hung on it as its own), and the time the saying speaks of (`when`: the reader's tense on the doing, null where it marks none).
 //            NOT taken: what is brought in as new ("a king"), and the asking word. Whether a thing taken to be there IS there is not said here: it is a question in its own right, for whoever can meet it.
+//   stage    WHERE THE SAYING STANDS, WITH NO CONTEXT AT ALL (the owner, 2026-12-29: "a question even without context has a stage. It is being asked by an asker to a chatbot on a date and time"): who said it, to
+//            her, when it arrived (the saying's own record of it, written once as it was heard), the device's locale, and whether it is of an earlier talk. Copied from the saying, never taken from a clock here.
+//            A thing taken to be there in the present is taken to be there THEN (`as_of`): "now" is the day it was asked. Recalled later, a saying keeps its own day: "we don't time travel when a past session we recall it".
 // No word is in the entry: a doing and an asking word are named by their place. No list of words of any language is used.
 //   node native/organs/owed-step.mjs <logdir>   env: PHAROS_LIB
 // WHAT IS NOT KNOWN HERE (said on the entry): which empty place of a telling somebody expects to be filled (it needs counting; panini.owed is not in the saying's flow yet).
@@ -33,6 +36,8 @@ export function leftOpen({ records, intent, toHer }) {
   });
   return { intent: intent ?? null, places, claims, takes, to_her: toHer ?? null };
 }
+/** where a saying stands: read off the saying's own entry */
+export const stageOf = (saying) => ({ asker: saying?.body?.who ?? null, to: "her", at: saying?.body?.clock?.at ?? null, zone: saying?.body?.clock?.zone ?? null, locale: saying?.body?.locale?.tag ?? null, earlier: saying?.body?.earlier === true });
 export function sayOwed({ P, dir }) {
   const h = P.open("reading", { dir, writer: WRITER }), all = P.entries(h), gone = P.takenBack(all), out = [];
   if (!P.hasKind(h, KIND)) P.weave(h, { cell: "DEF·Figure", kind: "kind", addr: `kind:${KIND}`, body: { name: KIND, cell: CELL } });
@@ -41,7 +46,7 @@ export function sayOwed({ P, dir }) {
     if (e.kind === "instance.saying") { saying = e; continue; }
     if (e.kind !== "observation" || e.by !== "khora" || gone.has(e.id) || !saying || e.body.source !== `asker:${saying.body.who}`) continue;
     const intent = all.findLast((x) => x.kind === "intent" && x.by === "penelope" && x.body.observation === e.id)?.body.intent ?? e.body.act?.replace("question", "asks") ?? null, toHer = all.findLast((x) => x.kind === "said_to_her" && x.body.observation === e.id)?.body.signs ?? null;
-    const body = { saying: saying.id, observation: e.id, source: e.body.source, ...leftOpen({ records: e.body.records, intent, toHer }), gaps: [...GAPS] }, addr = `owed:${e.id}`, prior = all.findLast((x) => x.addr === addr && x.by === WRITER);
+    const stage = stageOf(saying), open = leftOpen({ records: e.body.records, intent, toHer }), body = { saying: saying.id, observation: e.id, source: e.body.source, stage, ...open, takes: open.takes.map((t) => (t.when === "Pres" && stage.at ? { ...t, as_of: stage.at } : t)), gaps: [...GAPS] }, addr = `owed:${e.id}`, prior = all.findLast((x) => x.addr === addr && x.by === WRITER);
     if (prior && P.canonical(prior.body) === P.canonical(body)) continue;
     P.weave(h, { cell: CELL, kind: KIND, addr, body, of: prior ? [e.id, prior.id] : [e.id] }); out.push({ saying: saying.id, places: body.places.length, claims: body.claims.length, takes: body.takes.length });
   }
