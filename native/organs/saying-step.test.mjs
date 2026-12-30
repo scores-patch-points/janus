@@ -78,3 +78,16 @@ test("what a sum's words mean is asked on the log and nothing is written until i
   assert.equal(of(no.dir)[0]?.kind, "unanswered"); assert.ok(all(no.dir).findLast((e) => e.kind === "janus.instruments").body.gaps.some((g) => g.startsWith("the dictionary did not open")), "why no sum was worked is on the log");
   for (const d of [one, no]) fs.rmSync(d.dir, { recursive: true, force: true });
 });
+
+test("letters the reader made that are gone from where they were kept are asked for again, once; at hand, they are not asked for", needs, async () => {
+  const zlib = await import("node:zlib"), A = [..."abcdefghijklmnopqrstuvwxyz"], bits = Buffer.alloc(27 + 27 ** 4 + 26 + 26 ** 4, 38), blob = zlib.gzipSync(bits), dir = tmp(), h = P.open("khora", { dir, writer: "elinor" }), r = P.open("khora", { dir, writer: "panini" });
+  P.declareMarks(P, h); kind(h, "instance.saying", "INS·Figure"); for (const [k, c] of [["panini.letters", "SIG·Ground"], ["panini.word_weights", "SIG·Figure"]]) kind(r, k, c);
+  P.weave(r, { cell: "SIG·Figure", kind: "step.stages", addr: "stages:reader", body: { part: "reader", pid: 1, stages: [{ stage: "answer", answers: { "janus.to_letters": "panini.letters" } }] } });
+  const letters = (ask) => P.weave(r, { cell: "SIG·Ground", kind: "panini.letters", addr: `answer:${ask}`, of: ask === "none" ? [] : [ask], body: { ask, tables: [{ language: "made", spaces: true, letters: [" ", ...A], size: 27 + 27 ** 4 }, { language: "made", spaces: false, letters: A, size: 26 + 26 ** 4 }], bits: hash } }), hash = (await import("node:crypto")).createHash("sha256").update(blob).digest("hex");
+  letters("none"); // said, and its bytes are nowhere
+  const say = (text) => { const s = P.weave(h, { cell: "INS·Figure", kind: "instance.saying", addr: `saying:${text}`, body: { text, source: "asker:test" } }).id, words = text.split(" "); /* each three letters long, and dear in every language */ P.weave(r, { cell: "SIG·Figure", kind: "panini.word_weights", addr: `word_weights:${s}`, of: [s], body: { saying: s, weights: P.putBlob(r, Buffer.from(JSON.stringify({ languages: ["eng"], words: words.map((w, i) => ({ at: [i * 4, i * 4 + w.length], lp: [-60] })) }))) } }); return s; };
+  const asks = (s) => all(dir).filter((e) => e.kind === "janus.to_letters" && e.body.saying === s), found = (s) => all(dir).find((e) => e.kind === "janus.signal" && e.body.saying === s);
+  const one = say("qzx vkj wpf"); await fold({ dir, stage: "signal", saying: one }); if (!asks(one).length) { assert.fail(`nothing was asked: ${JSON.stringify(found(one)?.body)}`); } assert.equal(found(one), undefined, "nothing is written until it is answered");
+  P.putBlob(r, blob); letters(asks(one)[0].id); await fold({ dir, stage: "signal", saying: one }); assert.equal(asks(one).length, 1); assert.equal(found(one).body.letters, 1);
+  const two = say("kjq xzw fpv"); await fold({ dir, stage: "signal", saying: two }); assert.equal(asks(two).length, 0, "they are at hand"); assert.ok(found(two));
+});
