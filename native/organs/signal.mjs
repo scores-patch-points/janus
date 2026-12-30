@@ -254,12 +254,20 @@ export function tablesOf({ tables, bits, words = null }) {
 }
 /** noiseBits(text) -> what the string costs as noise */
 export function noiseBits(text) { const cs = [...text], K = new Set(cs).size, c = new Map(); let bits = 0; cs.forEach((x, i) => { const v = c.get(x) ?? 0; bits -= lg((v + 0.5) / (i + K / 2)); c.set(x, v + 1); }); return bits; }
-/** wordsSave(text, weights) -> { language, save }: what is saved by taking the string for words of the likeliest language, by the reader's own price of each word; what stands in no word is priced as noise is */
+/** inStretches(text, weights) -> what the words are worth (ln) told as stretches, one language at a time, every change paid for: one word in 461 that open or stand after a mark begins a run of two foreign words or more, one in 1,835 elsewhere
+ *  (counted in the open trees of 43 languages, 7.58 million words). So a saying in two languages, one after the other, is words and no cipher (owner, 2026-12-30: things are in one language at a time) */
+export const INSIDE = Object.freeze({ open: 461, elsewhere: 1835 });
+export function inStretches(text, { languages, words }) {
+  const K = languages.length; let on = words[0].lp.slice(), come = new Array(K).fill(-Infinity); // on: in the language; come: just come to it, and the next word is in it too
+  for (let t = 1; t < words.length; t++) { const e = words[t].lp, open = /\p{P}/u.test(text.slice(words[t - 1].at[1], words[t].at[0])), into = Math.max(...on) - Math.log((open ? INSIDE.open : INSIDE.elsewhere) * K), kept = on.map((v, i) => Math.max(v, come[i]) + e[i]); come = e.map((x) => into + x); on = kept; } // regex-ok: punctuation of any script
+  return Math.max(...on);
+}
+/** wordsSave(text, weights) -> { language, save }: what is saved by taking the string for words of the likeliest language, or of several one after another, by the reader's own price of each word; what stands in no word is priced as noise is */
 export function wordsSave(text, { languages, words }) {
   const cs = [...text], K = new Set(cs).size, c = new Map(); let at = 0, noise = 0, rest = 0; const inWord = (i) => words.some((w) => w.at[0] <= i && i < w.at[1]);
   cs.forEach((x, i) => { const v = c.get(x) ?? 0, b = -lg((v + 0.5) / (i + K / 2)); c.set(x, v + 1); noise += b; if (!inWord(at) && x !== " ") rest += b; at += x.length; });
   if (!words.length) return { language: null, save: 0 }; let best = 0; const lp = languages.map((_, j) => words.reduce((a, w) => a + w.lp[j], 0)); lp.forEach((v, j) => { if (v > lp[best]) best = j; });
-  return { language: languages[best], save: noise + lp[best] / Math.LN2 - rest };
+  return { language: languages[best], save: noise + Math.max(lp[best], inStretches(text, { languages, words })) / Math.LN2 - rest };
 }
 /** severally(own, know, rnd) -> guesses with one letter having several signs. A sign is a mark, a pair or three of them, or a group between spaces where all are as long. Tried only where there are more signs than letters and each is met
  *  FEW times or more on the whole: fewer cannot pay for the list of what they stand for. The signs that best save by letters are mended by the words they then fall into */
