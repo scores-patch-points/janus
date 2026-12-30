@@ -2,7 +2,7 @@
 // of her capacities".) Guesses about a string compete on one measure: the bits it takes to say all of it, each symbol priced before it is seen, the guess's own key paid for. Noise is each symbol by its own
 // frequency. What saves bits over that holds something; nothing here says which guess is taken (Penelope calls) and no kind of string is told to it.
 //   order      each symbol told by the ones before it, by its place in a round, by what stood so many places back; numbers told by the ones before them
-//   language   the symbols as letters of a language, through undoings laid one on another: other letters stood for, shifts by a key, read backwards, by columns, every so many apart, signs of several marks,
+//   language   the symbols as letters of a language, through undoings laid one on another: other letters stood for, shifts by a key, read backwards, by columns, every so many apart, signs of several marks, several signs for a letter,
 //              in some places and not in others, some words and not others
 // How letters run in each language is handed in (the reader's `panini.letters`, off the log); with none, order alone is tried.
 // Givers: Rissanen (the shortest description), Solomonoff (weights 2^-bits), Dawid (each symbol priced before it is seen), Friedman (coincidences tell a key's length), Jakobsen (a letter key climbed by swaps), Kirkpatrick (cooling), Viterbi (the likeliest way through),
@@ -11,7 +11,9 @@
 // MEASURED (code frozen first, run once, new texts and keys, 14 languages, 2026-12-29): of 42 texts in seven kinds of cipher 41 read at 150 symbols and 38 at 100 (35 without the words handed in, two of those wrong); one at 150
 // was read as the language next door (Czech as Slovak). 17 of 18 found where noise or a second text is mixed in. 0 of 840 ordinary sentences claimed, 0 of 52 strings of noise, 0 of 24 of babble read as a language.
 // Of 16 in four kinds nothing was built for, 5 said to hold something: none with a stray letter after every four, none written up and down three rails.
-// NOT DONE: those two; one letter with several signs; a key longer than 12; a cipher that hides how often its letters come; a string under some twenty symbols says little. Only the first LOOKED symbols are looked at (a bound on cost).
+// One letter with several signs (54 signs, 400 letters): 4 of 12 new texts read, none wrongly, 0 of 12 shuffled copies and 0 of 16 strings of noise claimed. The search fails, not the price. On practice the published 408 signs of 1969
+// read with 402 letters right; her one sealed try at them, before the search was mended, had failed.
+// NOT DONE: those two; a key longer than 12; a cipher that hides how often its letters come; a string under some twenty symbols says little. Only the first LOOKED symbols are looked at (a bound on cost).
 const STEP = 8; // the reader's tables: eighths of a bit
 const lg = Math.log2;
 export function rng(seed) { return () => { seed |= 0; seed = (seed + 0x6D2B79F5) | 0; let t = Math.imul(seed ^ (seed >>> 15), 1 | seed); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }; }
@@ -71,6 +73,28 @@ export function relabel(L, x, S, rnd, { starts = 1, steps = 25000, hot = 8, cold
     if (!best || c < best.c) best = { c, y: y.slice() };
   }
   let key = 0; for (let i = 0; i < N; i++) key += lg(letters.length - i); return { bits: best.c / STEP, y: best.y, key };
+}
+
+/** many: one letter, SEVERAL SIGNS. Each sign stands for any letter, told by how common the letter is; which of a letter's signs was written is paid for as well, or a text of nothing but "e" and "n" would come out cheapest
+ *  (without that price the wrong readings of 24 practice texts in 24 looked better than the right ones). One sign changes its letter, or two change places, cooled as above. MEASURED on practice: 54 signs over 400 symbols, three starts in ten come to the right reading */
+export function many(L, x, S, rnd, { starts = 1, steps = 150000, hot = 8, cold = 3 } = {}) {
+  const { K, b1, b4 } = L, n = x.length, at = Array.from({ length: S }, () => []); x.forEach((v, i) => at[v].push(i));
+  const G = at.map((a) => { const q = new Set(); for (const i of a) for (let j = i; j < Math.min(n, i + 4); j++) q.add(j); return Int32Array.from(q); });
+  // which of a letter's signs was written is paid for too: Dirichlet's price of N picks among h signs; the part each sign has in it is the same whatever it stands for
+  const H = new Int32Array(K), N = new Int32Array(K), half = new Float64Array(2 * n + S + 2); for (let i = 1; i < half.length; i++) half[i] = i < 3 ? (i === 1 ? Math.log(Math.PI) / 2 : 0) : half[i - 2] + Math.log(i / 2 - 1); // log Gamma(i/2)
+  const E = STEP / Math.LN2, F = (h, m) => (h ? E * (half[2 * m + h] - half[h]) : 0), own = at.reduce((a, q) => a + E * (half[2 * q.length + 1] - half[1]), 0);
+  const cum = new Float64Array(K); let s = 0; for (let c = 0; c < K; c++) cum[c] = s += 2 ** (-b1[c] / STEP); const draw = () => { const r = rnd() * s; let c = 0; while (c < K - 1 && cum[c] < r) c++; return c; };
+  const y = new Int32Array(n), g = new Int32Array(n), stamp = new Int32Array(n), buf = new Int32Array(n * 2), val = new Int32Array(n * 2); let mark = 0, best = null;
+  const gram = (i) => (i < 3 ? b1[y[i]] : b4[((y[i - 3] * K + y[i - 2]) * K + y[i - 1]) * K + y[i]]), put = (v, c) => { for (const i of at[v]) y[i] = c; };
+  for (let run = 0; run < starts; run++) {
+    const to = Int32Array.from({ length: S }, draw); for (let v = 0; v < S; v++) put(v, to[v]); let c = 0; for (let i = 0; i < n; i++) c += g[i] = gram(i); H.fill(0); N.fill(0); to.forEach((a, v) => { c += b1[a]; H[a]++; N[a] += at[v].length; }); for (let a = 0; a < K; a++) c += F(H[a], N[a]); c -= own;
+    const step = (v, a, w, b, T) => { const pa = to[v], pb = w < 0 ? 0 : to[w]; put(v, a); if (w >= 0) put(w, b); mark++; const nv = at[v].length, nw = w < 0 ? 0 : at[w].length, dh = w < 0 ? 1 : 0, f0 = F(H[a], N[a]) + F(H[pa], N[pa]); H[pa] -= dh; H[a] += dh; N[pa] += nw - nv; N[a] += nv - nw; let d = F(H[a], N[a]) + F(H[pa], N[pa]) - f0 + b1[a] - b1[pa] + (w < 0 ? 0 : b1[b] - b1[pb]), m = 0; for (const j of w < 0 ? [v] : [v, w]) for (const i of G[j]) { if (stamp[i] === mark) continue; stamp[i] = mark; const q = gram(i); d += q - g[i]; buf[m] = i; val[m++] = q; }
+      if (d < 0 || (T && rnd() < Math.exp(-d / T))) { c += d; to[v] = a; if (w >= 0) to[w] = b; for (let i = 0; i < m; i++) g[buf[i]] = val[i]; return d < 0; } H[pa] += dh; H[a] -= dh; N[pa] -= nw - nv; N[a] -= nv - nw; put(v, pa); if (w >= 0) put(w, pb); return false; };
+    for (let t = 0; t < steps; t++) { const T = STEP * hot * (cold / hot) ** (t / steps), v = Math.floor(rnd() * S); if (rnd() < 0.7) { const a = draw(); if (a !== to[v]) step(v, a, -1, 0, T); } else { const w = Math.floor(rnd() * S); if (to[v] !== to[w]) step(v, to[w], w, to[v], T); } }
+    for (let moved = true; moved;) { moved = false; for (let v = 0; v < S; v++) for (let a = 0; a < K; a++) if (a !== to[v] && step(v, a, -1, 0, 0)) moved = true; }
+    if (!best || c < best.c) { let key = 0; for (const v of to) key += b1[v] / STEP; best = { c, y: y.slice(), key, to: to.slice() }; }
+  }
+  return { bits: best.c / STEP - best.key, y: best.y, key: best.key, to: best.to };
 }
 /** shifts: the letters in their own order, moved along by a step that depends on the place in a round of k */
 export function shifts(L, x0, k, rnd = null, starts = 1, ringed = null) {
@@ -210,11 +234,33 @@ export function wordsSave(text, { languages, words }) {
   if (!words.length) return { language: null, save: 0 }; let best = 0; const lp = languages.map((_, j) => words.reduce((a, w) => a + w.lp[j], 0)); lp.forEach((v, j) => { if (v > lp[best]) best = j; });
   return { language: languages[best], save: noise + lp[best] / Math.LN2 - rest };
 }
+/** severally(own, know, rnd) -> guesses with one letter having several signs. A sign is a mark, a pair or three of them, or a group between spaces where all are as long. Tried only where there are more signs than letters and each is met
+ *  FEW times or more on the whole: fewer cannot pay for the list of what they stand for. The signs that best save by letters are mended by the words they then fall into */
+export const FEW = 2.5, CLEAR = 40;
+export function severally(own, know, rnd) {
+  const G = [], groups = own.split(" ").filter(Boolean), marks = [...own].filter((c) => c.trim()), K = new Set(marks).size, by = (g) => Array.from({ length: marks.length / g }, (_, i) => marks.slice(i * g, i * g + g).join("")), size = [...groups[0] ?? ""].length;
+  const kinds = [["signs", marks]]; if (groups.length > 1 && size > 1 && groups.every((w) => [...w].length === size)) kinds.push(["groups", groups]); else if (K <= 16) for (const g of [2, 3]) if (marks.length % g === 0) kinds.push([`signs of ${g} marks`, by(g)]);
+  const noise = noiseBits(own), ways = lg(know.length * kinds.length * 2);
+  for (const [name, z] of kinds) { const A = [...new Set(z)], S = A.length, n = z.length, id = new Map(A.map((c, i) => [c, i])), x = z.map((c) => id.get(c)); if (n < FEW * S || S <= 26) continue;
+    const say = Math.min(noise, noiseBits(x.map((v) => String.fromCodePoint(0x4e00 + v)).join(""))), Q = []; for (const { joined: L, words } of know) if (S > L.K) Q.push([Infinity, L, words, null]);
+    // one start in three or so comes to the right reading, and until one does the right language looks like any other: so none is dropped before each has had four; then the best eight have four more. Once one saves CLEAR bits the rest is not run
+    let clear = false; for (const [most, rounds] of [[Q.length, 4], [8, 4]]) { for (let i = 0; i < rounds && !clear; i++) for (const e of Q.slice(0, most)) { const t = many(e[1], x, S, rnd), c = t.bits + t.key; if (c < e[0]) { e[0] = c; e[3] = t; } if (say - c > CLEAR) { clear = true; break; } } Q.sort((a, b) => a[0] - b[0]); }
+    for (const [, L, words, q] of Q.slice(0, 2).filter((e) => e[3])) { let bits = q.bits + q.key, y = q.y;
+      if (words) { const X = lexicon(L, words), at = A.map(() => []); x.forEach((v, i) => at[v].push(i)); const to = Int32Array.from(q.to), own = at.reduce((a, q) => a + picks(1, q.length), 0), side = () => { const N = new Map(); let p = -own; to.forEach((c, v) => { const e = N.get(c) ?? [0, 0]; e[0]++; e[1] += at[v].length; N.set(c, e); p += L.b1[c] / STEP; }); for (const [h, m] of N.values()) p += picks(h, m); return p; }, now = () => both(L, X, y);
+        let b = now(), c = b.score + side(); bits = Math.min(bits, b.bits + side());
+        for (let moved = true, sweeps = 0; moved && sweeps < 3; sweeps++) { moved = false; for (let v = 0; v < S; v++) for (let a = 0; a < L.K; a++) { const was = to[v]; if (a === was) continue; to[v] = a; for (const i of at[v]) y[i] = a; const e = now(), d = e.score + side(); if (d < c - 1e-6) { c = d; moved = true; bits = e.bits + side(); } else { to[v] = was; for (const i of at[v]) y[i] = was; } } }
+        if (costWords(L, X, y) >= cost4(L, y)) continue; } // letters that fall into no words are babble
+      G.push({ what: `${L.l}: each letter has several signs${name === "signs" ? "" : `, ${name}`}`, kind: "language", l: L.l, how: "several signs", save: say - bits - ways, read: [...y].map((c) => L.A[c]).join("") }); } }
+  return G;
+}
+/** picks(h, m) -> bits for m picks among h signs, each told by the picks before it, but for the part that is the same whatever a sign stands for (Dirichlet) */
+const picks = (h, m) => { let b = 0; for (let i = 0; i < m; i++) b += lg(i + h / 2); return b; };
 /** look(text, know) -> { looked, noise, guesses }: the best guesses first. The same string and tables give the same guesses (seeded by the string). `letters` true where letters would be of use and were not handed in */
 export function look(text, know = null) {
   const own = [...text].slice(0, LOOKED).join(""), marks = own.toLowerCase(), said = [...marks.normalize("NFD")].filter((c) => /[\p{L}\p{N} ]/u.test(c)).join("").replace(/ +/g, " ").trim(); // regex-ok: letters and figures of any script, runs of spaces
   const seed = [...own].reduce((a, c) => (a * 31 + c.codePointAt(0)) | 0, 7), pick = (G) => G.map(({ what, kind, l = null, how = null, save, read = null, kept = null, strands = null }) => ({ what, kind, language: l, how, save: +save.toFixed(1), read: read ?? kept, whole: !!read, ...(strands ? { strands } : {}) }));
   const order = pick(guesses(own, [], rng(seed))), G = [...order.filter((g) => g.kind === "order")]; if (know?.length && said.length > 1) G.push(...pick(guesses(said, know, rng(seed))).filter((g) => g.kind === "language"));
+  if (know?.length && !G.some((g) => g.kind === "language" && g.save > WELL * said.length)) G.push(...pick(severally(own, know, rng(seed))));
   const seen = new Set(), out = G.sort((a, b) => b.save - a.save || (a.what < b.what ? -1 : 1)).filter((g) => { const k = `${g.kind}|${g.language}|${g.read ?? g.what}`; return !seen.has(k) && seen.add(k); });
   return { looked: [...own].length, noise: +noiseBits(own).toFixed(1), guesses: out };
 }

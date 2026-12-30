@@ -42,3 +42,7 @@ test("words help a short text through, and letters shuffled are no more a langua
   const p = shuffled([...az], rng(6)), t = talk(31, 90).replaceAll(" ", ""), s = [...t].map((c) => p[az.indexOf(c)]).join(""), of = (k) => guesses(s, k, rng(1)).find((g) => g.read && g.how.startsWith("letters stand")); assert.equal(of(worded).read, t); assert.ok(of(worded).save > of(know).save);
   const g = look(shuffled([...s], rng(4)).join(""), worded).guesses.find((g) => g.kind === "language"); assert.ok(!g || g.save < 10);
 });
+test("a text whose letters have several signs each is read, and its signs shuffled are not", () => {
+  const r = rng(12), t = talk(41, 420).replaceAll(" ", ""), marks = shuffled(Array.from({ length: 80 }, (_, i) => String.fromCharCode(33 + i)), r), of = {}; let q = 0; for (const c of new Set(t)) of[c] = marks.slice(q, (q += 2 + ("aeou".includes(c) ? 2 : 0))); const signs = [...t].map((c) => of[c][Math.floor(r() * of[c].length)]);
+  const g = look(signs.join(""), worded).guesses[0]; assert.equal(g.how, "several signs"); assert.ok([...g.read].filter((c, i) => c === t[i]).length > 0.95 * t.length, g.read); assert.ok(!look(shuffled(signs, rng(3)).join(""), worded).guesses.some((g) => g.how === "several signs" && g.save > 0));
+});
