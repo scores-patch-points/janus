@@ -30,3 +30,17 @@ test("a sentence not said as a statement is never gathered as told", () => {
   const out = develop({ works: [{ doc: "w", act: "question", ...t }, { doc: "w2", records: [a.q], links: [a.l] }], standing: [{ one: "M", referents: ["M"] }] });
   assert.equal(out.meets.length, 0);
 });
+// "is the mill old?" and, later, "the mill is old": no word asks, the doing and who it is of are the same
+const says = (doc, doing, who, act, polarity = null) => { const r = rec([n(doing), n("x")], [[null, doing], [doing, "x", "kartṛ"]]), l = link(doc, 0, r, doing, [["x", "kartṛ", who]]); l.body.doing.polarity = polarity; return { doc, giver: "a", act, records: [r], links: [l] }; };
+test("a question where no word asks opens a whether, and only the same doing of the same referent meets it", () => {
+  const q = says("q", "old", "M", "question"), v = (...more) => develop({ works: [q, ...more], only: new Set(["q"]) });
+  assert.deepEqual(v().voids.map((x) => [x.want, x.refs]), [["whether", ["M"]]]); assert.equal(v().meets.length, 0);
+  assert.equal(v(says("t", "old", "M", "statement")).meets.length, 1); assert.equal(v(says("t", "old", "M", "statement", "Neg")).meets[0].filler.polarity, "Neg", "a denial fills it as well");
+  assert.equal(v(says("t", "old", "N", "statement")).meets.length, 0, "another referent"); assert.equal(v(says("t", "tall", "M", "statement")).meets.length, 0, "another doing"); assert.equal(v(says("t", "old", "M", "question")).meets.length, 0, "asked again is not told");
+});
+test("a statement opens no whether", () => { assert.equal(develop({ works: [says("t", "old", "M", "statement")] }).voids.length, 0); });
+test("what is only reported is gathered, and says so", () => {
+  const q = says("q", "old", "M", "question"), r = rec([n("say"), n("old"), n("x")], [[null, "say"], ["say", "old", "karman"], ["old", "x", "kartṛ"]]), t = { doc: "t", giver: "a", act: "statement", records: [r], links: [link("t", 0, r, "old", [["x", "kartṛ", "M"]])] };
+  assert.equal(develop({ works: [q, t] }).meets[0].reported, true); assert.equal(develop({ works: [q, says("t", "old", "M", "statement")] }).meets[0].reported, undefined);
+  r.meaning.arcs[1].rel = "conj"; assert.equal(develop({ works: [q, t] }).meets[0].reported, undefined, "a joined doing is told outright");
+});
