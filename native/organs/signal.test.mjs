@@ -1,5 +1,5 @@
 import test from "node:test"; import assert from "node:assert/strict";
-import { beyond, both, costWords, guesses, lexicon, look, noiseBits, patches, rng, shuffled, tablesOf, wordsSave } from "./signal.mjs";
+import { beyond, both, costWords, guesses, lexicon, look, noiseBits, onward, patches, repeats, rng, series, shuffled, tablesOf, wordsSave } from "./signal.mjs"; import { audit, redo, rerun } from "./signal-audit.mjs";
 // a language made here, so that nothing is taken from outside: words of its own, drawn over and over, and its letters counted as the reader counts them
 const WORDS = ["mano", "tirel", "so", "velka", "duri", "nam", "ostre", "pilano", "ke", "surat", "belim", "gona", "fihe", "rusta", "lo"], AZ = [..." abcdefghijklmnopqrstuvwxyz"];
 const talk = (seed, n) => { const r = rng(seed), o = []; while (o.join(" ").length < n) o.push(WORDS[Math.floor(r() * WORDS.length)]); return o.join(" ").slice(0, n).trim(); };
@@ -46,3 +46,17 @@ test("a text whose letters have several signs each is read, and its signs shuffl
   const r = rng(12), t = talk(41, 420).replaceAll(" ", ""), marks = shuffled(Array.from({ length: 80 }, (_, i) => String.fromCharCode(33 + i)), r), of = {}; let q = 0; for (const c of new Set(t)) of[c] = marks.slice(q, (q += 2 + ("aeou".includes(c) ? 2 : 0))); const signs = [...t].map((c) => of[c][Math.floor(r() * of[c].length)]);
   const g = look(signs.join(""), worded).guesses[0]; assert.equal(g.how, "several signs"); assert.ok([...g.read].filter((c, i) => c === t[i]).length > 0.95 * t.length, g.read); assert.ok(!look(shuffled(signs, rng(3)).join(""), worded).guesses.some((g) => g.how === "several signs" && g.save > 0));
 });
+test("a short series is gone on with by the rule that has no miss, and one that follows none is left", () => {
+  for (const [v, next] of [[[3, 6, 12, 24, 48], [96, 192, 384]], [[1, 1, 2, 3, 5, 8, 13], [21, 34, 55]], [[1, 4, 9, 16, 25, 36], [49, 64, 81]], [[20, 17, 14, 11], [8, 5, 2]], [[1, 3, 2, 5, 3, 7, 4, 9], [5, 11, 6]]]) { const g = onward(v); assert.deepEqual(g.next, next); assert.ok(rerun(g, v)); assert.ok(!rerun({ ...g, next: [next[0] + 1] }, v)); }
+  assert.equal(onward([3, 9, 4, 1, 7, 7, 2]), null); assert.equal(series("Tom has 12 apples and 3 pears"), null); assert.deepEqual(series("what comes next: 2, 4, 6, 8, 10?").next, [12, 14, 16]);
+});
+test("a unit said over and over is found where it is, and noise repeats nothing worth the name", () => {
+  const at = (t) => { const A = [...new Set(t)].sort(); return repeats([...t].map((c) => A.indexOf(c)), A); }, g = at("ATTGACGTC" + "CAG".repeat(12) + "TTGACATTAGC"); assert.equal(g.times, 12); assert.equal([..."CAG"].sort().join(""), [...g.unit].sort().join("")); assert.ok(g.save > 30);
+  let most = -Infinity; for (let i = 0; i < 300; i++) { const r = rng(900 + i), A = ["ACGT", "HT", az][i % 3]; most = Math.max(most, at(Array.from({ length: 120 }, () => A[Math.floor(r() * A.length)]).join(""))?.save ?? 0); } assert.ok(most < 10, String(most));
+});
+test("every reading carries what it takes to redo it, and a key that was meddled with does not come out", () => {
+  const r = rng(3), p = shuffled([...az], r), joined = TEXT.replaceAll(" ", ""), swapped = [...TEXT].map((c) => (c === " " ? c : p[az.indexOf(c)])).join(""), junk = Array.from({ length: 80 }, () => az[Math.floor(r() * 26)]).join("");
+  for (const t of [swapped, [...swapped].reverse().join(""), shift(TEXT, [3, 11, 7]), [...shift(TEXT, [5, 2, 19])].reverse().join(""), shift(joined, [4, 9, 17]) + junk, junk + joined]) { const b = look(t, worded), g = b.guesses[0], all = audit(b, t).filter((c) => c.ok !== null); assert.equal(g.kind, "language"); assert.ok(redo(g).same, g.what); assert.ok(all.every((c) => c.ok), JSON.stringify(all.filter((c) => !c.ok)));
+    const bad = JSON.parse(JSON.stringify(g)); if (bad.redo.letters) { const k = Object.keys(bad.redo.letters).find((k) => k !== " "); bad.redo.letters[k] = "#"; } else bad.redo.shifts[0]++; assert.equal(redo(bad).same, false); }
+});
+test("a reading with no spaces has its words set apart", () => { const p = shuffled([...az], rng(6)), t = talk(33, 150), s = [...t.replaceAll(" ", "")].map((c) => p[az.indexOf(c)]).join(""); assert.equal(look(s, worded).guesses[0].text, t); });

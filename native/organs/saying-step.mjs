@@ -135,7 +135,8 @@ function reasonStage(P, h, saying, I, language) {
 /** signal: a saying that is no language's words is held up to what else it may be (signal.mjs). The letters are asked for only where there are letters to read */
 async function signalStage(P, h, saying) {
   const all = P.entries(h), s = all.find((e) => e.id === saying), w = all.find((e) => e.kind === "panini.word_weights" && e.body.saying === saying); if (!s || !w || all.some((e) => e.kind === "janus.signal" && e.body.saying === saying)) return;
-  const text = s.body.text, S = await import("./signal.mjs"), words = S.wordsSave(text, JSON.parse(P.getBlob(h, w.body.weights).toString("utf8"))); if (words.language && words.save >= 0) return;
+  const text = s.body.text, S = await import("./signal.mjs"), words = S.wordsSave(text, JSON.parse(P.getBlob(h, w.body.weights).toString("utf8"))); if (words.language && words.save >= 0) { const go = S.series(text); if (!go) return; // ordinary words, with a series set in them
+    declare(P, h); P.weave(h, { cell: KINDS["janus.signal"], kind: "janus.signal", addr: `signal:${saying}`, of: [saying, w.id], body: { saying, source: s.body.source, words: { language: words.language, save: +words.save.toFixed(1) }, series: go, guesses: [] } }); return; }
   let know = null, given = null;
   if (words.language) { const sold = (typeof P.mode === "function" ? P.mode() : process.env.PHAROS_MODE) === "commercial", done = all.filter((e) => e.kind === "panini.letters" && !(sold && e.body.noncommercial?.length)); // in commercial mode, letters counted from what is non-commercial are as if never given
     given = done.findLast((e) => e.body.tables) ?? done.find((e) => all.some((a) => a.id === e.body.ask && a.body.saying === saying)) ?? null;
@@ -143,7 +144,7 @@ async function signalStage(P, h, saying) {
     if (!given && answers) { declare(P, h); P.weave(h, { cell: KINDS["janus.to_letters"], kind: "janus.to_letters", addr: `to_letters:${saying}`, of: [saying], body: { saying } }); return; }
     if (given?.body.tables) know = S.tablesOf({ tables: given.body.tables, bits: zlib.gunzipSync(P.getBlob(h, given.body.bits)), words: given.body.words ? JSON.parse(zlib.gunzipSync(P.getBlob(h, given.body.words)).toString("utf8")) : null }); }
   const r = S.look(text, know); if (!words.language && !(r.guesses[0]?.save > 0)) return; // no word, and nothing in it either: a lone figure or mark is left to whoever reads those
-  declare(P, h); P.weave(h, { cell: KINDS["janus.signal"], kind: "janus.signal", addr: `signal:${saying}`, of: [saying, w.id, ...(given ? [given.id] : [])], body: { saying, source: s.body.source, looked: r.looked, noise: r.noise, words: { language: words.language, save: +words.save.toFixed(1) }, letters: know?.length ?? 0, guesses: r.guesses.slice(0, 12) } });
+  declare(P, h); P.weave(h, { cell: KINDS["janus.signal"], kind: "janus.signal", addr: `signal:${saying}`, of: [saying, w.id, ...(given ? [given.id] : [])], body: { saying, source: s.body.source, looked: r.looked, noise: r.noise, seed: r.seed, words: { language: words.language, save: +words.save.toFixed(1) }, letters: know?.length ?? 0, guesses: r.guesses.slice(0, 12) } });
 }
 
 /** fold({ dir, stage, saying }): one stage on the log at `dir` */

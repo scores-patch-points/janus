@@ -62,3 +62,7 @@ A reader finds it at `HL_DOOR`; `http://127.0.0.1:11450` is only the reader's fa
 ## Licence
 
 [PolyForm Noncommercial 1.0.0](LICENSE): free for personal use, research, teaching, charities and public bodies; not for commercial use.
+
+## Checking what she found in a string
+
+`PHAROS_LIB=file:///…/pharos/lib/pharos.mjs node native/organs/signal-audit.mjs <log folder> [--json]` redoes every finding on the log (`janus.signal`) from its entry alone: the string, the order, the key, the rule. It calls none of the search. It says whether the key gives the reading, not whether the reading is true: for that the entry has the bits, the other guesses and, for short texts, the shuffled control.
