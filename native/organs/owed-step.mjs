@@ -7,6 +7,7 @@
 //   takes    WHAT THE SAYING TAKES TO BE THERE, said without being asked or told (the owner, 2026-12-29: she "should be interrogating questions themselves on every turn"). "Who is the king of France?" leaves open who, and takes
 //            it that France has a king, now. That was nowhere: the reader read the "the", the tie to France and the present time rightly, and nothing said what follows from them, so every part after it looked for who
 //            and none asked whether (found 2026-12-29: the library gave a king out of a play, the web gave the president). One for each thing that is neither asked for nor newly brought in:
+//              tied       with no article: what a question turns on, said to be something's ("король Франции"); weaker than definite
 //              definite   the reader marks it definite ("the king")        possessed   something is said to have it ("my brother", "France's king")        named   it is called by a name
 //            with what it is tied to (`of`: the places hung on it as its own), and the time the saying speaks of (`when`: the reader's tense on the doing, null where it marks none).
 //              done       a doing that a question asks something ABOUT, and so takes to have happened: "Why did Canada invade Brazil?" takes it that Canada invaded Brazil (`of`: who and what stand in it, the asking word left out)
@@ -32,7 +33,14 @@ export function leftOpen({ records, intent, toHer }) {
     // a doing that is asked ABOUT: there is an asking word, it is not the doing itself, and the doing is a doing (the reader's class of it), not what a thing is said to be
     if (intent === "asks" && nodes.get(root)?.upos === "VERB" && [...nodes.keys()].some((k) => k !== root && asks(k))) takes.push({ record, at: root, by: "done", of: arcs.filter((a) => a.from === root && CORE.has(a.karaka ?? a.panini) && !asks(a.to)).map((a) => a.to), when });
     for (const n of nodes.values()) if (!asks(n.key) && (on(n.key).some((m) => feat(m, "NumType") === "Ord") || arcs.some((a) => a.from === n.key && feat(nodes.get(a.to), "NumType") === "Ord"))) takes.push({ record, at: n.key, by: "counted", of: [], when });
-    for (const n of nodes.values()) { if (feat(n, "PronType") === "Int" || feat(n, "PronType") === "Rel") continue; const def = on(n.key).some((m) => feat(m, "Definite") === "Def"), had = arcs.some((a) => a.from === n.key && (a.rel === "nmod:poss" || feat(nodes.get(a.to), "Poss") === "Yes")), by = def ? "definite" : had ? "possessed" : n.upos === "PROPN" ? "named" : null; if (by) takes.push({ record, at: n.key, by, of: own(n.key), when }); }
+    for (const n of nodes.values()) { if (feat(n, "PronType") === "Int" || feat(n, "PronType") === "Rel") continue; const def = on(n.key).some((m) => feat(m, "Definite") === "Def"), indef = on(n.key).some((m) => feat(m, "Definite") === "Ind"),
+        // HAD BY SOMEBODY, however the language says it (found by reading eight languages, 2026-12-30: only English's way was looked for, and "my sister" was missed in all the others): a possessor hung on it, a word marked
+        // as possessing that stands on it as a marker ("mi hermana", "ma sœur", "meine Schwester", "моя сестра"), or the thing's own ending saying whose it is (Turkish "kardeşim": the reader's [psor] features)
+        had = arcs.some((a) => a.from === n.key && (a.rel === "nmod:poss" || feat(nodes.get(a.to), "Poss") === "Yes")) || on(n.key).some((m) => feat(m, "Poss") === "Yes") || (n.feats ?? []).some((f) => String(f.name).endsWith("[psor]")),
+        // TIED, WITH NO ARTICLE TO SAY SO: in a question, the thing the question turns on (its root, where that is no doing) that is said to be something's ("король Франции", "Fransa'nın kralı", "法国的国王") is taken to be there as
+        // "the king of France" is, unless the reader marks it as newly brought in. Weaker than an article, and said to be: `by` "tied"
+        tied = intent === "asks" && n.key === root && n.upos === "NOUN" && !indef && own(n.key).length > 0,
+        by = def ? "definite" : had ? "possessed" : tied ? "tied" : n.upos === "PROPN" ? "named" : null; if (by) takes.push({ record, at: n.key, by, of: own(n.key), when }); }
     if (intent === "asks") {
       // an asking word: marked as one, or marked relative and hanging straight on the doing (the reader gives the asking word either way)
       const asking = [...nodes.values()].filter((n) => feat(n, "PronType") === "Int" || (feat(n, "PronType") === "Rel" && (n.key === root || arcs.some((a) => a.from === root && a.to === n.key))));
