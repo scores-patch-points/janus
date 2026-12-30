@@ -7,7 +7,7 @@
 //     answer  { ask, as, n, answers }    `answers`: a blob, a JSON list in the same order, each { v } or { gap } (why this one was not cut);   or { ask, as, refused }: the whole ask could not be done
 //             an ask that says pack: "br" has its list packed (brotli), and so is the answer, whose body says it too
 //   as "clauses"   each { meaning, language }: an EOT meaning                                     → the clauses it holds, as clausesOf gives them (nothing else is written)
-//      "kin"       each { word }: an English noun                                                 → { word, same, does, giver }: the words WordNet sets beside it and the doings that say it (word-kin.mjs)
+//      "kin"       each { word, p? }: an English noun, or a verb (p: "verb")                                        → { word, same, does, giver }: the words WordNet sets beside it and the doings that say it (word-kin.mjs)
 //      "standing"  each { within, name, observations }: every observation on the log `name` in the folder `within` of this one that is not yet cut is cut, by an entry of janus's own
 //                                                                                                 → for each of `observations`, the keys of the claims that stand
 //      "mentions"  each { layer, reach } (a blob: khôra's mentions and the rows of their sentences) or { doc, reach } (one document as khôra left it on this folder's reading log)
@@ -37,7 +37,7 @@ export function openStep({ P, dir, wait = 0 }) {
   const layerIn = ({ layer, doc, written }) => { const L = doc ? layerOf(P, P.open("reading", { dir: base, writer: "janus" }), doc) : JSON.parse(P.getBlob(h, layer).toString("utf8")); return written ? { ...L, mentions: L.mentions.filter((m) => m.kind === "written") } : L; };
   const WAYS = {
     clauses: ({ meaning, language }) => clausesOf(meaning, language),
-    kin: ({ word }) => kin(word),
+    kin: ({ word, p }) => kin(word, p),
     standing({ within, name, observations }) { const to = path.resolve(base, String(within)); if (!to.startsWith(base + path.sep)) throw new Error("the folder named leads out of this log"); const j = openJanus(to, name); segment(j); const by = new Map(observations.map((o) => [o, []])); for (const c of currentClauses(P.entries(j))) by.get(c.body.observation)?.push(c.body.key); return observations.map((o) => by.get(o)); },
     mentions({ layer, doc, reach }) { const L = layerIn({ layer, doc }), offered = ["third", "speech", "noun"].map((who) => [who, offersOf(L, { reach, who })]);
       return { links: linksOf(L).links, offered, ...(doc ? { added: depositPossibilities({ P, dir: base, doc }, offered.flatMap(([, list]) => list.filter((o) => o.candidates.length))).added } : {}) }; },
