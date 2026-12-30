@@ -37,9 +37,7 @@ const declare = (P, h) => { for (const [name, cell] of Object.entries(KINDS)) if
 const reportOf = (cues) => { if (!cues?.attitudes) return null; const s = new Set(); for (const [w, senses] of cues.attitudes) if ((senses ?? []).includes("report")) s.add(String(w).toLowerCase()); return s; };
 
 // THE INSTRUMENTS, made once for each language in this process (they hold no saying: an engine, a table). What is missing is a gap, said in order.
-const made = new Map(); let times = null;
-/** which way a word of order goes ("before", "zuletzt"), by language (native/data/time-order.json, made by Panini's scripts/build-time-order.mjs): a talk may be told in one and asked about in another */
-const timesOf = () => (times ??= JSON.parse(fs.readFileSync(own("data", "time-order.json"), "utf8")).languages);
+const made = new Map();
 async function instruments(language) {
   if (made.has(language)) return made.get(language);
   const gaps = [], cuesAt = own("data", `reasoning-cues-${language}.json`), defined = own("data", "reasoning-cues-by-definition.json"), read = fs.existsSync(cuesAt) ? JSON.parse(fs.readFileSync(cuesAt, "utf8")) : null;
@@ -169,7 +167,7 @@ export async function fold({ dir, stage, saying = null }) {
     // a talk may be told in one language and asked about in another: that language's words are asked of the dictionary too (nameless.mjs)
     const answersIn = (l) => { if (!more.has(l)) more.set(l, sensesOff(P, h, l)); return more.get(l).answers ?? null; };
     const run = stage === "answer" ? answer : (await import("./rivals.mjs")).reasonRivals;
-    try { await run(openJanus(dir, LOG), { P, saying, engines: I.engines, answers: D.answers ?? null, english: E.answers ?? null, known, cues: I.cues, language, answersIn, times: timesOf() }); }
+    try { await run(openJanus(dir, LOG), { P, saying, engines: I.engines, answers: D.answers ?? null, english: E.answers ?? null, known, cues: I.cues, language, answersIn }); }
     catch (e) { if (!e?.pending) throw e; declare(P, h);
       for (const [lang, X] of more) { const words = [...X.lacking ?? []].sort(), kinds = [...X.unkinded ?? []].sort(); if (!words.length && !kinds.length) continue;
         P.weave(h, { cell: KINDS["janus.to_sense"], kind: "janus.to_sense", addr: `to_sense:${saying}:${createHash("sha256").update(JSON.stringify(kinds.length ? [lang, words, kinds] : [lang, words])).digest("hex").slice(0, 32)}`, of: [saying, X.record].filter(Boolean), body: { saying, record: X.record, language: lang, words, ...(kinds.length ? { kinds } : {}) } }); } }
