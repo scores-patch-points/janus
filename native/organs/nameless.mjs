@@ -9,6 +9,9 @@
 // TYPED GAPS: which of a word's meanings is meant is not settled: the first is taken, in a tie across languages; two words of ONE language that mean the same ("sofa", "couch") are not tied; a case word is not carried across.
 const lo = (s) => String(s ?? "").toLowerCase(), CONTENT = new Set(["NOUN", "PROPN", "VERB", "ADJ", "ADV"]), MARK = /⟦(\d+)⟧/g; // regex-ok: the marks made here, no language
 
+/** an explanation without its bracketed asides, a bracket in a bracket too ("to drink (liquids (in a glass) by mouth)") */
+export const unbracketed = (s) => { for (let was = null; was !== s; ) { was = s; s = s.replace(/\([^()]*\)/g, " "); } return s; }; // regex-ok: brackets, no language
+
 /** nameless({ answersIn, home }) → marks for one call. answersIn(language) → what the dictionary said of that language's words, off the log, or null; home: the language the dictionary explains in (its explanations are words of that language) */
 export function nameless({ answersIn = () => null, home = "eng" } = {}) {
   const at = new Map(), marks = [], ties = [];
@@ -16,7 +19,7 @@ export function nameless({ answersIn = () => null, home = "eng" } = {}) {
    *  article before it is the explaining language's grammar). Where the dictionary's reader says something was dropped (`gaps`), a second "to" is where the lost bracket was ("to work to do a specific task"). A first meaning the dictionary leaves blank is not made up for by the second ("perro", whose first came through empty, is no clothes peg) */
   const given = (lang, w, upos) => { if (lang === home) return [[w]]; const first = new Map(); for (const x of answersIn(lang)?.get(w) ?? []) if (!first.has(x.pos)) first.set(x.pos, x); const own = first.get(POS[upos]), of = own ? [own] : [...first.values()];
     // the words its first meaning is given by, in order: a meaning is often said twice over ("to weep, cry"; "to cry, to weep")
-    return of.map((s) => { const said = [], LOST = /(?<=\S) to /; for (const g of lo(s.glosses?.[0]).replace(/\([^)]*\)/g, " ").split(/[.:]/)[0].split(/[;,]/)) { const lost = s.gaps && LOST.test(g.trim()); said.push((lost ? g.trim().split(LOST)[0] : g).trim().replace(/^(?:to|a|an|the) /, "")); if (lost) break; } return said.filter((g) => g && !/\s/.test(g)); }).filter((l) => l.length); }; // regex-ok: the English the dictionary explains in, cut at its stops
+    return of.map((s) => { const said = [], LOST = /(?<=\S) to /; for (const g of unbracketed(lo(s.glosses?.[0])).split(/[.:]/)[0].split(/[;,]/)) { const lost = s.gaps && LOST.test(g.trim()); said.push((lost ? g.trim().split(LOST)[0] : g).trim().replace(/^(?:to|a|an|the) /, "")); if (lost) break; } return said.filter((g) => g && !/\s/.test(g)); }).filter((l) => l.length); }; // regex-ok: the English the dictionary explains in, cut at its stops
   const POS = { NOUN: "noun", VERB: "verb", ADJ: "adj", ADV: "adv" };
   function mark(word, lang = home, upos = null) {
     const w = lo(word), k = `${lang}|${w}`; if (at.has(k)) return `⟦${at.get(k)}⟧`;

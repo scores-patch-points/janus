@@ -31,3 +31,10 @@ test("the table: read off the dictionary, one stray meaning does not make a word
   for (const [l, w, v] of [["deu", "vor", "earlier"], ["deu", "nach", "later"], ["spa", "después de", "later"], ["fra", "avant", "earlier"], ["por", "antes", "earlier"], ["nld", "na", "later"], ["rus", "после", "later"]]) assert.ok(T[l][w]?.includes(v), `${l} ${w}`);
   assert.equal(T.deu["für"], undefined); for (const t of Object.values(T)) for (const v of Object.values(t)) assert.ok(!(v.includes("earlier") && v.includes("later")) && !(v.includes("first") && v.includes("last")));
 });
+test("the words the order was read from are named, so an answer is not held for want of a telling that says \"last\" or \"antes\"", () => {
+  assert.deepEqual(end("eng", who, "last").byOrder, ["e"]); assert.deepEqual(tieByAdverb("spa", "dan", "antes", "que", "fay").byOrder, ["t"]); assert.deepEqual(tie("eng", "dan", "before", "eve").byOrder, [], "the case word is no word of its own");
+});
+test("a word that only makes it a question is no part of what is asked", () => {
+  const q = clause("fra", "dan", { nodes: [W("b", "eve", "PROPN"), W("e", "est-ce que", "PART", { PartType: "Int" }), W("c", "ce", "PART")], markers: [M("b", "avant", "case", "ADP")], arcs: [A("v", "b", "obl", "adhikaraṇa"), A("v", "e", "discourse"), A("e", "c", "fixed")] });
+  assert.equal(follows(P(tie("fra", "dan", "avant", "eve")), q).verdict, "follows"); assert.equal(follows(P(tie("fra", "eve", "avant", "dan")), q).verdict, "denied");
+});
