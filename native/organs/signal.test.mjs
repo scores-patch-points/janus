@@ -1,5 +1,5 @@
 import test from "node:test"; import assert from "node:assert/strict";
-import { beyond, both, costWords, guesses, lexicon, look, noiseBits, onward, patches, repeats, rng, series, shuffled, tablesOf, wordsSave } from "./signal.mjs"; import { audit, redo, rerun } from "./signal-audit.mjs";
+import { beyond, both, costWords, guesses, lexicon, look, noiseBits, onward, patches, repeats, rng, series, shuffled, tablesOf, wordsSave, inStretches } from "./signal.mjs"; import { audit, redo, rerun } from "./signal-audit.mjs";
 // a language made here, so that nothing is taken from outside: words of its own, drawn over and over, and its letters counted as the reader counts them
 const WORDS = ["mano", "tirel", "so", "velka", "duri", "nam", "ostre", "pilano", "ke", "surat", "belim", "gona", "fihe", "rusta", "lo"], AZ = [..." abcdefghijklmnopqrstuvwxyz"];
 const talk = (seed, n) => { const r = rng(seed), o = []; while (o.join(" ").length < n) o.push(WORDS[Math.floor(r() * WORDS.length)]); return o.join(" ").slice(0, n).trim(); };
@@ -60,3 +60,8 @@ test("every reading carries what it takes to redo it, and a key that was meddled
     const bad = JSON.parse(JSON.stringify(g)); if (bad.redo.letters) { const k = Object.keys(bad.redo.letters).find((k) => k !== " "); bad.redo.letters[k] = "#"; } else bad.redo.shifts[0]++; assert.equal(redo(bad).same, false); }
 });
 test("a reading with no spaces has its words set apart", () => { const p = shuffled([...az], rng(6)), t = talk(33, 150), s = [...t.replaceAll(" ", "")].map((c) => p[az.indexOf(c)]).join(""); assert.equal(look(s, worded).guesses[0].text, t); });
+
+test("a saying in two languages, one after the other, is words: each stretch is worth what it is in its own, the change paid for; a word alone makes no stretch", () => {
+  const text = "wabo kise wabo kise wabo kise wabo kise", of = (own) => ({ languages: ["a", "b"], words: text.split(" ").map((w, i) => ({ at: [i * 5, i * 5 + 4], lp: (own[i] ? [1e-14, 1e-3] : [1e-3, 1e-14]).map(Math.log) })) }), two = of([0, 0, 0, 0, 1, 1, 1, 1]), one = of([0, 0, 0, 1, 0, 0, 0, 0]);
+  assert.ok(Math.abs(inStretches(text, two) - (8 * Math.log(1e-3) - Math.log(1835 * 2))) < 1e-9); assert.ok(wordsSave(text, two).save > 0); assert.ok(Math.abs(inStretches(text, one) - (7 * Math.log(1e-3) + Math.log(1e-14))) < 1e-9);
+});
