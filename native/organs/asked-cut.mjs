@@ -18,13 +18,14 @@
 //      "linked"    each the same, and { pointed, rung, dials }: the reader's answer to that, and what gave it
 //                                                                                                 → { links, unbound, possible? }, the presence lines among them. With write: "links" or "possible", and a `doc`, they are also written on the
 //                                                                                                   reading log as janus's own (janus.mention_link, janus.possibilities), and `wrote` says what was new
+//      "concepts"  each { held, text, of, language, things }: what one language says at the places of a text, laid to the concepts held   → { held, joined, born, open, once } (concepts-by-place.mjs); what is held is the asker's to keep
 //      "referred"  each { records, mentions, joins }: records in EOT, khôra's mentions, who is held to be one with whom ([[from, { to, entry }], ...])
 //                                                                                                 → for each record { clauses, unplaced }: the clauses cut from it once each word says whom it stands for (referents.mjs)
 // usage: node native/organs/asked-cut.mjs <logdir> [--stay]    --stay: goes on answering until it is stopped, or until whoever started it with a pipe on its input is gone. Run again it adds nothing.
 // env: PHAROS_LIB (the log library's module; no default). The reader's three measured tables are read off this log (`panini.table`, written by the reader's own step when it starts; clauses.mjs tablesOff): without one of them what
 // was only wished would pass for what was done, or the other way about, and the asker would not know. So a way that cuts (NEEDS) is refused by the table's name while one is not there. With --stay it waits for the reader first, at
 // most WAIT, for the reader's step may have been started a moment after this one. Run once, the command refuses and writes nothing. The answer names the tables it was cut by (`tables`: their entries).
-import path from "node:path"; import { existsSync, fstatSync, realpathSync } from "node:fs"; import { fileURLToPath, pathToFileURL } from "node:url"; import { brotliCompressSync, brotliDecompressSync, constants as Z } from "node:zlib"; import { clausesOf, currentClauses, openJanus, segment, tablesOff } from "./clauses.mjs"; import { kin } from "./word-kin.mjs"; import { depositLinks, depositPossibilities, layerOf, linksOf, offersOf, posed } from "./mention-links.mjs"; import { referentsOf } from "./referents.mjs";
+import path from "node:path"; import { existsSync, fstatSync, realpathSync } from "node:fs"; import { fileURLToPath, pathToFileURL } from "node:url"; import { brotliCompressSync, brotliDecompressSync, constants as Z } from "node:zlib"; import { clausesOf, currentClauses, openJanus, segment, tablesOff } from "./clauses.mjs"; import { kin } from "./word-kin.mjs"; import { layLanguage } from "./concepts-by-place.mjs"; import { depositLinks, depositPossibilities, layerOf, linksOf, offersOf, posed } from "./mention-links.mjs"; import { referentsOf } from "./referents.mjs";
 export const ASKS = ".to_cut", ANSWER = "janus.cut", CELL = "SEG·Figure", LOG = "cut", WAIT = 120000; const NEEDS = new Set(["clauses", "standing", "referred"]);
 const said = (e) => String(e?.message ?? e).slice(0, 200);
 /** an ask that says pack: "br" has its list packed on the log, and its answer is packed too (its body says so): what is written stays small */
@@ -38,6 +39,7 @@ export function openStep({ P, dir, wait = 0 }) {
   const WAYS = {
     clauses: ({ meaning, language }) => clausesOf(meaning, language),
     kin: ({ word, p }) => kin(word, p),
+    concepts: ({ held = [], ...said }) => layLanguage(held, said),
     standing({ within, name, observations }) { const to = path.resolve(base, String(within)); if (!to.startsWith(base + path.sep)) throw new Error("the folder named leads out of this log"); const j = openJanus(to, name); segment(j); const by = new Map(observations.map((o) => [o, []])); for (const c of currentClauses(P.entries(j))) by.get(c.body.observation)?.push(c.body.key); return observations.map((o) => by.get(o)); },
     mentions({ layer, doc, reach }) { const L = layerIn({ layer, doc }), offered = ["third", "speech", "noun"].map((who) => [who, offersOf(L, { reach, who })]);
       return { links: linksOf(L).links, offered, ...(doc ? { added: depositPossibilities({ P, dir: base, doc }, offered.flatMap(([, list]) => list.filter((o) => o.candidates.length))).added } : {}) }; },
