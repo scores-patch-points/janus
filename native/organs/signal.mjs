@@ -6,10 +6,12 @@
 //              in some places and not in others, some words and not others
 // How letters run in each language is handed in (the reader's `panini.letters`, off the log); with none, order alone is tried.
 // Givers: Rissanen (the shortest description), Solomonoff (weights 2^-bits), Dawid (each symbol priced before it is seen), Friedman (coincidences tell a key's length), Jakobsen (a letter key climbed by swaps), Kirkpatrick (cooling), Viterbi (the likeliest way through),
-// Herbster and Warmuth (which guess is on may change on the way).
-// MEASURED (code frozen first, new texts and keys, 14 languages, 150 symbols, 2026-12-29): 40 of 42 texts in seven kinds of cipher read, 17 of 18 where noise or a second text is mixed in; 0 of 840 ordinary sentences
-// and 0 of 52 strings of noise claimed. Of kinds nothing was built for, 6 of 16 said to hold something (the mark was 8): none with a stray letter after every four, none written up and down three rails.
-// NOT DONE: those two; a key longer than 12; a cipher that hides how often its letters come; a string under some twenty symbols says little. Only the first LOOKED symbols are looked at (a bound on cost).
+// Herbster and Warmuth (which guess is on may change on the way). For reading what was hidden: al-Kindi (how often each letter comes gives it away), Shannon (a key can be known only from a text long enough to pay for it),
+// Turing and Good (evidence weighed as a sum of logarithms), Forsyth and Safavi-Naini (a letter key found by cooling), Hauer, Hayward and Kondrak (letters and words together), Fisher (the same search on the marks shuffled).
+// MEASURED (code frozen first, run once, new texts and keys, 14 languages, 2026-12-29): of 42 texts in seven kinds of cipher 41 read at 150 symbols and 38 at 100 (35 without the words handed in, two of those wrong); one at 150
+// was read as the language next door (Czech as Slovak). 17 of 18 found where noise or a second text is mixed in. 0 of 840 ordinary sentences claimed, 0 of 52 strings of noise, 0 of 24 of babble read as a language.
+// Of 16 in four kinds nothing was built for, 5 said to hold something: none with a stray letter after every four, none written up and down three rails.
+// NOT DONE: those two; one letter with several signs; a key longer than 12; a cipher that hides how often its letters come; a string under some twenty symbols says little. Only the first LOOKED symbols are looked at (a bound on cost).
 const STEP = 8; // the reader's tables: eighths of a bit
 const lg = Math.log2;
 export function rng(seed) { return () => { seed |= 0; seed = (seed + 0x6D2B79F5) | 0; let t = Math.imul(seed ^ (seed >>> 15), 1 | seed); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }; }
@@ -87,10 +89,46 @@ export function columns(L, x, k, rnd, { starts = 3 } = {}) {
   let key = 2 * lg(k + 1); for (let i = 2; i <= k; i++) key += lg(i); return { ...best, key };
 }
 
+// ── AS WORDS (Hauer, Hayward and Kondrak: letters and words together tell more than either). A reading is priced by the words it falls into, spaces or none: every way of cutting it is summed (the forward pass).
+// A word never met is expected as often as one-time words were counted (Good and Turing), and is paid for letter by letter.
+const PACE = 2.5, ENDS = 1 / 5; // PACE only keeps the sums within range; DECLARED: ENDS, a word never met ends at any letter one time in five
+/** lexicon(L, { once, words }) → the words as a tree of L's letters, each with its chance */
+export function lexicon(L, { once, words }) {
+  const { K, id } = L, W = Object.entries(words).map(([w, c]) => [[...w].map((x) => id.get(x)), c]).filter(([w]) => !w.includes(undefined)), all = W.reduce((a, [, c]) => a + c, 0), size = 1 + W.reduce((a, [w]) => a + w.length, 0), next = new Int32Array(size * K), chance = new Float64Array(size); let n = 1;
+  for (const [w, c] of W) { let at = 0; for (const v of w) at = next[at * K + v] ||= n++; chance[at] += c / all; } const unmet = Math.min(0.5, Math.max(0.01, once)); return { next: next.subarray(0, n * K), chance, unmet, gap: id.get(" ") ?? -1 };
+}
+/** costWords(L, X, y) → bits for the reading y (letters of L) as words of the lexicon X among words never met */
+export function costWords(L, X, y) {
+  const { K, b1, b4 } = L, { next, chance, unmet, gap } = X, n = y.length, up = 2 ** PACE, B = new Float64Array(n + 2), U = new Float64Array(n + 2); B[0] = 1; // B: a word begins here; U: inside a word never met
+  const lift = costWords.lift ??= Float64Array.from({ length: 64 }, (_, i) => 2 ** (PACE * i));
+  for (let i = 0; i < n; i++) { const b = B[i], u = U[i] + b * unmet; if (u > 0) { const g = i < 3 ? b1[y[i]] : b4[((y[i - 3] * K + y[i - 2]) * K + y[i - 1]) * K + y[i]], q = u * 2 ** (-g / STEP) * up; if (gap < 0) { U[i + 1] += q * (1 - ENDS); B[i + 1] += q * ENDS; } else if (y[i] === gap) B[i + 1] += q; else U[i + 1] += q; }
+    if (b > 0) for (let j = i, at = 0; j < n && j - i < 40; j++) { at = next[at * K + y[j]]; if (!at) break; const c = chance[at]; if (!c) continue; if (gap < 0) B[j + 1] += b * (1 - unmet) * c * lift[j + 1 - i]; else if (j + 1 === n) B[n] += b * (1 - unmet) * c * lift[n - i]; else if (y[j + 1] === gap) B[j + 2] += b * (1 - unmet) * c * lift[j + 2 - i]; } }
+  return PACE * n - lg(B[n] + U[n]);
+}
+/** both(L, X, y) → { bits, score }: what is paid is whichever of the two tells it cheaper (one bit says which, the two summed); what a key is mended by is the two together, halved */
+export function both(L, X, y) { const a = cost4(L, y), b = costWords(L, X, y), m = Math.min(a, b); return { bits: m + 1 - lg(1 + 2 ** (m - Math.max(a, b))), score: (a + b) / 2 }; }
+/** mended(L, X, y0, rnd) → the reading with its letters changing places while its letters and words together get cheaper: cooled as relabel is, from where the letters alone had come to */
+export function mended(L, X, y0, rnd, { starts = 2, steps = 8000, hot = 8, cold = 1.5 } = {}) {
+  const { K } = L, y = Int32Array.from(y0), at = Array.from({ length: K }, () => []); y.forEach((v, i) => at[v].push(i)); const here = at.map((a, v) => (a.length && v !== X.gap ? v : -1)).filter((v) => v >= 0), to = Array.from({ length: K }, (_, i) => i), free = to.filter((v) => v !== X.gap);
+  const put = (v) => { for (const i of at[v]) y[i] = to[v]; }, swap = (a, b) => { [to[a], to[b]] = [to[b], to[a]]; put(a); put(b); }; const own = (z) => both(L, X, z).score; let c = own(y), best = { score: c, y: y.slice() };
+  const step = (a, b, T) => { swap(a, b); const d = own(y) - c; if (d < -1e-6 || (T && rnd() < 2 ** (-d / T))) { c += d; if (c < best.score - 1e-6) best = { score: c, y: y.slice() }; return d < -1e-6; } swap(a, b); return false; };
+  for (let run = 0; run < starts; run++) { for (let t = 0; t < steps; t++) { const a = here[Math.floor(rnd() * here.length)], b = free[Math.floor(rnd() * free.length)]; if (a !== b) step(a, b, hot * (cold / hot) ** (t / steps)); }
+  for (let moved = true; moved;) { moved = false; for (const a of here) for (const b of free) if (a !== b && step(a, b, 0)) moved = true; } }
+  return { ...best, bits: both(L, X, best.y).bits };
+}
+
+// ── A DEALT CONTROL. The price of a key (about 90 bits) is asked in full of a short text, though few keys come near: at 100 letters she had the right reading 18 times in 24 and could claim 9. So the same search is
+// given the same symbols shuffled, DEALT times, and how far the true order stands out is what it is worth (Fisher's exchange of labels, by Student's tail). Standing out is not enough: babble with a language's rhythm
+// and no words ("basudinekosar") stands out as far as a text does. It must fall into words too: 48 strings of babble in 48 were dearer as words than as letters, however their key was mended.
+export const DEALT = 16;
+/** beyond(t, v) → bits: how seldom Student's t with v degrees of freedom goes as far as t */
+export function beyond(t, v) { if (!(t > 0)) return 0; const f = (x) => (1 + (x * x) / v) ** (-(v + 1) / 2); let all = 0, out = 0; for (let i = 0, x = 0; i < 6000; i++) { const w = 0.002 + x * 0.004, m = f(x + w / 2) * w; all += 2 * m; if (x >= t) out += m; x += w; } return Math.max(0, lg(all / Math.max(out, 1e-300))); }
+
 /** guesses(text, know, rnd) → every guess with the bits it saves over noise, the best first. know: [{ spaced, joined }] by language */
 export function guesses(text, know, rnd, { deep = 3 } = {}) {
   const cs = [...text], A = [...new Set(cs)].sort(), id = new Map(A.map((c, i) => [c, i])), x = cs.map((c) => id.get(c)), own = trails(x, A.length), noise = own[0].bits, G = own.slice(1).map((t) => ({ what: t.name, kind: "order", save: noise - t.bits - t.key }));
   for (const q of numbers(text, noise)) G.push({ what: q.name, kind: "order", save: q.save });
+  const lexOf = (L) => { const k = know.find((k) => k.spaced === L || k.joined === L); return k?.words ? ((k.trees ??= {})[k.spaced === L ? "s" : "j"] ??= lexicon(L, k.words)) : null; }; // a language's words as a tree, made once
   const tried = lg(know.length * 4), add = (L, r, how) => r && G.push({ what: `${L.l}: ${how}`, kind: "language", l: L.l, how, save: noise - r.bits - r.key - tried, read: [...r.y].map((c) => L.A[c]).join("") });
   const sp = id.get(" "), spaced = sp !== undefined && cs.filter((c) => c === " ").length / cs.length > 0.08, orders = [["", x], ["backwards", [...x].reverse()]];
   const direct = (L, order) => { const y = order.map((v) => L.id.get(A[v])); return y.some((v) => v === undefined) ? null : y; };
@@ -118,7 +156,9 @@ export function guesses(text, know, rnd, { deep = 3 } = {}) {
   if (!told()) for (const { spaced: Ls, joined: Lj } of know) { const L = spaced ? Ls : Lj, d = L && direct(L, x); if (!d) continue; const back = [...d].reverse(); for (let k = 1; k <= 12; k++) for (const [n, o] of k > 1 ? [["", d], ["backwards, ", back]] : [["", d]]) for (const g of rings(L)) { const q = shifts(L, o, k, null, 1, g); S1.push([q.bits + q.key, L, o, k, n, g]); } let w = 0; for (const v of d) w += L.b1[v] / STEP; if (w - noise < 0.15 * x.length) for (let k = 2; k <= 9; k++) { const q = columns(L, d, k, rnd, { starts: 3 }); C1.push([q.bits + q.key, L, d, k]); } }
   again(S1, 16 * deep, ([, L, d, k, n, g]) => add(L, shifts(L, d, k, rnd, k < 3 ? 1 : 12, g), `${n}shifted by a key of ${k}`)); again(C1, 4 * deep, ([, L, d, k]) => add(L, columns(L, d, k, rnd, { starts: 4 * k }), `read off by ${k} columns`));
   // who stands for whom: every language quickly, then the likeliest again with more starts and in both orders
-  if (!told() && A.length <= 40 && A.length > 9) { const fix = (L) => (spaced ? { symbol: sp, letter: L.id.get(" ") } : null), Q = []; for (const { spaced: Ls, joined: Lj } of know) { const L = spaced ? Ls : Lj; if (!L) continue; for (const [n, o] of orders) { const r = relabel(L, o, A.length, rnd, { steps: 8000, hot: 12, fixed: fix(L) }); if (r) Q.push([r.bits + r.key, L, n, o]); } }
+  if (!told() && A.length <= 40 && A.length > 9) { const fix = (L) => (spaced ? { symbol: sp, letter: L.id.get(" ") } : null), Q = [], quick = (L, o) => { const r = relabel(L, o, A.length, rnd, { starts: 3, steps: 8000, hot: 12, fixed: fix(L) }), X = r && lexOf(L); return r ? (X ? mended(L, X, r.y, rnd, { starts: 1, steps: 3000 }).score : r.bits) + r.key : null; };
+    for (const { spaced: Ls, joined: Lj } of know) { const L = spaced ? Ls : Lj; if (!L) continue; for (const [n, o] of orders) { const q = quick(L, o); if (q !== null) Q.push([q, L, n, o]); } }
+    Q.sort((a, b) => a[0] - b[0]); for (const e of Q.slice(0, Q.length >> 1)) e[0] = Math.min(e[0], quick(e[1], e[3])); // // the likeliest languages are those whose words, too, begin to show; the better half are tried twice, as one short climb in twenty goes astray
     for (const [, L, n, o] of Q.sort((a, b) => a[0] - b[0]).slice(0, 3 * deep)) add(L, relabel(L, o, A.length, rnd, { starts: 6, fixed: fix(L) }), `letters stand for others${n ? ", backwards" : ""}`); }
   // IN PLACES: a shift that may grow by the same step each letter, either way round, holding in some stretches and not in others
   { const P = []; for (const L of LS) for (const g of rings(L)) { const ring = L.A.map((c, i) => [c, i]).filter(([c]) => c !== " " && (!g || g.has(c))).map((q) => q[1]), R = ring.length, pos = new Map(ring.map((v, i) => [v, i])), d = x.map((v) => L.id.get(A[v]) ?? -1); if (d.filter((v) => v >= 0).length < x.length / 2) continue;
@@ -142,14 +182,23 @@ export function guesses(text, know, rnd, { deep = 3 } = {}) {
   // what was read is held up to every other language: near ones ("konnen wir" in Dutch letters) are told apart by the reading, not by which was climbed first
   const top = G.filter((g) => g.read).sort((a, b) => b.save - a.save)[0]; if (top && top.save > 0) { const own = know.map((k) => (spaced ? k.spaced : k.joined)).find((L) => L?.l === top.l), was = cost4(own, [...top.read].map((c) => own.id.get(c)));
     for (const k of know) { const L = spaced ? k.spaced : k.joined; if (!L || L.l === top.l) continue; const y = [...top.read].map((c) => L.id.get(c)); if (y.some((v) => v === undefined)) continue; G.push({ ...top, what: `${L.l}: ${top.how}`, l: L.l, save: top.save + was - cost4(L, y) }); } }
+  // HELD UP BY WORDS: the readings that save the most by their letters are priced again by the words they fall into; where letters stand for others, the key is mended by the words
+  const byWords = G.filter((g) => g.kind === "language" && g.read).sort((a, b) => b.save - a.save).slice(0, 4 * deep);
+  for (const g of byWords) { const k = know.find((k) => (spaced ? k.spaced : k.joined)?.l === g.l); if (!k?.words) continue; const L = spaced ? k.spaced : k.joined, X = lexOf(L), y = [...g.read].map((c) => L.id.get(c)), was = cost4(L, y);
+    const r = g.how.startsWith("letters stand") ? mended(L, X, y, rnd) : { bits: both(L, X, y).bits, y }; g.save += was - r.bits; g.read = [...r.y].map((c) => L.A[c]).join(""); }
+  const g = G.filter((g) => g.kind === "language" && g.read && g.how.startsWith("letters stand")).sort((a, b) => b.save - a.save)[0], k = g && know.find((k) => (spaced ? k.spaced : k.joined)?.l === g.l);
+  if (g && k?.words && !G.some((o) => o !== g && o.save > Math.max(0, g.save))) { const L = spaced ? k.spaced : k.joined, y = [...g.read].map((c) => L.id.get(c)), at = x.map((_, i) => i).filter((i) => !spaced || x[i] !== sp), fix = spaced ? { symbol: sp, letter: L.id.get(" ") } : null, o = g.how.endsWith("backwards") ? [...x].reverse() : x;
+    if (costWords(L, lexOf(L), y) < cost4(L, y)) { const find = (z) => relabel(L, z, A.length, rnd, { starts: 2, steps: 12000, fixed: fix }).bits, mine = find(o), dealt = Array.from({ length: DEALT }, () => { const z = [...x], d = shuffled(at.map((i) => x[i]), rnd); at.forEach((i, j) => { z[i] = d[j]; }); return find(z); }), m = dealt.reduce((a, b) => a + b) / DEALT, sd = Math.sqrt(dealt.reduce((a, b) => a + (b - m) ** 2, 0) / (DEALT - 1));
+      const lift = beyond((m - mine) / (sd * Math.sqrt(1 + 1 / DEALT) + 1e-9), DEALT - 1) - tried - g.save; if (lift > 0) for (const q of G) if (q.kind === "language" && q.read && q.how.startsWith("letters stand")) q.save += lift; } } // those of its own kind keep their distance from it
   return G.sort((a, b) => b.save - a.save);
 }
 
 export const LOOKED = 600;
-/** tablesOf({ tables, bits }) -> [{ spaced, joined }]: the reader's letters as handed over, one pair for each language */
-export function tablesOf({ tables, bits }) {
+/** tablesOf({ tables, bits, words }) -> [{ spaced, joined }]: the reader's letters as handed over, one pair for each language */
+export function tablesOf({ tables, bits, words = null }) {
   const by = new Map(); let at = 0;
   for (const t of tables) { const K = t.letters.length, L = { l: t.language, A: t.letters, id: new Map(t.letters.map((c, i) => [c, i])), K, b1: bits.subarray(at, at + K), b4: bits.subarray(at + K, at + t.size) }; at += t.size; if (!by.has(t.language)) by.set(t.language, {}); by.get(t.language)[t.spaces ? "spaced" : "joined"] = L; }
+  if (words) for (const [l, x] of by) x.words = words[l] ?? null;
   return [...by.values()].filter((x) => x.spaced && x.joined);
 }
 /** noiseBits(text) -> what the string costs as noise */

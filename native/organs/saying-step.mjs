@@ -141,7 +141,7 @@ async function signalStage(P, h, saying) {
     given = done.findLast((e) => e.body.tables) ?? done.find((e) => all.some((a) => a.id === e.body.ask && a.body.saying === saying)) ?? null;
     const answers = all.findLast((e) => e.kind === "step.stages" && e.body.part === "reader")?.body.stages.some((x) => x.answers?.["janus.to_letters"]); // a reader that does not say it answers this is not asked: nothing waits for ever
     if (!given && answers) { declare(P, h); P.weave(h, { cell: KINDS["janus.to_letters"], kind: "janus.to_letters", addr: `to_letters:${saying}`, of: [saying], body: { saying } }); return; }
-    if (given?.body.tables) know = S.tablesOf({ tables: given.body.tables, bits: zlib.gunzipSync(P.getBlob(h, given.body.bits)) }); }
+    if (given?.body.tables) know = S.tablesOf({ tables: given.body.tables, bits: zlib.gunzipSync(P.getBlob(h, given.body.bits)), words: given.body.words ? JSON.parse(zlib.gunzipSync(P.getBlob(h, given.body.words)).toString("utf8")) : null }); }
   const r = S.look(text, know); if (!words.language && !(r.guesses[0]?.save > 0)) return; // no word, and nothing in it either: a lone figure or mark is left to whoever reads those
   declare(P, h); P.weave(h, { cell: KINDS["janus.signal"], kind: "janus.signal", addr: `signal:${saying}`, of: [saying, w.id, ...(given ? [given.id] : [])], body: { saying, source: s.body.source, looked: r.looked, noise: r.noise, words: { language: words.language, save: +words.save.toFixed(1) }, letters: know?.length ?? 0, guesses: r.guesses.slice(0, 12) } });
 }

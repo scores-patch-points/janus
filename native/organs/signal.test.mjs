@@ -1,5 +1,5 @@
 import test from "node:test"; import assert from "node:assert/strict";
-import { look, noiseBits, patches, rng, shuffled, tablesOf, wordsSave } from "./signal.mjs";
+import { beyond, both, costWords, guesses, lexicon, look, noiseBits, patches, rng, shuffled, tablesOf, wordsSave } from "./signal.mjs";
 // a language made here, so that nothing is taken from outside: words of its own, drawn over and over, and its letters counted as the reader counts them
 const WORDS = ["mano", "tirel", "so", "velka", "duri", "nam", "ostre", "pilano", "ke", "surat", "belim", "gona", "fihe", "rusta", "lo"], AZ = [..." abcdefghijklmnopqrstuvwxyz"];
 const talk = (seed, n) => { const r = rng(seed), o = []; while (o.join(" ").length < n) o.push(WORDS[Math.floor(r() * WORDS.length)]); return o.join(" ").slice(0, n).trim(); };
@@ -31,4 +31,14 @@ test("a text that holds in places is found under a key and under swapped letters
 });
 test("two texts by turns, each shifted by its own step, are taken apart", () => {
   const a = talk(21, 110).replaceAll(" ", ""), b = talk(22, 110).replaceAll(" ", ""), x = shift(a, [5]), y = shift(b, [16]), n = Math.min(x.length, y.length), g = look(Array.from({ length: n }, (_, i) => x[i] + y[i]).join(""), know).guesses[0]; assert.match(g.what, /every 2 apart/); assert.ok(g.save > 50);
+});
+// the same language with its words handed in too, each with its count
+const MADE = { once: 0.02, words: Object.fromEntries(WORDS.map((w) => [w, 1000])) }, worded = tablesOf({ tables: T.map(({ bits, ...t }) => t), bits: Buffer.concat(T.map((t) => t.bits)), words: { made: MADE } });
+test("a reading is priced by the words it falls into, run together or apart, and letters that make no word are dearer", () => {
+  for (const L of [worded[0].joined, worded[0].spaced]) { const X = lexicon(L, MADE), t = L.id.has(" ") ? TEXT : TEXT.replaceAll(" ", ""), y = [...t].map((c) => L.id.get(c)), odd = shuffled(y, rng(2)); assert.ok(costWords(L, X, y) < 0.8 * t.length * 1.5); assert.ok(costWords(L, X, odd) > 2 * costWords(L, X, y)); assert.ok(both(L, X, y).bits <= costWords(L, X, y) + 1 + 1e-9); }
+});
+test("how far out a value stands is Student's tail, in bits", () => { assert.ok(Math.abs(beyond(2.131, 15) - Math.log2(1 / 0.025)) < 0.05); assert.equal(beyond(-1, 15), 0); assert.ok(beyond(8, 15) > beyond(5, 15)); });
+test("words help a short text through, and letters shuffled are no more a language for them", () => {
+  const p = shuffled([...az], rng(6)), t = talk(31, 90).replaceAll(" ", ""), s = [...t].map((c) => p[az.indexOf(c)]).join(""), of = (k) => guesses(s, k, rng(1)).find((g) => g.read && g.how.startsWith("letters stand")); assert.equal(of(worded).read, t); assert.ok(of(worded).save > of(know).save);
+  const g = look(shuffled([...s], rng(4)).join(""), worded).guesses.find((g) => g.kind === "language"); assert.ok(!g || g.save < 10);
 });
