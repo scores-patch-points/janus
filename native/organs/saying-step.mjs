@@ -142,10 +142,11 @@ async function signalStage(P, h, saying) {
     declare(P, h); P.weave(h, { cell: KINDS["janus.signal"], kind: "janus.signal", addr: `signal:${saying}`, of: [saying, w.id], body: { saying, source: s.body.source, words: { language: words.language, save: +words.save.toFixed(1) }, series: go, guesses: [] } }); return; }
   let know = null, given = null;
   if (words.language) { const sold = (typeof P.mode === "function" ? P.mode() : process.env.PHAROS_MODE) === "commercial", done = all.filter((e) => e.kind === "panini.letters" && !(sold && e.body.noncommercial?.length)); // in commercial mode, letters counted from what is non-commercial are as if never given
-    given = done.findLast((e) => e.body.tables) ?? done.find((e) => all.some((a) => a.id === e.body.ask && a.body.saying === saying)) ?? null;
+    const here = (e) => [e.body.bits, e.body.words].every((x) => !x || P.getBlob(h, x)); // what the reader made can be gone from where it was kept: it is asked for again, once, and made again
+    given = done.findLast((e) => e.body.tables && here(e)) ?? done.find((e) => all.some((a) => a.id === e.body.ask && a.body.saying === saying)) ?? null;
     const answers = all.findLast((e) => e.kind === "step.stages" && e.body.part === "reader")?.body.stages.some((x) => x.answers?.["janus.to_letters"]); // a reader that does not say it answers this is not asked: nothing waits for ever
     if (!given && answers) { declare(P, h); P.weave(h, { cell: KINDS["janus.to_letters"], kind: "janus.to_letters", addr: `to_letters:${saying}`, of: [saying], body: { saying } }); return; }
-    if (given?.body.tables) know = S.tablesOf({ tables: given.body.tables, bits: zlib.gunzipSync(P.getBlob(h, given.body.bits)), words: given.body.words ? JSON.parse(zlib.gunzipSync(P.getBlob(h, given.body.words)).toString("utf8")) : null }); }
+    if (given?.body.tables && here(given)) know = S.tablesOf({ tables: given.body.tables, bits: zlib.gunzipSync(P.getBlob(h, given.body.bits)), words: given.body.words ? JSON.parse(zlib.gunzipSync(P.getBlob(h, given.body.words)).toString("utf8")) : null }); }
   const r = S.look(text, know); if (!words.language && !(r.guesses[0]?.save > 0)) return; // no word, and nothing in it either: a lone figure or mark is left to whoever reads those
   declare(P, h); P.weave(h, { cell: KINDS["janus.signal"], kind: "janus.signal", addr: `signal:${saying}`, of: [saying, w.id, ...(given ? [given.id] : [])], body: { saying, source: s.body.source, looked: r.looked, noise: r.noise, seed: r.seed, words: { language: words.language, save: +words.save.toFixed(1) }, letters: know?.length ?? 0, guesses: r.guesses.slice(0, 12) } });
 }
@@ -162,11 +163,13 @@ export async function fold({ dir, stage, saying = null }) {
     const h = openJanus(dir, LOG), language = languageOf(P, h, saying), I = await instruments(language), D = sensesOff(P, h, language); tablesOff(P, h);
     if (D.refused) noteInstruments(P, h, language, [...I.gaps, D.refused]); // with no dictionary no sum is worked, and the reply carries why
     // the English side of the dictionary too: what an idiom of another language is translated by (clock.mjs)
-    const E = language === "eng" ? D : sensesOff(P, h, "eng"), known = D.known ? () => { D.known(); E.known?.(); } : null;
+    const E = language === "eng" ? D : sensesOff(P, h, "eng"), more = new Map([[language, D], ["eng", E]]), known = D.known ? () => { for (const X of more.values()) X.known?.(); } : null;
+    // a talk may be told in one language and asked about in another: that language's words are asked of the dictionary too (nameless.mjs)
+    const answersIn = (l) => { if (!more.has(l)) more.set(l, sensesOff(P, h, l)); return more.get(l).answers ?? null; };
     const run = stage === "answer" ? answer : (await import("./rivals.mjs")).reasonRivals;
-    try { await run(openJanus(dir, LOG), { P, saying, engines: I.engines, answers: D.answers ?? null, english: E.answers ?? null, known, cues: I.cues }); }
+    try { await run(openJanus(dir, LOG), { P, saying, engines: I.engines, answers: D.answers ?? null, english: E.answers ?? null, known, cues: I.cues, language, answersIn }); }
     catch (e) { if (!e?.pending) throw e; declare(P, h);
-      for (const [lang, X] of new Map([[language, D], ["eng", E]])) { const words = [...X.lacking].sort(), kinds = [...X.unkinded ?? []].sort(); if (!words.length && !kinds.length) continue;
+      for (const [lang, X] of more) { const words = [...X.lacking ?? []].sort(), kinds = [...X.unkinded ?? []].sort(); if (!words.length && !kinds.length) continue;
         P.weave(h, { cell: KINDS["janus.to_sense"], kind: "janus.to_sense", addr: `to_sense:${saying}:${createHash("sha256").update(JSON.stringify(kinds.length ? [lang, words, kinds] : [lang, words])).digest("hex").slice(0, 32)}`, of: [saying, X.record].filter(Boolean), body: { saying, record: X.record, language: lang, words, ...(kinds.length ? { kinds } : {}) } }); } }
     return;
   }

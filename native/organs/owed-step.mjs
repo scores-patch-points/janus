@@ -19,7 +19,7 @@
 // No word is in the entry: a doing and an asking word are named by their place. No list of words of any language is used.
 //   node native/organs/owed-step.mjs <logdir>   env: PHAROS_LIB
 // WHAT IS NOT KNOWN HERE (said on the entry): which empty place of a telling somebody expects to be filled (it needs counting; panini.owed is not in the saying's flow yet).
-import { existsSync, realpathSync } from "node:fs"; import path from "node:path"; import { fileURLToPath, pathToFileURL } from "node:url";
+import { known, waiting } from "./link-step.mjs"; import { existsSync, realpathSync } from "node:fs"; import path from "node:path"; import { fileURLToPath, pathToFileURL } from "node:url";
 export const WRITER = "janus", KIND = "janus.owed", CELL = "DEF·Ground", GAPS = Object.freeze(["expected_places_of_a_telling_unread", "whether_what_is_taken_is_there_unasked", "how_many_there_are_uncounted", "taken_without_a_mark_of_definiteness_unread"]);
 const feat = (x, n) => x?.feats?.find((f) => f.name === n)?.value ?? null;
 /** a feature that may hold several values at once ("Int,Rel": the German "wer" asks and relates) */
@@ -60,15 +60,23 @@ export function leftOpen({ records, intent, toHer }) {
 }
 /** where a saying stands: read off the saying's own entry */
 export const stageOf = (saying) => ({ asker: saying?.body?.who ?? null, to: "her", at: saying?.body?.clock?.at ?? null, zone: saying?.body?.clock?.zone ?? null, locale: saying?.body?.locale?.tag ?? null, earlier: saying?.body?.earlier === true });
+const heard = () => { const obs = new Map(), sayingOf = new Map(), intent = new Map(), toHer = new Map(), said = new Map(), due = new Set(), sayings = new Map(), readOf = new Map(), heldOf = new Map(); let last = null; return { obs, sayingOf, intent, toHer, said, due, take(e) {
+  if (e.kind === "instance.saying") { sayings.set(e.id, e); last = e; }
+  else if (e.kind === "panini.sentence_read") readOf.set(e.id, e.body.saying);
+  else if (e.kind === "held_text") { const of = (e.of ?? []).find((id) => readOf.has(id)); if (of) heldOf.set(e.id, readOf.get(of)); }
+  else if (e.kind === "observation" && e.by === "khora") { const saying = sayings.get(heldOf.get(e.body.held)) ?? last; // whose sentence it is, by what it rests on; the last saying before it only where it rests on none
+    if (!saying || e.body.source !== `asker:${saying.body.who}`) return; obs.set(e.id, e); sayingOf.set(e.id, saying); due.add(e.id); }
+  else if (e.kind === "intent" && e.by === "penelope") { intent.set(e.body.observation, e); if (obs.has(e.body.observation)) due.add(e.body.observation); }
+  else if (e.kind === "said_to_her") { toHer.set(e.body.observation, e); if (obs.has(e.body.observation)) due.add(e.body.observation); }
+  else if (e.by === WRITER && e.kind === KIND) said.set(e.addr, e); } }; };
+/** says it of each saying that something new was said about; the others are not gone through */
 export function sayOwed({ P, dir }) {
-  const h = P.open("reading", { dir, writer: WRITER }), all = P.entries(h), gone = P.takenBack(all), out = [];
+  const h = P.open("reading", { dir, writer: WRITER }), out = [];
   if (!P.hasKind(h, KIND)) P.weave(h, { cell: "DEF·Figure", kind: "kind", addr: `kind:${KIND}`, body: { name: KIND, cell: CELL } });
-  let saying = null;
-  for (const e of all) {
-    if (e.kind === "instance.saying") { saying = e; continue; }
-    if (e.kind !== "observation" || e.by !== "khora" || gone.has(e.id) || !saying || e.body.source !== `asker:${saying.body.who}`) continue;
-    const intent = all.findLast((x) => x.kind === "intent" && x.by === "penelope" && x.body.observation === e.id)?.body.intent ?? e.body.act?.replace("question", "asks") ?? null, toHer = all.findLast((x) => x.kind === "said_to_her" && x.body.observation === e.id)?.body.signs ?? null;
-    const stage = stageOf(saying), open = leftOpen({ records: e.body.records, intent, toHer }), body = { saying: saying.id, observation: e.id, source: e.body.source, stage, ...open, takes: open.takes.map((t) => (t.when === "Pres" && stage.at ? { ...t, as_of: stage.at } : t)), gaps: [...GAPS] }, addr = `owed:${e.id}`, prior = all.findLast((x) => x.addr === addr && x.by === WRITER);
+  const K = known(P, h, heard);
+  for (const id of waiting(K.due)) { const e = K.obs.get(id), saying = K.sayingOf.get(id);
+    const intent = K.intent.get(id)?.body.intent ?? e.body.act?.replace("question", "asks") ?? null, toHer = K.toHer.get(id)?.body.signs ?? null;
+    const stage = stageOf(saying), open = leftOpen({ records: e.body.records, intent, toHer }), body = { saying: saying.id, observation: e.id, source: e.body.source, stage, ...open, takes: open.takes.map((t) => (t.when === "Pres" && stage.at ? { ...t, as_of: stage.at } : t)), gaps: [...GAPS] }, addr = `owed:${e.id}`, prior = K.said.get(addr);
     if (prior && P.canonical(prior.body) === P.canonical(body)) continue;
     P.weave(h, { cell: CELL, kind: KIND, addr, body, of: prior ? [e.id, prior.id] : [e.id] }); out.push({ saying: saying.id, places: body.places.length, claims: body.claims.length, takes: body.takes.length });
   }

@@ -292,3 +292,9 @@ test("each of several said to be one thing or another is never heard as the firs
   const n = (key, lemma, upos) => ({ key, lemma, upos, feats: [] }), cc = (to, lemma) => ({ key: `c${to}`, lemma, upos: "CCONJ", feats: [], rel: "cc", attachedTo: to }), m = (word) => ({ nodes: [n("a", "Ann", "PROPN"), n("b", "Bob", "PROPN"), n("k", "knight", "NOUN"), n("v", "knave", "NOUN")], markers: [cc("b", "and"), cc("v", word)], arcs: [{ from: null, to: "k", rel: "root" }, { from: "k", to: "a", rel: "nsubj", karaka: "kartṛ" }, { from: "a", to: "b", rel: "conj", karaka: "kartṛ" }, { from: "k", to: "v", rel: "conj" }] }), cues = { coordinators: new Map([["and", ["conjunction"]], ["or", ["disjunction"]]]), connectives: new Map() };
   assert.equal(formOf(m("or"), { cues }).gap, "several_things_said_of_several"); assert.equal(formOf(m("and"), { cues }).form?.all?.length, 4);
 });
+
+test("the words that only make it a question say nothing to be accounted for, and no other word is let off", async () => {
+  const { whetherWords } = await import("./follows.mjs"), n = (key, lemma, upos, feats = []) => ({ key, lemma, upos, feats });
+  const m = { nodes: [n("n1", "est-ce que", "PART", [{ name: "PartType", value: "Int" }]), n("n2", "ce", "PART"), n("n3", "que", "PART"), n("n4", "Lena", "PROPN"), n("n5", "dormir", "VERB")], arcs: [{ from: "n5", to: "n1" }, { from: "n1", to: "n2" }, { from: "n1", to: "n3" }, { from: "n5", to: "n4" }, { from: null, to: "n5" }] };
+  assert.deepEqual([...whetherWords(m)].sort(), ["n1", "n2", "n3"]); assert.equal(whetherWords({ nodes: [n("n1", "ne", "PART")], arcs: [] }).size, 0);
+});
