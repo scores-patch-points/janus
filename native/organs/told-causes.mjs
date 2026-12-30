@@ -37,15 +37,27 @@ export function linksOfTold(told, cues) { return linksBy(told, cues, "cause"); }
 export function whereTheyDiffer({ meaning, told }) {
   const q = graph(meaning); if (!q.head) return null; const e = doing(q, q.head, () => false); if (!e.one || !q.kids(q.head).some((a) => a.karaka === "hetu" && String(feat(q.node.get(a.to), "PronType") ?? "").split(",").some((v) => v === "Int" || v === "Rel"))) return null;
   const subject = (g, k) => g.kids(k).find((a) => a.karaka === "kartṛ" || base(a.rel) === "nsubj")?.to ?? null, under = (g, k, s = new Set()) => { s.add(k); for (const a of g.kids(k)) if (!s.has(a.to)) under(g, a.to, s); return s; };
-  const all = told.filter((t) => t.main && t.asserted).map((t) => { const g = graph(t.meaning), s = subject(g, t.key); return { t, g, s, thing: s ? lo(t.words([...under(g, s)])) : null, neg: (t.all.get(t.key)?.polarity ?? "affirm") === "deny", verb: lo(g.node.get(t.key)?.lemma), one: s ? lo(g.node.get(s).lemma) : null }; });
-  const hit = all.filter((x) => x.verb === e.verb && x.one === e.one), yes = hit.filter((x) => !x.neg), no = hit.filter((x) => x.neg); if (!yes.length) return null; if (!no.length) return { gap: "no_case_without_it", with: yes.map((x) => x.t.id) };
+  // "Both had water": said of every one of those told of. The word is a total one (PronType=Tot) and either stands where the one it is said of would, or that place is empty and it hangs on the doing
+  const everyOne = (g, k, s) => { const tot = (n) => feat(n, "PronType") === "Tot", on = [...g.kids(k).map((a) => g.node.get(a.to)), ...g.marks(k)]; return s ? tot(g.node.get(s)) : on.some(tot); };
+  const all = told.filter((t) => t.main && t.asserted).map((t) => { const g = graph(t.meaning), s = subject(g, t.key); return { t, g, s, all: everyOne(g, t.key, s), thing: s ? lo(t.words([...under(g, s)])) : null, neg: (t.all.get(t.key)?.polarity ?? "affirm") === "deny", verb: lo(g.node.get(t.key)?.lemma), one: s ? lo(g.node.get(s).lemma) : null }; });
+  const hit = all.filter((x) => x.verb === e.verb && x.one === e.one), yes = hit.filter((x) => !x.neg), denied = hit.filter((x) => x.neg); if (!yes.length) return null;
+  // none was told of as spared: others of the same kind, of which something else was told and never this, are TAKEN for spared, and it is said that they were taken so ("the plants near the window grew")
+  const others = denied.length ? [] : all.filter((x) => x.one === e.one && x.thing && !yes.some((y) => y.thing === x.thing) && x.g.kids(x.s).length), no = denied.length ? denied : others; if (!no.length) return { gap: "no_case_without_it", with: yes.map((x) => x.t.id) };
   const traits = (cases) => { const out = new Map(), put = (w, id) => { const k = lo(w); if (w && !out.has(k)) out.set(k, { words: w, id }); };
     for (const x of cases) { for (const a of x.g.kids(x.s)) if (x.g.node.get(a.to).upos !== "PUNCT") put(x.t.words([...under(x.g, a.to)]), x.t.id); for (const a of x.g.kids(x.t.key)) if (["obl", "advcl"].includes(base(a.rel))) put(x.t.words([...under(x.g, a.to)]), x.t.id);
-      for (const y of all) if (y.thing === x.thing && !hit.includes(y)) { const drop = under(y.g, y.s); put(y.t.words([...under(y.g, y.t.key)].filter((k) => !drop.has(k))), y.t.id); } } return out; };
+      for (const y of all) if (((y.thing === x.thing && y.thing) || y.all) && !hit.includes(y) && !(others.includes(y) && !y.g.kids(y.t.key).some((a) => a.to !== y.s && y.g.node.get(a.to).upos !== "PUNCT"))) { const drop = y.s ? under(y.g, y.s) : new Set(y.g.kids(y.t.key).filter((a) => feat(y.g.node.get(a.to), "PronType") === "Tot").map((a) => a.to)); put(y.t.words([...under(y.g, y.t.key)].filter((k) => !drop.has(k))), y.t.id); } } return out; };
   const A = traits(yes), B = traits(no), only = (p, r) => [...p].filter(([k]) => !r.has(k)).map(([, v]) => v), a = only(A, B), b = only(B, A), rests = [...new Set([...yes, ...no].map((x) => x.t.id).concat([...a, ...b, ...A.values()].map((v) => v.id)))];
-  const same = [...A].filter(([k]) => B.has(k)).map(([, v]) => v.words); return a.length || b.length ? { differ: { with: a.map((v) => v.words), without: b.map((v) => v.words) }, same, rests } : { gap: "nothing_told_differs", same, rests };
+  const same = [...A].filter(([k]) => B.has(k)).map(([, v]) => v.words); return a.length || b.length ? { differ: { with: a.map((v) => v.words), without: b.map((v) => v.words) }, same, rests, ...(others.length ? { taken: others.map((x) => x.t.id) } : {}) } : { gap: "nothing_told_differs", same, rests };
 }
 
+/** testAsked(meaning, { answers }) → true when a saying asks HOW THE ASKER MIGHT TEST what was just spoken of ("How could I test that?"): an asking adverb, the asker the doer, a pointing word what it is done to, and a
+ *  doing that is testing. DECLARED: "test" and "truth" are typed in, as the giver's English: a doing is testing when it is "test", or a verb one of whose definitions holds one of the two as a word ("check", "verify", "prove"). */
+const TESTS = ["test", "truth"];
+export function testAsked(m, { answers = null } = {}) {
+  const g = m ? graph(m) : null, n = g?.node.get(g.head); if (!n || n.upos !== "VERB") return false; const at = g.kids(g.head).map((a) => ({ a, x: g.node.get(a.to) })), pron = (x, v) => x.upos === "PRON" && String(feat(x, "PronType") ?? "").split(",").includes(v);
+  if (!at.some(({ x }) => x.upos === "ADV" && String(feat(x, "PronType") ?? "").split(",").includes("Int")) || !at.some(({ a, x }) => base(a.rel) === "nsubj" && pron(x, "Prs") && feat(x, "Person") === "1") || !at.some(({ a, x }) => base(a.rel) === "obj" && (pron(x, "Dem") || (pron(x, "Prs") && feat(x, "Person") === "3")))) return false;
+  const v = lo(n.lemma); return TESTS.includes(v) || (answers?.get(v) ?? []).some((s) => s.pos === "verb" && (s.glosses ?? []).some((d) => lo(d).split(/[^\p{L}]+/u).some((w) => TESTS.includes(w)))); // regex-ok: a definition cut into its words, in any script
+}
 /** withoutTheCause({ meaning, denied, told, cues }) → null (not such a question) | { gap, rests } | { follows, rests } */
 export function withoutTheCause({ meaning, denied, told, cues }) {
   if (!meaning) return null;

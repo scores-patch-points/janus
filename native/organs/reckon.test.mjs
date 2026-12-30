@@ -96,3 +96,7 @@ test("a letter written for a sign is the sign only between two figures", async (
   const seg = (s) => reckon(s.split(" ").map((form, i) => ({ id: i + 1, form, lemma: form, upos: /\d/.test(form) ? "NUM" : "SYM", feats: [], karaka: null })), { engines: [M], answers: P, line: s.split(" ").map((form, i) => ({ id: i + 1, form, upos: "X" })) }); // regex-ok: a figure, in a test
   assert.equal((await seg("12 x 5")).value, "60"); assert.notEqual((await seg("x 5")).value, "5");
 });
+test("a sum in another language: its word is looked up there, the words of its definition in the giver's English", async () => {
+  const own = new Map([["prozent", [{ pos: "noun", glosses: ["percent"], of: [], tags: [] }]], ["mal", [{ pos: "adv", glosses: ["times indicating multiplication of two numbers"], of: [], tags: ["mathematics"] }]]]), say = (s) => reckon(rows(s), { engines: [M], answers: own, english: P });
+  assert.equal((await say("15/NUM Prozent/NOUN von/ADP 240/NUM")).value, "36"); assert.equal((await say("12/NUM mal/ADV 5/NUM")).value, "60");
+});

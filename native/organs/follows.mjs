@@ -64,7 +64,7 @@ import { reckon, valueOf } from "./reckon.mjs";
 import { currentClauses, isSupport, writeFollowsOn } from "./clauses.mjs";
 import { asksNow, idiom, written } from "./clock.mjs";
 import { openPlace, toldFrom, kindAsked, whereAsked } from "./open-place.mjs";
-import { withoutTheCause, whereTheyDiffer } from "./told-causes.mjs";
+import { withoutTheCause, whereTheyDiffer, testAsked } from "./told-causes.mjs";
 import { agree } from "./reasoning-library.js";
 import { worded } from "./aliases.mjs";
 import { kindPath } from "./told-kinds.mjs";
@@ -95,7 +95,7 @@ export function formOf(m, { cues = null, polarity = null } = {}) {
   // a clause with an asking word in it ("who", "what", "why") asks what fills a place; whether a claim follows is another question, and not this organ's
   // a clause with an asking word in it asks what fills a place. When the place is the one it is said of ("who is mortal?"), each one named is tried (follows);
   // any other place ("what did he take?", "why") is not this organ's yet
-  const asking = [...m.nodes, ...(m.markers ?? [])].filter((x) => feat(x, "PronType") === "Int"), headSubj = m.arcs.find((a) => a.from === head && (a.karaka === "kartṛ" || base(a.rel) === "nsubj"));
+  const asking = [...m.nodes, ...(m.markers ?? [])].filter((x) => asksBy(x)), headSubj = m.arcs.find((a) => a.from === head && (a.karaka === "kartṛ" || base(a.rel) === "nsubj"));
   if (whereAsked(m)) return { gap: "asks_what_fills_a_place" }; // "where is the money?": only what was told as a place answers it, and that is open-place.mjs's to lay
   const afterKind = kindAsked(m); // "what is a goat?" asks after the kind (open-place.mjs)
   // the asking word is itself what is said, by the copula, of a thing named ("what is Biscuit?" read with the asking word as head): the same question as "what is my name?"
@@ -146,7 +146,7 @@ export function formOf(m, { cues = null, polarity = null } = {}) {
     const deg = feat(node.get(k), "Degree"), thanArc = deg === "Cmp" ? out.find((a) => a !== s && !hung.includes(a) && ["PROPN", "NOUN", "PRON"].includes(node.get(a.to).upos)) : null;
     const order = thanArc ? { order: t + lo(node.get(k).lemma), than: nameOf(thanArc.to) } : deg === "Sup" ? { order: t + lo(node.get(k).lemma), most: true } : null;
     // an asking pronoun, or a relative one with no clause above it to hang from (the reader gives "who" either way), in the place of the one it is said of
-    if (sn.upos === "PRON" && (feat(sn, "PronType") === "Int" || (feat(sn, "PronType") === "Rel" && k === head))) body = { who: true, pred, deny, ...order, ...(nominal(k) && !order ? { ofOne: the(k) + bare, ...(afterKind === k ? { ofKind: bare } : {}) } : {}) };
+    if (sn.upos === "PRON" && (asksBy(sn) || (feat(sn, "PronType") === "Rel" && k === head))) body = { who: true, pred, deny, ...order, ...(nominal(k) && !order ? { ofOne: the(k) + bare, ...(afterKind === k ? { ofKind: bare } : {}) } : {}) };
     else if (sn.upos === "PRON" && feat(sn, "PronType") === "Rel") return { gap: "asks_what_fills_a_place" };
     else if (order && (sn.upos === "PROPN" || marks(s.to).some((x) => feat(x, "Definite") === "Def"))) body = { one: nameOf(s.to), pred, deny, ...order };
     else if (subjects.length > 1 || also.length) {
@@ -179,6 +179,13 @@ export function formOf(m, { cues = null, polarity = null } = {}) {
       if (cc === "disjunction" && !deny && !body.one) return { gap: "one_or_another_said_of_a_kind" };
       const parts = [saying(k, [s, ...hung, ...asRule, ...joined], t), ...joined.map((a) => term(a.to))].map((pr) => ({ ...body, pred: t + pr }));
       body = { [cc === "disjunction" && !deny ? "any" : "all"]: parts, joined: "said" };
+    }
+    // the same, said of several ("Ann and Bob are each a knight or a knave"): the second thing said is never dropped, or "or" is heard as its first half and the answer is a plain yes (2026-12-29). "And" of each is each of
+    // them both; "or" of each one apart is a shape the claims here cannot hold, and says so.
+    else if (joined.length && (body.any || body.all) && !body.order) {
+      const cc = [...marks(k), ...joined.flatMap((a) => marks(a.to))].filter((x) => base(x.rel) === "cc").map((x) => cues?.coordinators?.get(lo(x.lemma)) ?? []).find((x) => x.length === 1)?.[0];
+      if (cc !== "conjunction" || deny || !body.all) return { gap: "several_things_said_of_several" };
+      const first = term(k, [...subjects, ...hung, ...asRule, ...joined]); body = { all: body.all.flatMap((b) => [first, ...joined.map((a) => term(a.to))].map((pr) => ({ ...b, pred: t + pr }))), joined: "said" };
     }
     }
     if (t && !body.calc) body.time = t;
@@ -374,6 +381,8 @@ function byDefault(premises, asked) {
 function least(list, still) { let keep = [...list]; for (const p of list) { const without = keep.filter((x) => x !== p); if (still(without)) keep = without; } return keep; }
 export const show = (f) => (f.atom ? f.atom : f.bot ? "a contradiction" : f.not ? `not (${show(f.not)})` : f.and ? `(${show(f.and[0])}) and (${show(f.and[1])})` : f.or ? `(${show(f.or[0])}) or (${show(f.or[1])})` : `if (${show(f.imp[0])}) then (${show(f.imp[1])})`);
 
+/** a word that asks: its mark is Int, alone or beside another ("Int,Rel", as the trees of several languages write a word that may do either) */
+function asksBy(x) { return String(feat(x, "PronType") ?? "").split(",").includes("Int"); }
 /** quantityOf(meaning) → { pred, of: [names], thing, value | asked } | null — a clause that says, or asks, HOW MANY of a thing the one(s) it is said of have:
  *  the thing is what the clause acts on (karman, or the object), and its number is a numeral hung on it, or an asking word under it ("how many"). */
 export function quantityOf(m, { answers = null } = {}) {
@@ -381,7 +390,7 @@ export function quantityOf(m, { answers = null } = {}) {
   const out = (k) => m.arcs.filter((a) => a.from === k), s = out(head).find((a) => a.karaka === "kartṛ") ?? out(head).find((a) => base(a.rel) === "nsubj"), o = out(head).find((a) => a.karaka === "karman") ?? out(head).find((a) => base(a.rel) === "obj");
   if (!s || !o || s.to === o.to || node.get(o.to).upos !== "NOUN" || (m.markers ?? []).some((x) => x.attachedTo === head && feat(x, "Polarity") === "Neg") || out(head).some((a) => feat(node.get(a.to), "Polarity") === "Neg")) return null;
   const under = (x, acc = []) => { for (const a of out(x)) { acc.push(node.get(a.to)); under(a.to, acc); } return acc; }, below = under(o.to), num = out(o.to).map((a) => node.get(a.to)).filter((n) => n.upos === "NUM");
-  const asked = below.some((n) => feat(n, "PronType") === "Int") || (m.markers ?? []).some((x) => feat(x, "PronType") === "Int" && (x.attachedTo === o.to || below.some((n) => n.key === x.attachedTo)));
+  const asked = below.some((n) => asksBy(n)) || (m.markers ?? []).some((x) => asksBy(x) && (x.attachedTo === o.to || below.some((n) => n.key === x.attachedTo)));
   const of = [s.to, ...out(s.to).filter((a) => base(a.rel) === "conj").map((a) => a.to)].map((k) => lo(node.get(k).lemma)), rest = out(head).filter((a) => a !== s && a !== o);
   if (!asked && num.length !== 1) return null; if (below.some((n) => n.upos !== "NUM" && !asked) ) return null;
   const value = asked ? null : valueOf({ form: num[0].lemma }, { answers: answers ?? new Map() }); if (!asked && value == null) return null;
@@ -395,7 +404,7 @@ const rehung = (m) => { const node = new Map(m.nodes.map((n) => [n.key, n])), he
 const REMAIN = "remain";
 export function remainsAsked(m, { answers = null } = {}) {
   if (!answers) return null; const node = new Map(m.nodes.map((n) => [n.key, n])), head = m.nodes.find((n) => !m.arcs.some((a) => a.to === n.key && node.has(a.from)))?.key; if (!head) return null;
-  const out = m.arcs.filter((a) => a.from === head && node.get(a.to).upos !== "PUNCT"); if (out.length !== 1 || node.get(out[0].to).upos !== "NOUN") return null; const t = out[0].to, below = m.arcs.filter((a) => a.from === t).map((a) => a.to), asks = (x) => x && feat(x, "PronType") === "Int";
+  const out = m.arcs.filter((a) => a.from === head && node.get(a.to).upos !== "PUNCT"); if (out.length !== 1 || node.get(out[0].to).upos !== "NOUN") return null; const t = out[0].to, below = m.arcs.filter((a) => a.from === t).map((a) => a.to), asks = (x) => x && asksBy(x);
   if (!below.some((k) => asks(node.get(k)) || m.arcs.some((a) => a.from === k && asks(node.get(a.to)))) && !(m.markers ?? []).some((x) => asks(x) && (x.attachedTo === t || below.includes(x.attachedTo)))) return null;
   const n = node.get(head), said = [...new Set([lo(n.form ?? n.lemma), lo(n.lemma)])], is = (w) => w === REMAIN || (answers.get(w) ?? []).some((s) => (s.of ?? []).map(lo).includes(REMAIN));
   const tells = said.some((w) => (answers.get(w) ?? []).some((s) => (s.glosses ?? []).slice(-1).some((g) => lo(g).split(/[;,.(:]/u).some((c) => { const p = c.split(/[^\p{L}]+/u).filter(Boolean); return p.length && is(p.at(-1)) && p.slice(0, -1).every((x) => (answers.get(x) ?? []).some((y) => y.pos === "particle")); })))); // regex-ok: cuts a definition at its marks of punctuation and into words, in any script
@@ -468,7 +477,7 @@ export async function answer(h, { P, engines = [], answers = null, english = nul
     const computed = [], sums = (g, c, acc = []) => { if (g.when) { sums(g.when, c, acc); sums(g.then, c, acc); } else if (g.calc) acc.push({ g, c }); return acc; };
     for (const { g, c } of premises.flatMap((p) => sums(p.form, byId.get(p.id)))) { if (computed.some((x) => x.form.fact === g.pred)) continue;
       const r0 = byId.get(c.body.observation)?.body.records?.[c.body.record], keys = new Set(g.calc), rows = r0 ? rowsOf(r0).filter((x) => (keys.has(x.key) || keys.has(x.at)) && feat(x, "Polarity") !== "Neg") : [];
-      let w = { gap: "no_engine_handed_in" }; if (engines.length && answers) { try { w = await reckon(rows, { engines, answers, whether: true }); known?.(); } catch (e) { if (e?.pending) throw e; w = { gap: "reckoning_failed", why: String(e?.message ?? e).slice(0, 160) }; } }
+      let w = { gap: "no_engine_handed_in" }; if (engines.length && answers) { try { w = await reckon(rows, { engines, answers, english, whether: true }); known?.(); } catch (e) { if (e?.pending) throw e; w = { gap: "reckoning_failed", why: String(e?.message ?? e).slice(0, 160) }; } }
       if (w.gap) unread.push({ clause: c.id, gap: "sum_not_worked", sum: w.gap, word: w.word }); else computed.push({ id: `computed:${computed.length}`, form: { fact: g.pred, holds: w.value === "true" }, of: c.id, expression: w.expression, value: w.value, by: w.engine }); }
     premises.push(...computed);
     return { premises, unread, toldWhom, computed, heard: said.map((c) => c.id) }; })()); return toldMemo.get(source); };
@@ -509,7 +518,7 @@ export async function answer(h, { P, engines = [], answers = null, english = nul
     // "Juniper is a goat." with Pip never looked at. DECLARED: words are the doing's and the beings' (the meaning's nodes, the asking word aside), matched by
     // dictionary form; an unread telling that shares no word with the question holds nothing.
     const held = (used, defined = []) => {
-      const asked = (qm.meaning?.nodes ?? []).filter((n) => n.upos !== "PUNCT" && !["Int", "Rel"].includes(feat(n, "PronType")));
+      const asked = (qm.meaning?.nodes ?? []).filter((n) => n.upos !== "PUNCT" && !asksBy(n) && feat(n, "PronType") !== "Rel");
       const surface = (c) => byId.get(c.body.observation)?.body.records?.[c.body.record]?.surface, lines = (sf) => (sf?.lines ?? []).map((l) => l.split("\t"));
       const own = new Map(lines(rec?.surface).map((x) => [Number(x[0]), x[1]])), written = new Map(Object.entries(rec?.surface?.keyOfId ?? {}).map(([id, key]) => [key, own.get(Number(id))]));
       const gaps = [];
@@ -529,7 +538,9 @@ export async function answer(h, { P, engines = [], answers = null, english = nul
       return { wrote: P.weave(h, { cell: KINDS.inference, kind: "inference", addr: addr(polarity), of: [q.id, ...r.used, ...r.rests], body: { ...body, ...(r.verdict === "filled" ? { method: "search", fillers: r.fillers, tried: [] } : r.verdict === "count" ? { method: "quantity", thing: r.thing, value: r.value, expression: r.value, each: [], reading: null } : { method: "deduction", proof: null }) } }) }; };
     const none = (why0) => { let why = why0; if (why.verdict !== "clash" && !(why.gaps ?? []).some((g) => g.gap === "a_count_may_have_changed")) { const x = laid(); if (x.wrote) { wrote.push(x.wrote); return; } why = { ...why, ...x }; } const mine = clauses.filter((c) => c.body.source === q.body.source && c.body.asserted && (c.body.relation === "root" || c.body.relation === "ccomp")), headOf = (m) => m?.arcs?.find((a) => a.from == null)?.to, denied = (c) => (k) => clauses.some((x) => x.body.observation === c.body.observation && x.body.record === c.body.record && headOf(x.body.meaning) === k && x.body.polarity === "deny"), cf = why.verdict === "clash" ? null : withoutTheCause({ meaning: qm.meaning, denied: denied(q), told: mine.map((c) => ({ id: c.id, meaning: meant(c).meaning, denied: denied(c) })), cues }); if (cf?.follows !== undefined) { const polarity = cf.follows ? "affirm" : "deny", used = cf.rests.map((id) => byId.get(id)).filter(Boolean); wrote.push(P.weave(h, { cell: KINDS.inference, kind: "inference", addr: addr(polarity), of: [q.id, ...new Set(cf.rests)], body: { key: q.body.key, polarity, supports: [{ premises: used.map((c) => ({ key: c.body.key, polarity: c.body.polarity })) }], asked: q.id, source: q.body.source, method: "counterfactual", row: "X2", by: "janus told-causes.mjs (causal-model.js: abduction, action, prediction on the told cause)", rests: cf.rests, unread: [] } })); return; } if (cf) why = { ...why, verdict: "open", gaps: [{ gap: cf.gap }], because: cf.rests }; if (why.verdict === "open" && !(why.gaps ?? []).length) { const hold = held(null); if (hold.length) why = { ...why, gaps: hold }; }
       // WHY, AND NO REASON WAS TOLD: where the ones it happened to differ, in what was told, from the ones it did not. No answer: a thing to test, and it is written as one
-      if (["open", "unread"].includes(why.verdict)) { const w = whereTheyDiffer({ meaning: qm.meaning, told: toldFrom(clauses.filter((c) => c.body.source === q.body.source && (c.body.act ?? "statement") === "statement"), byId) }); if (w) { const { gap = "no_reason_told", ...rest } = w; why = { ...why, verdict: "open", gaps: [{ gap }], why: rest }; } }
+      if (["open", "unread"].includes(why.verdict)) { const w = whereTheyDiffer({ meaning: qm.meaning, told: toldFrom(clauses.filter((c) => c.body.source === q.body.source && (c.body.act ?? "statement") === "statement"), byId) }); if (w) { const { gap = "no_reason_told", ...rest } = w; why = { ...why, verdict: "open", gaps: [{ gap }], why: rest }; }
+        // how to test it, asked next: the last thing this asker was left without a reason for, and what was told to differ
+        else if (testAsked(qm.meaning, { answers })) { known?.(); const last = P.entries(h).findLast((e) => e.kind === "unanswered" && e.body.source === q.body.source && e.body.why); if (last) why = { ...why, verdict: "open", gaps: [{ gap: "how_to_test_it" }], why: { ...last.body.why, how: true, about: last.id } }; } }
       wrote.push(P.weave(h, { cell: KINDS.unanswered, kind: "unanswered", addr: `unanswered:${q.id}`, of: [q.id, ...new Set(whom.map((x) => x.entry))], body: { asked: q.id, source: q.body.source, key: q.body.key, ...(whom.length ? { whom } : {}), ...(about ? { about } : {}), ...why } })); };
     // WHAT TIME IS ASKED NOW is answered from when the saying was heard, before anything told is reasoned from. With no dictionary nothing is read of the words (hyperlexicon.mjs rule).
     const heard = q.body.act === "question" && answers ? clockOf(obs) : null;
@@ -540,8 +551,8 @@ export async function answer(h, { P, engines = [], answers = null, english = nul
     if (qm.open.length) { none({ verdict: "open", gaps: qm.open.map((x) => ({ gap: "whom_is_open", word: `${x.word}: ${x.possible.join(", ")}` })), heard: 0 }); continue; }
     // Q1: a sum that was said
     let sum = { gap: "no_engine_handed_in" };
-    const whether = (q.body.act ?? "") === "question" && ![...rec?.meaning.nodes ?? [], ...rec?.meaning.markers ?? []].some((x) => feat(x, "PronType") === "Int");
-    if (engines.length && answers && rec) { try { sum = await reckon(rowsOf(rec), { engines, answers, whether, line: (rec.surface?.lines ?? []).map((l) => l.split("\t")).map((c) => ({ id: Number(c[0]), form: c[1], upos: c[3] })) }); known?.(); } catch (e) { if (e?.pending) throw e; sum = { gap: "reckoning_failed", why: String(e?.message ?? e).slice(0, 160) }; } }
+    const whether = (q.body.act ?? "") === "question" && ![...rec?.meaning.nodes ?? [], ...rec?.meaning.markers ?? []].some((x) => asksBy(x));
+    if (engines.length && answers && rec) { try { sum = await reckon(rowsOf(rec), { engines, answers, english, whether, line: (rec.surface?.lines ?? []).map((l) => l.split("\t")).map((c) => ({ id: Number(c[0]), form: c[1], upos: c[3] })) }); known?.(); } catch (e) { if (e?.pending) throw e; sum = { gap: "reckoning_failed", why: String(e?.message ?? e).slice(0, 160) }; } }
     if (!sum.gap) { wrote.push(P.weave(h, { cell: KINDS.inference, kind: "inference", addr: addr("affirm"), of: [q.id], body: { key: q.body.key, polarity: "affirm", supports: [{ premises: [] }], asked: q.id, source: q.body.source, method: "computation", row: "Q1", by: sum.engine, expression: sum.expression, value: sum.value, givers: sum.givers, worked: sum.worked, tried: sum.tried } })); continue; }
     // X2, Q2: a claim that is asked, from what the asker said
     // a sum was said but not worked (a word no engine reads, a reach both ways): that is the answer; the numbers are not then reasoned about as beings

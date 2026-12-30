@@ -40,7 +40,10 @@ const reportOf = (cues) => { if (!cues?.attitudes) return null; const s = new Se
 const made = new Map();
 async function instruments(language) {
   if (made.has(language)) return made.get(language);
-  const gaps = [], cuesAt = own("data", `reasoning-cues-${language}.json`), received = fs.existsSync(cuesAt) ? cueTable(JSON.parse(fs.readFileSync(cuesAt, "utf8"))) : null;
+  const gaps = [], cuesAt = own("data", `reasoning-cues-${language}.json`), defined = own("data", "reasoning-cues-by-definition.json"), read = fs.existsSync(cuesAt) ? JSON.parse(fs.readFileSync(cuesAt, "utf8")) : null;
+  // every other language by the dictionary's own definitions of its words (made by Panini's scripts/build-cues-by-definition.mjs): derived, and said to be
+  const byDefinition = !read && fs.existsSync(defined) ? JSON.parse(fs.readFileSync(defined, "utf8")).languages[language] ?? null : null, received = cueTable(read ?? (byDefinition ? { schema: "ReasoningCues@1", language, standing: "derived", ...byDefinition } : null));
+  if (byDefinition) gaps.push(`what a connective can mean in ${language} is read off the dictionary's definitions, not received: a word it gives more than one sense is left unread`);
   // A LANGUAGE WITH NO RECEIVED TABLE: what its connectives can mean is DERIVED from the dictionary's translation links by cue-transfer.mjs (seeded, so the same store gives the
   // same table), from the function words of that language's grammar file. Kept where JANUS_KEEP names, by the store's head; never the English table applied to it.
   const derive = async () => {

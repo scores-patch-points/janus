@@ -47,7 +47,7 @@ export function functionsOf(docs) {
  *  a definition that merely mentions one ("the second half of a divided beat") names nothing. */
 export function operationOf({ form, lemma }, { fns, answers, arith: cats = null }) {
   // an engine function counts only when the dictionary itself has its name as a verb of arithmetic: "fix" and "sign" are engine functions and ordinary words
-  const arith = (w) => { const f = fns.get(lo(w)); return f && (!cats || cats.has(f.category)) && (answers.get(lo(w)) ?? []).some((s) => s.pos === "verb" && (s.tags ?? []).some((t) => MATH_TAGS.has(t))) ? f : null; };
+  const arith = (w) => { const f = fns.get(lo(w)); return f && (!cats || cats.has(f.category)) && ((answers.meant ?? answers.get.bind(answers))(lo(w)) ?? []).some((s) => s.pos === "verb" && (s.tags ?? []).some((t) => MATH_TAGS.has(t))) ? f : null; };
   for (const w of new Set([lo(form), lo(lemma)])) if (arith(w)) return { fn: arith(w), by: "the engine's own name for it" };
   const ss = [...new Set([lo(form), lo(lemma)])].flatMap((w) => answers.get(w) ?? []);
   for (const s of ss) for (const o of s.of ?? []) if (arith(o)) return { fn: arith(o), by: `the dictionary: a form of "${o}"` };
@@ -59,6 +59,8 @@ export function operationOf({ form, lemma }, { fns, answers, arith: cats = null 
     if (s.pos === "verb" && w.length > 1 && (answers.get(w[0]) ?? []).some((x) => x.pos === "particle")) w = w.slice(1);
     const f = w.length && w.length <= 2 ? base(w[0]) : null; if (!f || (w[1] && !(answers.get(w[1]) ?? []).some((x) => x.pos === "prep"))) continue;
     got.set(f.name, { fn: f, by: `the dictionary: "${g}"` }); }
+  // a word of another language that the dictionary labels as mathematics and defines by an English word that itself names an operation ("mal": "times")
+  if (!got.size && answers.meant) for (const s of ss.filter((x) => (x.tags ?? []).some((t) => MATH_TAGS.has(t)))) { const w = words(s.glosses?.[0] ?? "")[0], o = w ? operationOf({ form: w, lemma: w }, { fns, answers: { get: answers.meant }, arith: cats }) : null; if (o?.fn) got.set(o.fn.name, { fn: o.fn, by: `the dictionary: "${s.glosses[0]}"` }); }
   return got.size === 1 ? [...got.values()][0] : got.size > 1 ? { several: [...got.keys()] } : null;
 }
 const mathy = (w, answers) => (answers.get(lo(w)) ?? []).some((s) => (s.tags ?? []).some((t) => MATH_TAGS.has(t)));
@@ -94,11 +96,12 @@ export function valueOf(r, { answers }) {
 /** portionOf(word, { answers }) → { per, by } | null — a word said after a number that makes it so many FOR EVERY so many: its definition is a relation word and one number, and nothing else but words of a
  *  closed class ("For every hundred"); or its definition is one word that is defined so ("Prozent": "percent"). A word that names a set ("dozen": "a set of twelve") does not open with a relation word. */
 export function portionOf({ form, lemma }, { answers }, seen = new Set()) {
+  const meant = { get: (w) => (answers.meant ?? answers.get.bind(answers))(w) }, from = seen.size ? meant : answers; // the word itself is the asker's; every word of a definition is the giver's
   for (const w0 of new Set([lo(form), lo(lemma)])) { if (!w0 || seen.has(w0)) continue; seen.add(w0);
-    for (const x of answers.get(w0) ?? []) { const g = x.glosses?.[0]; if (!g) continue; const w = words(g.split(/[;,.(:]/u)[0]); // regex-ok: the first clause of a definition, cut at its first mark of punctuation
+    for (const x of from.get(w0) ?? []) { const g = x.glosses?.[0]; if (!g) continue; const w = words(g.split(/[;,.(:]/u)[0]); // regex-ok: the first clause of a definition, cut at its first mark of punctuation
       if (w.length === 1 && seen.size < 3) { const p = portionOf({ form: w[0], lemma: w[0] }, { answers }, seen); if (p) return p; continue; }
-      if (w.length < 2 || w.length > 4 || !(answers.get(w[0]) ?? []).some((y) => y.pos === "prep")) continue;
-      const n = w.slice(1).map((y) => valueOf({ form: y }, { answers })), at = n.filter((v) => v != null); if (at.length !== 1 || !w.slice(1).every((y, i) => n[i] != null || (answers.get(y) ?? []).some((z) => CLOSED.has(z.pos)))) continue;
+      if (w.length < 2 || w.length > 4 || !(meant.get(w[0]) ?? []).some((y) => y.pos === "prep")) continue;
+      const n = w.slice(1).map((y) => valueOf({ form: y }, { answers: meant })), at = n.filter((v) => v != null); if (at.length !== 1 || !w.slice(1).every((y, i) => n[i] != null || (meant.get(y) ?? []).some((z) => CLOSED.has(z.pos)))) continue;
       return { per: at[0], by: `the dictionary: "${g}"` }; } }
   return null;
 }
@@ -131,7 +134,7 @@ function readWith(rows, E, { answers, whether, described, helpers = [] }) {
   const number = (t) => { if (toks.at(-1)?.portion && times) toks.push({ among: [{ name: times.name, arity: 2, infix: times.infix }] }); toks.push(t); };
   for (let i = 0; i < rows.length; i++) { const r = rows[i];
     // an asking word asks for the value and names no operation, nor does the word of quantity that stands right after it ("how much is")
-    if (feat(r, "PronType") === "Int" && rows.some((x) => x.upos === "NUM" || x.written)) { if (rows[i + 1] && ["ADJ", "ADV", "DET"].includes(rows[i + 1].upos)) i++; continue; }
+    if (String(feat(r, "PronType") ?? "").split(",").includes("Int") && rows.some((x) => x.upos === "NUM" || x.written)) { if (rows[i + 1] && ["ADJ", "ADV", "DET"].includes(rows[i + 1].upos)) i++; continue; }
     let n = 0; while (rows[i + n] && OPEN.has(rows[i + n].upos) && rows[i + n].upos !== "NUM") n++;
     let two = null; for (; n >= 2 && !two; n--) two = phraseOf(rows.slice(i, i + n).map((x) => x.form), { fns, arith: E.arith, answers }); n++;
     if (two && two.fns.every((f) => !f.infix)) { const said = rows.slice(i, i + n).map((x) => x.form).join(" "); toks.push({ among: two.fns }); givers.push({ word: said, names: two.fns.map((f) => f.name).join(" or "), by: two.by }); i += n - 1; continue; }
@@ -162,7 +165,9 @@ function readWith(rows, E, { answers, whether, described, helpers = [] }) {
 }
 
 /** reckon(rows, { engines, answers, whether }) → { expression, value, givers, engine, worked, tried } | { gap, tried }. rows: [{ id, form, lemma, upos, feats, karaka }] in said order; line: what was written, every mark in it, [{ id, form, upos }]. */
-export async function reckon(rows, { engines, answers, whether = false, line = null }) {
+export async function reckon(rows, { engines, answers: own, english = null, whether = false, line = null }) {
+  // a definition is written in the giver's English whatever language the word is of ("Prozent": "percent"), so the words of a definition are looked up there (`meant`)
+  const answers = !own || !english ? own : { get: (w) => own.get(w), meant: (w) => english.get(w) ?? own.get(w) };
   const sum = line && notationIn(line, engines.find((E) => E.written), { answers });
   if (sum) { rows = [...rows.filter((r) => !sum.ids.has(r.id)), { id: sum.at, form: sum.text, lemma: sum.text, upos: "NUM", feats: [], written: true }].sort((a, b) => a.id - b.id); if (sum.alone) { whether = false; rows = rows.filter((r) => r.written); } }
   // first by what settles a word outright (a dictionary definition that IS the operation, the engine's own name); an engine's descriptions are asked only

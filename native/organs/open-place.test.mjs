@@ -244,3 +244,17 @@ test("where, in the reader's two other shapes, and with a case word it has no sl
   6 puente puente NOUN Number=Sing 0 root ${role}`, { 6: {} }]);
   assert.equal(ask(cop, told("adhikaraṇa")).fillers[0].words, "bajo el puente"); const r = ask(cop, told("")); assert.equal(r.verdict, "filled"); assert.equal(r.unsorted, true);
 });
+test("where, in a language that leaves being unsaid: the thing told with its place hung on it", () => {
+  const told = talk([`1 Деньги деньги NOUN Case=Nom 0 root
+  2 под под ADP _ 3 case
+  3 мостом мост NOUN Case=Ins 1 nmod adhikaraṇa`, { 1: {} }]), q = `1 Где где ADV PronType=Int,Rel 2 advmod adhikaraṇa
+  2 деньги деньги NOUN Case=Nom 0 root`;
+  assert.equal(ask(q, told).fillers[0].words, "под мостом"); assert.equal(ask(q.replaceAll("деньги", "ключ"), told).verdict, "open");
+});
+test("told of one or another, it is told of neither by itself; asked of both together it is", () => {
+  const cues = { giver: "received", connectives: new Map(), coordinators: new Map([["or", ["disjunction"]], ["oder", ["disjunction"]], ["and", ["conjunction"]]]) }, each = (a, or, b, n = "knight", m = "knave") => `1 Ann Ann PROPN _ 5 nsubj kartṛ\n  2 ${a} ${a} CCONJ _ 3 cc\n  3 Bob Bob PROPN _ 1 conj kartṛ\n  4 are be AUX Mood=Ind|VerbForm=Fin 5 cop\n  5 ${n} ${n} NOUN Number=Sing 0 root\n  6 ${or} ${or} CCONJ _ 7 cc\n  7 ${m} ${m} NOUN Number=Sing 5 conj`,
+    q = "1 Is be AUX Mood=Ind|VerbForm=Fin 3 cop\n  2 Ann Ann PROPN _ 3 nsubj kartṛ\n  3 knight knight NOUN Number=Sing 0 root";
+  for (const or of ["or", "oder"]) assert.equal(ask(q, talk([each("and", or), { 5: {} }]), { cues }).gap, "one_or_another", or);
+  const took = (s) => `1 Ann Ann PROPN _ ${s ? 4 : 2} nsubj kartṛ\n  ${s ? `2 ${s} ${s} CCONJ _ 3 cc\n  3 Bob Bob PROPN _ 1 conj kartṛ\n  4 slept sleep VERB Mood=Ind|VerbForm=Fin 0 root` : "2 slept sleep VERB Mood=Ind|VerbForm=Fin 0 root"}`;
+  assert.equal(ask(took(null), talk([took("or"), { 4: {} }]), { cues }).gap, "one_or_another"); assert.equal(ask(took(null), talk([took("and"), { 4: {} }]), { cues }).verdict, "follows"); assert.equal(ask(took("or"), talk([took("or"), { 4: {} }]), { cues }).verdict, "follows");
+});

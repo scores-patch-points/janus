@@ -125,8 +125,12 @@ export function clausesOf(m, language, { report = null, act = "statement" } = {}
     // something, where "may" alone states nothing. "may not" is left as it was: the denial may be inside the hedge ("it may not rain") and nothing here tells which.
     const deniedThroughArgument = out(pred).some((a) => CORE_ARGUMENT.has(kind(a.rel)) && (negative(node.get(a.to)) || negativeDet(a.to)));
     const stated = helper?.hedge === false || (helper?.hedge === true && deniedThroughArgument);
-    const finite = (!!carrier && feat(carrier, "Mood") === "Ind") || assumed || stated;
+    // A LANGUAGE THAT LEAVES BEING UNSAID ("Деньги под мостом"): a thing in the case of what something is said of, and the one place it is at, hung on it, with no doing and no helper anywhere. Said by itself it
+    // tells where the thing is. A language that writes no case on its nouns (English "the money under the bridge") gives no such sign, and there it stays a thing named.
+    const resting = head.upos === "NOUN" && feat(head, "Case") === "Nom" && !helpers.length && out(pred).filter((a) => node.get(a.to).upos !== "PUNCT").length === 1 && out(pred).some((a) => a.panini === "adhikaraṇa" && kind(a.rel) === "nmod") && !nodes.some((n) => ["VERB", "AUX"].includes(n.upos));
+    const finite = (!!carrier && feat(carrier, "Mood") === "Ind") || assumed || stated || resting;
     if (!isAssertive) gaps.push({ gap: "embedded", relation, ...(helper?.hedge === true ? { helper: bare, hedge: true } : {}) }); /* "all agree that they may be held": what stands inside is hedged too, and says so */
+    else if (resting) gaps.push({ gap: "assertion_assumed", language, unsaid: "being" });
     else if (assumed) gaps.push({ gap: "assertion_assumed", language });
     else if (stated) gaps.push({ gap: "assertion_assumed", language, helper: bare });
     else if (!finite) {

@@ -130,8 +130,12 @@ export function openPlace({ meaning, polarity, told, whomAt = () => null, cues =
   const sharedSubject = (x) => { const a = x.g.up.get(x.k); if (!a || base(a.rel) !== "conj") return null; const p = a.from, s = x.g.kids(p).find((b) => base(b.rel) === "nsubj"), fin = (k) => [x.g.node.get(k), ...x.g.marks(k).filter((y) => ["aux", "cop"].includes(base(y.rel)))]; if (!s) return x.g.up.get(p) && base(x.g.up.get(p).rel) === "conj" ? sharedSubject({ ...x, k: p }) : null;
     if (s.rel === "nsubj:pass" || x.g.marks(x.k).some((y) => y.rel === "aux:pass")) return null; for (const f of ["Person", "Number"]) { const u = fin(p).map((y) => feat(y, f)).find(Boolean), v = fin(x.k).map((y) => feat(y, f)).find(Boolean); if (u && v && u !== v) return null; } return { a: s, k: s.to, shared: true }; };
   const parts = (x) => x.g.kids(x.k).filter((a) => base(a.rel) === "compound").map((a) => lo(x.g.node.get(a.to).lemma)).sort();
+  /** ONE THING OR ANOTHER ("a knight or a knave", "Ann or Bob took it"): what a thing is joined to by a word the cue table reads as "or", whichever of them the reader hung the other on. What was told of the two together was told of
+   *  neither by itself, so it answers a question about both and never one about the first (found 2026-12-29: "Is Ann a knight?" got a plain yes) */
+  const orElse = (x) => { const up = x.g.up.get(x.k), top = up && base(up.rel) === "conj" ? up.from : x.k, all = [top, ...x.g.kids(top).filter((a) => base(a.rel) === "conj").map((a) => a.to)];
+    return all.length > 1 && all.some((k) => x.g.marks(k).some((m) => base(m.rel) === "cc" && cues?.coordinators?.get(lo(m.lemma))?.includes("disjunction"))) ? all.map((k) => lo(x.g.node.get(k).lemma)).sort() : []; };
   const lay = (q, t) => {
-    const n = one(q), m = one(t); if (lo(n.lemma) !== lo(m.lemma)) return { miss: "another_doing" }; if (!same(parts(q), parts(t))) return { miss: "another_doing" };
+    const n = one(q), m = one(t); if (lo(n.lemma) !== lo(m.lemma)) return { miss: "another_doing" }; if (!same(parts(q), parts(t))) return { miss: "another_doing" }; if (!same(orElse(q), orElse(t))) return { miss: "one_or_another", near: 1 };
     if (whenOf(q.g.m, q.k) !== whenOf(t.g.m, t.k)) return { miss: "another_time" }; if (!same(moods(q.g, q.k, cues, support), moods(t.g, t.k, cues, support))) return { miss: "another_mood" };
     const across = stranded && !q.t && q.k === Q.head, qs = placesOf(q).filter((p) => !across || (p.k !== stranded.k && p.k !== atNode)), ts = placesOf(t), used = new Set(), on = [], binds = [], own = []; let miss = null, whom = null;
     for (const p of [...qs].sort((a, b) => Number(path.has(a.k)) - Number(path.has(b.k)))) { let hit = null;
@@ -155,6 +159,7 @@ export function openPlace({ meaning, polarity, told, whomAt = () => null, cues =
     if (path.has(p.k)) return isDoing(q.g, p.a) ? layIn(x, y) : bindIn(x, y, p.a, r.a);
     if (isDoing(q.g, p.a)) return layIn(x, y);
     if (!NOMINAL.has(one(x).upos)) return lo(one(x).lemma) === lo(one(y).lemma) && !x.g.kids(x.k).length && !y.g.kids(y.k).length ? { on: [] } : null; // an adverb is itself or it is another
+    if (!same(orElse(x), orElse(y))) return { miss: "one_or_another" };
     const on = isOne(x, y); if (on) return oneOfTwo(x, y) ? { miss: "one_of_two" } : { on };
     const e = [x, y].map((z) => [z, one(z)]).find(([z, n]) => n.upos === "PRON" && feat(n, "Person") !== "1" && !stands(z)); return e ? { miss: "whom_is_open", rivals: belief(e[0], e[0].k)?.body.possible?.map((c) => c.word) ?? [] } : { miss: "not_shown_to_be_one" }; };
   const layIn = (x, y) => { const c = (z) => [...z.g.marks(z.k), ...z.g.kids(z.k).filter((a) => !z.g.kids(a.to).length).map((a) => z.g.node.get(a.to))].filter((w) => feat(w, "Polarity") === "Neg").length % 2; if (c(x) !== c(y)) return { miss: "denied_in_one" }; const r = lay(x, y); return r.miss ? { miss: r.miss } : { on: r.on, bind: r.binds[0] }; };
@@ -187,11 +192,13 @@ export function openPlace({ meaning, polarity, told, whomAt = () => null, cues =
   // only where none with the slot was told, and says so (`unsorted`): the words are the teller's own. Of two such tellings the later does not win here: things move, and which holds now was not said.
   if (where) {
     const x = { g: Q, k: where.of, t: null }, got = [];
-    for (const f of found) { if (f.how !== "plain" || (f.t.all.get(f.k)?.polarity ?? "affirm") !== polarity) continue; const g = f.t.g, n = g.node.get(f.k), s = g.kids(f.k).find((a) => base(a.rel) === "nsubj"); if (!s || !NOMINAL.has(n.upos) || whenOf(meaning, where.at) !== whenOf(f.t.meaning, f.k)) continue;
-      const role = f.t.meaning.arcs.find((a) => a.to === f.k)?.karaka ?? null, sorted = role === where.role; if (!sorted && (role || !cased(g, f.k).length)) continue;
+    // a language may leave being unsaid: "Деньги под мостом" is a thing with its place hung on it, and says no doing (`bare`)
+    for (const f of found) { if (f.how !== "plain" || (f.t.all.get(f.k)?.polarity ?? "affirm") !== polarity) continue; const g = f.t.g, own = g.kids(f.k).find((a) => base(a.rel) === "nsubj"), bare = own ? null : NOMINAL.has(g.node.get(f.k).upos) && f.k === g.head && g.kids(f.k).filter((a) => a.karaka === where.role).length === 1 ? g.kids(f.k).find((a) => a.karaka === where.role) : null;
+      const s = own ?? (bare ? { to: f.k } : null), at = bare ? bare.to : f.k, n = g.node.get(at); if (!s || !NOMINAL.has(n.upos) || whenOf(meaning, where.at) !== whenOf(f.t.meaning, f.k)) continue;
+      const role = f.t.meaning.arcs.find((a) => a.to === at)?.karaka ?? null, sorted = role === where.role; if (!sorted && (role || !cased(g, f.k).length)) continue;
       const y = { g, k: s.to, t: f.t }, on = isOne(x, y); if (!on) { if (one(y).upos === "PRON" && !stands(y)) near.push({ miss: "whom_is_open", f, rivals: belief(y, y.k)?.body.possible?.map((c) => c.word) ?? [] }); continue; }
       if (oneOfTwo(x, y)) { near.push({ miss: "one_of_two", f }); continue; }
-      const out = g.under(s.to), keep = [...g.under(f.k)].filter((k) => !out.has(k)); got.push({ sorted, on, f, who: lo(n.lemma), words: f.t.words(keep, "cop") }); }
+      const out = bare ? new Set() : g.under(s.to), keep = [...g.under(at)].filter((k) => !out.has(k)); got.push({ sorted, on, f, who: lo(n.lemma), words: f.t.words(keep, "cop") }); }
     const best = got.some((z) => z.sorted) ? got.filter((z) => z.sorted) : got, asked = { place: where.role };
     if (!best.length) { const n = near[0]; return { verdict: "open", gap: n?.miss ?? "no_place_told_of_it", ...asked, ...(n ? { near: [n.f.t.id], ...(n.rivals?.length ? { rivals: n.rivals } : {}) } : {}) }; }
     const all = [...new Set(best.map((z) => z.words))], used = [...new Set(best.map((z) => z.f.t.id))]; if (all.length > 1) return { verdict: "open", gap: "several_fill_it", ...asked, near: used, rivals: all };
@@ -201,7 +208,7 @@ export function openPlace({ meaning, polarity, told, whomAt = () => null, cues =
     if (r.own.length && found.filter((z) => lo(z.t.g.node.get(z.k).lemma) === lo(Q.node.get(Q.head).lemma)).length > 1) { near.push({ miss: "asked_with_more_than_was_told", f }); continue; }
     const pol = f.t.all.get(f.k)?.polarity ?? "affirm"; if (f.how !== "plain" && !(f.how === "hedge" && moods(Q, Q.head, cues, support).length)) { near.push({ miss: f.how, f }); continue; } hits.push({ ...r, pol, f }); }
   const place = at ? (Q.up.get(atNode) ? roleOf(Q.up.get(atNode)) : null) : "whether", rowsAsked = { place }, usedOf = (h) => [h.f.t.id];
-  const stop = (gap, more = {}) => ({ verdict: "open", gap, ...rowsAsked, ...more }), nearest = () => { const order = ["whom_is_open", "one_of_two", "said_by_someone", "conditional", "hedged", "hedge", "not_said_to_be_so"]; const n = [...near].sort((a, b) => { const i = (z) => { const j = order.indexOf(z.miss); return j < 0 ? 99 : j; }; return i(a) - i(b); })[0]; return n ? stop(n.miss, { near: [...new Set(near.map((z) => z.f.t.id))], ...(n.place ? { at: n.place } : {}), ...(n.rivals?.length ? { rivals: n.rivals } : {}) }) : stop(found.length ? "no_such_doing_told" : "nothing_told"); };
+  const stop = (gap, more = {}) => ({ verdict: "open", gap, ...rowsAsked, ...more }), nearest = () => { const order = ["whom_is_open", "one_of_two", "one_or_another", "said_by_someone", "conditional", "hedged", "hedge", "not_said_to_be_so"]; const n = [...near].sort((a, b) => { const i = (z) => { const j = order.indexOf(z.miss); return j < 0 ? 99 : j; }; return i(a) - i(b); })[0]; return n ? stop(n.miss, { near: [...new Set(near.map((z) => z.f.t.id))], ...(n.place ? { at: n.place } : {}), ...(n.rivals?.length ? { rivals: n.rivals } : {}) }) : stop(found.length ? "no_such_doing_told" : "nothing_told"); };
   const doneWith = (h) => { for (const e of h.on) rests.add(e); return h; };
 
   if (!at) {
