@@ -13,7 +13,7 @@
 //   node native/organs/empty-step.mjs <logdir>  env: PHAROS_LIB (the log library's module; no default)
 // WHAT IS NOT KNOWN HERE: why a slot is empty (carried over, left open, held back). `missed` is a poor guide for sending the reader back: on dev, the most likely misses were misses 61 times in 100, against 40 at
 // matched gaps taken blind, short of the mark set for it.
-import { existsSync, realpathSync } from "node:fs"; import path from "node:path"; import { fileURLToPath, pathToFileURL } from "node:url";
+import { known, waiting } from "./link-step.mjs"; import { existsSync, realpathSync } from "node:fs"; import path from "node:path"; import { fileURLToPath, pathToFileURL } from "node:url";
 export const WRITER = "janus", KINDS = Object.freeze({ "janus.empty": "NUL·Ground" }), GAPS = Object.freeze(["why_empty_unread", "reader_filled_it_wrongly_unseen"]);
 const r4 = (x) => Math.round(x * 1e4) / 1e4, base = (d) => { const s = String(d ?? ""), i = s.indexOf(":"); return i < 0 ? s : s.slice(0, i); };
 /** nothing was seen in a slot owed with share e, by a reader that misses it with share m */
@@ -24,14 +24,21 @@ export function emptyOf({ records, owed, missed }) {
   for (const d of owed?.doings ?? []) { count.doings++; const slots = {}, untried = []; for (const [slot, o] of Object.entries(d.slots)) { if (there.get(d.place)?.has(slot)) { count.filled++; continue; } count.empty++; if (owed.standing?.[slot]) untried.push(slot); else slots[slot] = notSeen(o.share, miss.get(d.place)?.[slot] ?? 0); } out.push({ place: d.place, slots, untried }); }
   return { doings: out, count };
 }
+const newer = (m, k, e) => { if (!(m.get(k)?.at > e.at)) m.set(k, e); };
+const heard = () => { const owed = new Map(), missed = new Map(), said = new Map(), seen = new Map(), due = new Set(); return { owed, missed, said, seen, due, take(e) {
+  if (e.kind === "observation" && e.by === "khora") seen.set(e.id, e);
+  else if (e.kind === "panini.owed" && e.by === "panini") { newer(owed, e.body.doc, e); due.add(e.body.doc); } else if (e.kind === "panini.missed" && e.by === "panini") { newer(missed, e.body.doc, e); if (owed.has(e.body.doc)) due.add(e.body.doc); }
+  else if (e.by === WRITER && e.kind === "janus.empty") newer(said, e.addr, e); } }; };
+/** says it of each document that something new was said about; the others are not gone through */
 export function sayEmpty({ P, dir }) {
-  const h = P.open("reading", { dir, writer: WRITER }), all = P.entries(h), gone = P.takenBack(all), live = all.filter((e) => !gone.has(e.id)), newest = (f) => live.filter(f).reduce((a, e) => (a && a.at > e.at ? a : e), null), out = [];
+  const h = P.open("reading", { dir, writer: WRITER }), out = [];
   for (const [name, cell] of Object.entries(KINDS)) if (!P.hasKind(h, name)) P.weave(h, { cell: "DEF·Figure", kind: "kind", addr: `kind:${name}`, body: { name, cell } });
-  for (const doc of new Set(live.filter((e) => e.kind === "panini.owed" && e.by === "panini").map((e) => e.body.doc))) {
-    const owed = newest((e) => e.kind === "panini.owed" && e.by === "panini" && e.body.doc === doc), missed = newest((e) => e.kind === "panini.missed" && e.by === "panini" && e.body.doc === doc), obs = live.find((e) => owed.of?.includes(e.id) && e.kind === "observation" && e.by === "khora");
+  const K = known(P, h, heard);
+  for (const doc of waiting(K.due)) {
+    const owed = K.owed.get(doc), missed = K.missed.get(doc) ?? null, obs = K.seen.get(owed.of?.find((id) => K.seen.has(id)));
     // what is owed was said of one observation: with that one gone, or its misses not said, nothing follows
     const gap = owed.body.gap ?? (!obs ? "observation_gone" : !missed || !missed.of?.includes(obs.id) ? "misses_unsaid" : null), x = gap ? { doings: [], count: null } : emptyOf({ records: obs.body.records, owed: owed.body, missed: missed.body });
-    const body = { doc, table: owed.body.table ?? null, ...(gap ? { gap } : {}), ...x, gaps: [...GAPS] }, of = [obs?.id, owed.id, missed?.id].filter(Boolean), addr = `empty:${doc}`, prior = newest((e) => e.addr === addr && e.by === WRITER);
+    const body = { doc, table: owed.body.table ?? null, ...(gap ? { gap } : {}), ...x, gaps: [...GAPS] }, of = [obs?.id, owed.id, missed?.id].filter(Boolean), addr = `empty:${doc}`, prior = K.said.get(addr) ?? null;
     if (prior && P.canonical(prior.body) === P.canonical(body) && of.every((i) => prior.of.includes(i))) { out.push({ doc, wrote: 0 }); continue; }
     P.weave(h, { cell: KINDS["janus.empty"], kind: "janus.empty", addr, body, of: prior ? [...of, prior.id] : of }); out.push({ doc, wrote: 1, ...(gap ? { gap } : x.count) }); }
   return out;

@@ -36,17 +36,29 @@ const folded = (s) => String(s ?? "").normalize("NFC").toLowerCase();
 /** a doing's key across texts: its case-folded lemma and its word class under a hash. No language, no form. */
 export const aliasKey = (lemma, upos) => createHash("sha256").update(`doing\0${folded(lemma)}\0${upos ?? ""}`).digest("hex").slice(0, 16);
 
+// ONLY THE NEWEST ENTRIES ARE READ. A step of janus's that says something of every document says it when something new was said about one, and goes through no other
+// (the owner, 2026-12-29: "she only needs to read the latest thing on the log"). What it knows of the log is made from the log, kept in memory and written nowhere: forgotten at any moment, it is made again
+// and every answer is the same (pharos followed(), which holds it).
+// With a log library that has no followed(): made from the whole log each time, with the same answer
+export const known = (P, h, make) => { if (typeof P.followed === "function") return P.followed(h, make); const s = make(), all = P.entries(h), gone = P.takenBack(all); for (const e of all) if (!gone.has(e.id)) s.take(e); return s; };
+/** each document something new was said about, once. One that failed is left for the next time */
+export function* waiting(due) { for (const doc of [...due]) { due.delete(doc); let done = false; try { yield doc; done = true; } finally { if (!done) due.add(doc); } } }
+const newest = (m, e) => { if (!(m.get(e.addr)?.at > e.at)) m.set(e.addr, e); };
+const heard = () => { const docs = new Map(), due = new Set();
+  const at = (doc) => docs.get(doc) ?? docs.set(doc, { doc, obs: null, mentions: new Map(), loans: new Map(), beliefs: new Map(), formed: new Map(), have: new Map(), stood: null }).get(doc);
+  const more = (doc, put) => { const L = at(doc); put(L); if (L.obs) due.add(doc); };
+  return { docs, due, take(e) { if (!READS.includes(e.by)) return;
+    if (e.kind === "observation" && e.by === "khora" && e.body.doc) more(e.body.doc, (L) => { if (!(L.obs?.at > e.at)) L.obs = e; });
+    else if (e.kind === "khora.mention" && e.by === "khora" && e.addr.startsWith("sha256:")) { const i = e.addr.indexOf("#"); if (i > 0) more(e.addr.slice(7, i), (L) => newest(L.mentions, e)); }
+    else if (e.kind === "penelope.alias_loan" && e.by === "penelope") more(e.body.doc, (L) => newest(L.loans, e));
+    else if (e.kind === "penelope.entity_belief" && e.by === "penelope") more(e.body.doc, (L) => newest(L.beliefs, e));
+    else if (e.kind === "penelope.entity" && e.by === "penelope") more(e.body.doc, (L) => newest(L.formed, e));
+    else if (e.kind === "janus.link" && e.by === WRITER) newest(at(e.body.doc).have, e);
+    else if (e.kind === "janus.link_fold" && e.by === WRITER) { const L = at(e.addr.slice("links:".length)); if (!(L.stood?.at > e.at)) L.stood = e; } } }; };
+
 /** layerOf(P, h, doc) → what the other parts said of one document, newest at each address, nothing taken back: the observation, the mentions, the loans, the calls */
 export function layerOf(P, h, doc) {
-  const all = P.entries(h), gone = P.takenBack(all), newest = (m, e) => { if (!(m.get(e.addr)?.at > e.at)) m.set(e.addr, e); };
-  const mentions = new Map(), loans = new Map(), beliefs = new Map(), formed = new Map(); let obs = null;
-  for (const e of all) { if (gone.has(e.id) || !READS.includes(e.by)) continue;
-    if (e.kind === "observation" && e.by === "khora" && e.body.doc === doc) { if (!(obs?.at > e.at)) obs = e; }
-    else if (e.kind === "khora.mention" && e.by === "khora" && e.addr.startsWith(`sha256:${doc}#`)) newest(mentions, e);
-    else if (e.kind === "penelope.alias_loan" && e.by === "penelope" && e.body.doc === doc) newest(loans, e);
-    else if (e.kind === "penelope.entity_belief" && e.by === "penelope" && e.body.doc === doc) newest(beliefs, e);
-    else if (e.kind === "penelope.entity" && e.by === "penelope" && e.body.doc === doc) newest(formed, e); }
-  for (const [a, e] of mentions) if (e.body.standing !== "possible") mentions.delete(a);
+  const { obs = null, loans = new Map(), beliefs = new Map(), formed = new Map(), mentions: met = new Map() } = known(P, h, heard).docs.get(doc) ?? {}, mentions = new Map([...met].filter(([, e]) => e.body.standing === "possible"));
   return { doc, obs, mentions, loans, beliefs, formed };
 }
 
@@ -79,8 +91,7 @@ export function linksOf({ doc, obs, mentions, loans, beliefs, formed }) {
 export function depositLinks({ P, dir }, { doc, links, fold }) {
   const h = P.open("reading", { dir, writer: WRITER });
   for (const [name, cell] of Object.entries(KINDS)) if (!P.hasKind(h, name)) P.weave(h, { cell: "DEF·Figure", kind: "kind", addr: `kind:${name}`, body: { name, cell } });
-  const have = new Map(), all = P.entries(h), gone = P.takenBack(all); let stood = null;
-  for (const e of all) { if (gone.has(e.id) || e.by !== WRITER) continue; if (e.kind === "janus.link" && e.body.doc === doc && !(have.get(e.addr)?.at > e.at)) have.set(e.addr, e); if (e.kind === "janus.link_fold" && e.addr === `links:${doc}` && !(stood?.at > e.at)) stood = e; }
+  const { have = new Map(), stood = null } = known(P, h, heard).docs.get(doc) ?? {};
   const batch = [], seen = new Set(); let added = 0, withdrawn = 0, unchanged = 0;
   for (const l of links) { const prior = have.get(l.addr); seen.add(l.addr);
     if (prior && P.canonical(prior.body) === P.canonical(l.body) && l.of.every((id) => prior.of.includes(id))) { unchanged++; continue; }
@@ -91,10 +102,10 @@ export function depositLinks({ P, dir }, { doc, links, fold }) {
   return { added, withdrawn, unchanged };
 }
 
-/** relateDoings({ P, dir }) → [{ doc, links, slots, open, added, withdrawn, unchanged }], one for each document on the log */
+/** relateDoings({ P, dir }) → [{ doc, links, slots, open, added, withdrawn, unchanged }], one for each document that something new was said about; the others are not gone through */
 export function relateDoings({ P, dir }) {
-  const h = P.open("reading", { dir, writer: WRITER }), docs = [...new Set(P.entries(h).filter((e) => e.kind === "observation" && e.by === "khora" && e.body.doc).map((e) => e.body.doc))], out = [];
-  for (const doc of docs) { const made = linksOf(layerOf(P, h, doc)), wrote = depositLinks({ P, dir }, { doc, ...made }); out.push({ doc, links: made.fold.links, slots: made.fold.slots, open: made.fold.open, ...wrote }); }
+  const h = P.open("reading", { dir, writer: WRITER }), out = [];
+  for (const doc of waiting(known(P, h, heard).due)) { const made = linksOf(layerOf(P, h, doc)), wrote = depositLinks({ P, dir }, { doc, ...made }); out.push({ doc, links: made.fold.links, slots: made.fold.slots, open: made.fold.open, ...wrote }); }
   return out;
 }
 

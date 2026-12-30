@@ -37,6 +37,7 @@ test("a doing's key across texts is its case-folded lemma and word class under a
   assert.deepEqual(TYPE, { in: "Entity", out: "Link" }); assert.deepEqual([...READS].sort(), ["janus", "khora", "panini", "penelope"]);
 });
 
+const forget = (P, dir) => P.forget?.(P.open("reading", { dir, writer: "looker" })); // what a step made of the log is let go: it goes through all of it again, and must add nothing
 test("the log is linked from the log alone: referents in kāraka slots, a held word joined, an open one kept open with its shares, and a second fold adds nothing", needs, () => {
   const { dir, at } = planted(), [out] = relateDoings({ P, dir }); assert.deepEqual([out.doc, out.links, out.slots, out.open, out.added], [DOC, 3, 5, 1, 3]);
   const L = linksIn(dir), by = new Map(L.map((e) => [e.body.sentence, e])), fold = mine(dir).find((e) => e.kind === "janus.link_fold");
@@ -48,7 +49,7 @@ test("the log is linked from the log alone: referents in kāraka slots, a held w
   assert.equal(fold.body.arcs, 5); assert.equal(fold.body.slots + Object.values(fold.body.unfilled).reduce((a, b) => a + b, 0), fold.body.arcs + 1, "every kāraka arc is a slot or is unfilled with its reason (and one slot is the carried subject)");
   assert.deepEqual(fold.body.gaps, [...GAPS]); assert.ok(by.get(0).of.includes(at.obs) && by.get(0).of.includes(at[place(0, 1)]) && by.get(0).of.includes(at[`loan:${place(0, 1)}`]), "a link rests on the observation, the mention and the loan");
   for (const e of L) for (const w of ["Aa", "bb", "cc", "dd", "it", "ff"]) assert.ok(!JSON.stringify(e.body).includes(`"${w}"`), "no word in a link");
-  const n = mine(dir).length, [again] = relateDoings({ P, dir }); assert.deepEqual([again.added, again.withdrawn, again.unchanged], [0, 0, 3]); assert.equal(mine(dir).length, n, "nothing is written twice");
+  const n = mine(dir).length; if (P.followed) assert.deepEqual(relateDoings({ P, dir }), [], "nothing new, nothing gone through"); forget(P, dir); const [again] = relateDoings({ P, dir }); assert.deepEqual([again.added, again.withdrawn, again.unchanged], [0, 0, 3]); assert.equal(mine(dir).length, n, "nothing is written twice");
   fs.rmSync(dir, { recursive: true, force: true });
 });
 
@@ -61,7 +62,7 @@ test("renaming every word one-to-one changes the alias keys and nothing else", n
 test("only the reader's, khôra's and Penelope's entries are read; a telling moves the link, which then rests on the new loan", needs, () => {
   const { dir, at } = planted(); relateDoings({ P, dir });
   const stranger = P.open("reading", { dir, writer: "stranger" }); P.weave(stranger, { cell: "DEF·Figure", kind: "penelope.alias_loan", addr: `loan:${place(0, 1)}`, body: { doc: DOC, mention: place(0, 1), referent: "ent:C", basis: "told" } });
-  assert.deepEqual(relateDoings({ P, dir })[0].added, 0, "an entry by another writer under her kind is not hers");
+  assert.equal(relateDoings({ P, dir }).reduce((n, x) => n + x.added, 0), 0, "an entry by another writer under her kind is not hers");
   const pen = P.open("reading", { dir, writer: "penelope" }), told = P.weave(pen, { cell: "DEF·Figure", kind: "penelope.alias_loan", addr: `loan:${place(1, 1)}`, of: [at[place(1, 1)], at[`loan:${place(1, 1)}`]], body: { doc: DOC, mention: place(1, 1), referent: "ent:A", basis: "told", told: "ent:A", by: "a reader" } });
   const [out] = relateDoings({ P, dir }); assert.deepEqual([out.added, out.unchanged], [1, 2]);
   const now = layerOf(P, P.open("reading", { dir, writer: "janus" }), DOC), newest = linksIn(dir).filter((e) => e.body.sentence === 1).sort((x, y) => (x.at < y.at ? -1 : 1)).at(-1);
