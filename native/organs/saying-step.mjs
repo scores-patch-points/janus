@@ -162,11 +162,13 @@ export async function fold({ dir, stage, saying = null }) {
     const h = openJanus(dir, LOG), language = languageOf(P, h, saying), I = await instruments(language), D = sensesOff(P, h, language); tablesOff(P, h);
     if (D.refused) noteInstruments(P, h, language, [...I.gaps, D.refused]); // with no dictionary no sum is worked, and the reply carries why
     // the English side of the dictionary too: what an idiom of another language is translated by (clock.mjs)
-    const E = language === "eng" ? D : sensesOff(P, h, "eng"), known = D.known ? () => { D.known(); E.known?.(); } : null;
+    const E = language === "eng" ? D : sensesOff(P, h, "eng"), more = new Map([[language, D], ["eng", E]]), known = D.known ? () => { for (const X of more.values()) X.known?.(); } : null;
+    // a talk may be told in one language and asked about in another: that language's words are asked of the dictionary too (nameless.mjs)
+    const answersIn = (l) => { if (!more.has(l)) more.set(l, sensesOff(P, h, l)); return more.get(l).answers ?? null; };
     const run = stage === "answer" ? answer : (await import("./rivals.mjs")).reasonRivals;
-    try { await run(openJanus(dir, LOG), { P, saying, engines: I.engines, answers: D.answers ?? null, english: E.answers ?? null, known, cues: I.cues }); }
+    try { await run(openJanus(dir, LOG), { P, saying, engines: I.engines, answers: D.answers ?? null, english: E.answers ?? null, known, cues: I.cues, language, answersIn }); }
     catch (e) { if (!e?.pending) throw e; declare(P, h);
-      for (const [lang, X] of new Map([[language, D], ["eng", E]])) { const words = [...X.lacking].sort(), kinds = [...X.unkinded ?? []].sort(); if (!words.length && !kinds.length) continue;
+      for (const [lang, X] of more) { const words = [...X.lacking ?? []].sort(), kinds = [...X.unkinded ?? []].sort(); if (!words.length && !kinds.length) continue;
         P.weave(h, { cell: KINDS["janus.to_sense"], kind: "janus.to_sense", addr: `to_sense:${saying}:${createHash("sha256").update(JSON.stringify(kinds.length ? [lang, words, kinds] : [lang, words])).digest("hex").slice(0, 32)}`, of: [saying, X.record].filter(Boolean), body: { saying, record: X.record, language: lang, words, ...(kinds.length ? { kinds } : {}) } }); } }
     return;
   }
