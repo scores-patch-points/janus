@@ -274,3 +274,17 @@ test("a question its own talk leaves open is asked of the talk Penelope takes it
   takes("d", ["a"]); say("d", says("rex", "sleep"), "question"); assert.equal((await look("d")).kind, "unanswered", "FALSIFIER: a talk she does not take it for is not asked, though it would settle it");
   takes("f", []); say("f", says("rex", "bark"), "question"); assert.equal((await look("f")).kind, "unanswered", "taken for no earlier talk");
 });
+
+import { movedOf, remainsAsked } from "./follows.mjs";
+{ const f = (s) => s.split("|").filter(Boolean).map((x) => ({ name: x.split("=")[0], value: x.split("=")[1] })), n = (key, lemma, upos, feats = "") => ({ key, lemma, upos, feats: f(feats) }), a = (from, to, rel, karaka = null) => ({ from, to, rel, karaka });
+  const pass = (verb, who, whom, slot, hangs = "v", tense = "Pres") => ({ nodes: [n("s", who, "PROPN"), n("v", verb, "VERB", `Tense=${tense}`), n("o", "apple", "NOUN"), n("c", "5", "NUM"), n("w", whom, "PROPN")], markers: [], arcs: [a(null, "v", "root"), a("v", "s", "nsubj", "kartṛ"), a("v", "o", "obj", "karman"), a("o", "c", "nummod"), a(hangs, "w", "obl", slot)] });
+  test("so many of a thing pass from one to another by the slots: to the one meant, or from the one they come from, wherever the reader hung that one", () => {
+    assert.deepEqual(movedOf(pass("give", "Tom", "Mary", "sampradāna")), { thing: "apple", value: "5", from: "tom", to: "mary" });
+    assert.deepEqual(movedOf(pass("take", "Mary", "Tom", "apādāna")), { thing: "apple", value: "5", from: "tom", to: "mary" });
+    assert.deepEqual(movedOf(pass("take", "Mary", "Tom", "apādāna", "o")), { thing: "apple", value: "5", from: "tom", to: "mary" });
+    assert.equal(movedOf(pass("give", "Tom", "Mary", "sampradāna", "v", "Fut")), null, "not yet given"); assert.equal(movedOf(pass("eat", "Tom", "park", "adhikaraṇa")), null, "neither slot: which way it went is not known");
+  });
+  test("how many are left: only of a word defined as remaining", () => {
+    const q = (w) => ({ nodes: [n("h", "how", "ADV", "PronType=Int"), n("m", "many", "ADJ"), n("o", "apple", "NOUN"), n("v", w, "VERB")], markers: [], arcs: [a(null, "v", "root"), a("v", "o", "nsubj:pass", "karman"), a("o", "m", "amod"), a("m", "h", "advmod")] }), D = new Map([["left", [{ pos: "adj", glosses: ["leftover, remaining"], of: [] }]], ["remaining", [{ pos: "verb", glosses: [], of: ["remain"] }]], ["quedar", [{ pos: "verb", glosses: ["to be left; to remain"], of: [] }]], ["to", [{ pos: "particle", glosses: ["…"], of: [] }]], ["eaten", [{ pos: "verb", glosses: ["consumed"], of: [] }]]]);
+    assert.deepEqual(remainsAsked(q("left"), { answers: D }), { thing: "apple" }); assert.deepEqual(remainsAsked(q("quedar"), { answers: D }), { thing: "apple" }); assert.equal(remainsAsked(q("eaten"), { answers: D }), null); assert.equal(quantityOf(q("left")), null, "one word is not both the one who has and the thing had");
+  }); }

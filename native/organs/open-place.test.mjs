@@ -215,3 +215,32 @@ test("an asking word left in front, its case word behind: the told filler with t
     6 shed shed NOUN Number=Sing 4 nmod sampradāna`, { 2: {} }]);
   assert.equal(lay(shed).verdict, "open");
 });
+
+const IS = "Mood=Ind|Tense=Pres|VerbForm=Fin", at = (thing, word, place, role = "") => `1 the the DET _ 2 det
+  2 ${thing} ${thing} NOUN Number=Sing 6 nsubj kartṛ
+  3 is be AUX ${IS} 6 cop
+  4 ${word} ${word} ADP _ 6 case
+  5 the the DET _ 6 det
+  6 ${place} ${place} NOUN Number=Sing 0 root ${role}`, WHERE = (thing) => `1 Where where ADV PronType=Rel 0 root adhikaraṇa
+  2 is be AUX ${IS} 1 cop
+  3 the the DET _ 4 det
+  4 ${thing} ${thing} NOUN Number=Sing 1 nsubj kartṛ`;
+test("where a thing is: what was told of it as a place, and nothing told of it that is no place", () => {
+  const r = ask(WHERE("money"), talk([at("money", "under", "bridge", "adhikaraṇa"), { 6: {} }])); assert.equal(r.verdict, "filled"); assert.equal(r.fillers[0].words, "under the bridge");
+  assert.equal(ask(WHERE("money"), talk([at("money", "for", "boy", "sampradāna"), { 6: {} }])).verdict, "open", "for whom it is does not say where");
+  assert.equal(ask(WHERE("ring"), talk([at("money", "under", "bridge", "adhikaraṇa"), { 6: {} }])).verdict, "open", "another thing");
+  assert.equal(ask(WHERE("money"), talk([at("money", "under", "bridge", "adhikaraṇa"), { 6: { deny: true } }])).verdict, "open", "where it is not");
+  const two = ask(WHERE("money"), talk([at("money", "under", "bridge", "adhikaraṇa"), { 6: {} }], [at("money", "in", "box", "adhikaraṇa"), { 6: {} }])); assert.equal(two.gap, "several_fill_it"); assert.equal(two.rivals.length, 2);
+});
+test("where, in the reader's two other shapes, and with a case word it has no slot for", () => {
+  const cop = `1 Dónde dónde ADV PronType=Int 2 advmod adhikaraṇa
+  2 está estar VERB ${IS} 0 root
+  3 el el DET _ 4 det
+  4 dinero dinero NOUN Number=Sing 2 nsubj kartṛ`, told = (role) => talk([`1 el el DET _ 2 det
+  2 dinero dinero NOUN Number=Sing 6 nsubj kartṛ
+  3 está estar AUX ${IS} 6 cop
+  4 bajo bajo ADP _ 6 case
+  5 el el DET _ 6 det
+  6 puente puente NOUN Number=Sing 0 root ${role}`, { 6: {} }]);
+  assert.equal(ask(cop, told("adhikaraṇa")).fillers[0].words, "bajo el puente"); const r = ask(cop, told("")); assert.equal(r.verdict, "filled"); assert.equal(r.unsorted, true);
+});

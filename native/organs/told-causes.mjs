@@ -27,6 +27,25 @@ const restsOf = (ls) => [...new Set(ls.map((l) => l.id))];
 /** linksOfTold(told: [{ id, meaning, denied(head) }], cues) → [{ id, cause, effect }] */
 export function linksOfTold(told, cues) { return linksBy(told, cues, "cause"); }
 
+/** whereTheyDiffer({ meaning, told }) → null | { gap: "no_case_without_it", with: [ids] } | { gap: "nothing_told_differs", ... } | { differ: { with, without }, same, rests }
+ *  WHY IT HAPPENED, WHEN NO REASON WAS TOLD: what was told of the ones it happened to is set beside what was told of the ones it did not (Mill, A System of Logic, III.viii, the method of difference: where an
+ *  instance in which the thing occurs and one in which it does not have every circumstance in common save one, that one is the cause or an indispensable part of it). It gives no cause. What it gives is what the
+ *  tellings show to differ, which is what a test would change by itself, and what they show to be the same; a circumstance told of one side alone may be true of the other and only not said.
+ *  told: toldFrom's (open-place.mjs). An instance is a telling of the asked doing of the same kind of thing; a telling with the doing denied is one it did not happen to ("the plants in the window did not die").
+ *  A circumstance is what singles the thing out ("in the window"), what goes with the doing, or another telling of the very same thing ("the plants in the window had water"). DECLARED: two descriptions are of the
+ *  same thing when their words are the same; that the opposite of a doing may be said by another word ("lived") is not known here. */
+export function whereTheyDiffer({ meaning, told }) {
+  const q = graph(meaning); if (!q.head) return null; const e = doing(q, q.head, () => false); if (!e.one || !q.kids(q.head).some((a) => a.karaka === "hetu" && String(feat(q.node.get(a.to), "PronType") ?? "").split(",").some((v) => v === "Int" || v === "Rel"))) return null;
+  const subject = (g, k) => g.kids(k).find((a) => a.karaka === "kartṛ" || base(a.rel) === "nsubj")?.to ?? null, under = (g, k, s = new Set()) => { s.add(k); for (const a of g.kids(k)) if (!s.has(a.to)) under(g, a.to, s); return s; };
+  const all = told.filter((t) => t.main && t.asserted).map((t) => { const g = graph(t.meaning), s = subject(g, t.key); return { t, g, s, thing: s ? lo(t.words([...under(g, s)])) : null, neg: (t.all.get(t.key)?.polarity ?? "affirm") === "deny", verb: lo(g.node.get(t.key)?.lemma), one: s ? lo(g.node.get(s).lemma) : null }; });
+  const hit = all.filter((x) => x.verb === e.verb && x.one === e.one), yes = hit.filter((x) => !x.neg), no = hit.filter((x) => x.neg); if (!yes.length) return null; if (!no.length) return { gap: "no_case_without_it", with: yes.map((x) => x.t.id) };
+  const traits = (cases) => { const out = new Map(), put = (w, id) => { const k = lo(w); if (w && !out.has(k)) out.set(k, { words: w, id }); };
+    for (const x of cases) { for (const a of x.g.kids(x.s)) if (x.g.node.get(a.to).upos !== "PUNCT") put(x.t.words([...under(x.g, a.to)]), x.t.id); for (const a of x.g.kids(x.t.key)) if (["obl", "advcl"].includes(base(a.rel))) put(x.t.words([...under(x.g, a.to)]), x.t.id);
+      for (const y of all) if (y.thing === x.thing && !hit.includes(y)) { const drop = under(y.g, y.s); put(y.t.words([...under(y.g, y.t.key)].filter((k) => !drop.has(k))), y.t.id); } } return out; };
+  const A = traits(yes), B = traits(no), only = (p, r) => [...p].filter(([k]) => !r.has(k)).map(([, v]) => v), a = only(A, B), b = only(B, A), rests = [...new Set([...yes, ...no].map((x) => x.t.id).concat([...a, ...b, ...A.values()].map((v) => v.id)))];
+  const same = [...A].filter(([k]) => B.has(k)).map(([, v]) => v.words); return a.length || b.length ? { differ: { with: a.map((v) => v.words), without: b.map((v) => v.words) }, same, rests } : { gap: "nothing_told_differs", same, rests };
+}
+
 /** withoutTheCause({ meaning, denied, told, cues }) → null (not such a question) | { gap, rests } | { follows, rests } */
 export function withoutTheCause({ meaning, denied, told, cues }) {
   if (!meaning) return null;

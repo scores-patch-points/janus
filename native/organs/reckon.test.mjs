@@ -81,3 +81,18 @@ test("an unknown: math.js writes out the functions its own documentation defines
   assert.equal((await R("What/PRON is/AUX x/SYM squared/VERB")).value, "x ^ 2");
   assert.equal(M.symbolic("cube(x) + 1"), "x ^ 3 + 1"); assert.equal((await R("What/PRON is/AUX 3/NUM squared/VERB")).value, "9", "a number is still worked by the function itself");
 });
+
+const P = new Map([...answers, ["percent", [{ pos: "adv", glosses: ["For every hundred (used with preceding numeral)."], of: [], tags: [] }]], ["prozent", [{ pos: "noun", glosses: ["percent"], of: [], tags: [] }]], ["for", [{ pos: "prep", glosses: ["Towards."], of: [], tags: [] }]], ["every", [{ pos: "det", glosses: ["All of a set."], of: [], tags: [] }]],
+  ["hundred", [{ pos: "num", glosses: ["A numerical value equal to 100 (102), occurring after ninety-nine."], of: [], tags: [] }, { pos: "num", glosses: ["The pronunciation of 00."], of: [], tags: [] }]], ["dozen", [{ pos: "noun", glosses: ["A set of twelve."], of: [], tags: [] }]],
+  ["x", [{ pos: "symbol", glosses: ["A name for an unknown variable."], of: [], tags: ["mathematics"] }, { pos: "symbol", glosses: [], of: ["×"], tags: [] }]], ["×", [{ pos: "symbol", glosses: ["Multiplication."], of: [], tags: ["arithmetic"] }]], ["multiplication", [{ pos: "noun", glosses: ["The process of multiplying."], of: [], tags: ["arithmetic"] }]], ["multiplying", [{ pos: "verb", glosses: [], of: ["multiply"], tags: [] }]]]);
+const RP = (s, line = null) => reckon(rows(s), { engines: [M], answers: P, ...(line ? { line: line.split(" ").map((form, i) => ({ id: i + 1, form, upos: "X" })) } : {}) });
+test("a part of so many: a word defined as so many for every so many, in the asker's language or through one word of English; a set of so many is no part", async () => {
+  assert.equal((await RP("What/PRON is/AUX 15/NUM percent/NOUN of/ADP 240/NUM")).value, "36");
+  assert.equal((await RP("15/NUM Prozent/NOUN von/ADP 240/NUM")).value, "36");
+  assert.equal((await RP("What/PRON is/AUX 10/NUM plus/CCONJ 15/NUM percent/NOUN of/ADP 240/NUM")).value, "46");
+  assert.equal((await RP("What/PRON is/AUX 2/NUM dozen/NOUN of/ADP 5/NUM")).gap, "word_names_no_operation");
+});
+test("a letter written for a sign is the sign only between two figures", async () => {
+  const seg = (s) => reckon(s.split(" ").map((form, i) => ({ id: i + 1, form, lemma: form, upos: /\d/.test(form) ? "NUM" : "SYM", feats: [], karaka: null })), { engines: [M], answers: P, line: s.split(" ").map((form, i) => ({ id: i + 1, form, upos: "X" })) }); // regex-ok: a figure, in a test
+  assert.equal((await seg("12 x 5")).value, "60"); assert.notEqual((await seg("x 5")).value, "5");
+});

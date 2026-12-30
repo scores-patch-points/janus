@@ -25,7 +25,8 @@
 //   that "=" with nothing after it asks for the value, and between two written sides is the engines' ==; that a token the dictionary has as a word ("9/11"), or three numbers
 //   and more joined by one "-" or "/" with no space (a date), is not a sum;
 //   that a function of two handed one expression with one symbol in it is handed that symbol too; that two engines agree when their numbers are equal.
-// NOT DONE: "x" written for ×; a sum whose value is wanted in the middle of other sums' words is still subject to how far those reach; equations said in words ("equals"), percentages, units, numbers said in several words ("twenty four"), any language whose dictionary was not handed in.
+//   that a word defined as so many for every so many ("percent": "For every hundred") divides the number before it, and that a part so named, with a number after it and no operation between, is multiplied by it.
+// NOT DONE: a sum whose value is wanted in the middle of other sums' words is still subject to how far those reach; equations said in words ("equals"), which percent one number is of another, units, numbers said in several words ("twenty four"), any language whose dictionary was not handed in.
 const RELATING = new Set(["verb", "prep"]), MATH_TAGS = new Set(["arithmetic", "mathematics", "algebra", "calculus", "geometry", "number theory", "trigonometry", "mathematical analysis", "combinatorics", "statistics"]), MANY = 8;
 const SIGNS = new Set(["+", "-", "*", "/", "^"]); // DECLARED: the signs of the notation every engine handed in reads
 const OPEN = new Set(["NOUN", "VERB", "ADJ", "ADV", "PROPN", "INTJ", "X", "SYM"]);
@@ -85,10 +86,26 @@ export function phraseOf(said, { fns, arith = null, answers = new Map() }) { con
 export function valueOf(r, { answers }) {
   if (/^\p{Nd}[\p{Nd}.,]*$/u.test(r.form)) return r.form.replace(/(\p{Nd}),(?=\p{Nd}{3}(\P{Nd}|$))/gu, "$1"); // regex-ok: digits, and a comma that groups thousands
   const got = new Set((answers.get(lo(r.form)) ?? []).filter((s) => s.pos === "num").flatMap((s) => (s.glosses ?? []).flatMap((g) => g.match(/\p{Nd}+/gu) ?? []))); // regex-ok: the numerals a dictionary sense writes
-  return got.size === 1 ? [...got][0] : null;
+  if (got.size === 1) return [...got][0];
+  // more than one numeral written over all its senses ("hundred": "equal to 100 (102), occurring after ninety-nine", and the "00" of a clock): the first sense that writes exactly one outside its brackets
+  for (const x of (answers.get(lo(r.form)) ?? []).filter((x) => x.pos === "num")) { const n = (x.glosses ?? []).flatMap((g) => g.replace(/\([^)]*\)/g, " ").match(/\p{Nd}+/gu) ?? []); if (n.length === 1) return n[0]; if (n.length) return null; } // regex-ok: what a gloss puts in brackets, and the numerals it writes
+  return null;
+}
+/** portionOf(word, { answers }) → { per, by } | null — a word said after a number that makes it so many FOR EVERY so many: its definition is a relation word and one number, and nothing else but words of a
+ *  closed class ("For every hundred"); or its definition is one word that is defined so ("Prozent": "percent"). A word that names a set ("dozen": "a set of twelve") does not open with a relation word. */
+export function portionOf({ form, lemma }, { answers }, seen = new Set()) {
+  for (const w0 of new Set([lo(form), lo(lemma)])) { if (!w0 || seen.has(w0)) continue; seen.add(w0);
+    for (const x of answers.get(w0) ?? []) { const g = x.glosses?.[0]; if (!g) continue; const w = words(g.split(/[;,.(:]/u)[0]); // regex-ok: the first clause of a definition, cut at its first mark of punctuation
+      if (w.length === 1 && seen.size < 3) { const p = portionOf({ form: w[0], lemma: w[0] }, { answers }, seen); if (p) return p; continue; }
+      if (w.length < 2 || w.length > 4 || !(answers.get(w[0]) ?? []).some((y) => y.pos === "prep")) continue;
+      const n = w.slice(1).map((y) => valueOf({ form: y }, { answers })), at = n.filter((v) => v != null); if (at.length !== 1 || !w.slice(1).every((y, i) => n[i] != null || (answers.get(y) ?? []).some((z) => CLOSED.has(z.pos)))) continue;
+      return { per: at[0], by: `the dictionary: "${g}"` }; } }
+  return null;
 }
 /** signOf(form, E, { answers }) → the engine's own sign for a written one: itself, or by the dictionary: its first sense in mathematics is one word that a verb of arithmetic is defined by ("Multiplication." … "To perform multiplication"), or that is defined by a form of the verb ("division" … "dividing a number"). null when none, or more than one */
-export function signOf(form, { fns, arith }, { answers }) {
+export function signOf(form, { fns, arith }, { answers }, between = false) {
+  // a letter written for a sign ("12 x 5"), only where it stands between two figures: the dictionary enters it as another writing of the sign
+  if (between && /\p{L}/u.test(form)) { const of = new Set((answers.get(lo(form)) ?? []).flatMap((s) => s.of ?? []).filter((o) => !/[\p{L}\p{N}]/u.test(o)).map((o) => signOf(o, { fns, arith }, { answers })).filter(Boolean)); return of.size === 1 ? [...of][0] : null; } // regex-ok: has it a letter; a sign has none
   const infix = [...fns.values()].filter((f) => f.infix); if (infix.some((f) => f.infix === form)) return form; if (/[\p{L}\p{N}]/u.test(form)) return null; // regex-ok: a sign has no letter or digit of any script in it
   const maths = (w) => (answers.get(lo(w)) ?? []).filter((s) => (s.tags ?? []).some((t) => MATH_TAGS.has(t))), named = maths(form).map((s) => words(s.glosses?.[0] ?? "")).find((w) => w.length === 1)?.[0]; if (!named) return null;
   const of = maths(named).flatMap((s) => words(s.glosses?.[0] ?? "")), hit = infix.filter((f) => (!arith || arith.has(f.category)) && /^\p{L}+$/u.test(f.name) && !f.infix.startsWith(".") && maths(f.name).some((s) => s.pos === "verb") && (maths(f.name).some((s) => s.pos === "verb" && words(s.glosses?.[0] ?? "").includes(named)) || of.some((w) => (answers.get(w) ?? []).some((s) => (s.of ?? []).map(lo).includes(lo(f.name)))))); // regex-ok: a name in letters; the engine's element-by-element signs are written with a dot
@@ -98,8 +115,8 @@ const DATED = /^\p{Nd}+([-/])\p{Nd}+(\1\p{Nd}+)+$/u; // regex-ok: three numbers 
 /** notationIn(line, E, { answers }) → { text, from, to, alone } | null: the longest stretch of what was written that is a sum in the engine's notation. line: [{ id, form, upos }] as written, marks and all */
 export function notationIn(line, E, { answers }) {
   if (!E?.written || !line?.some((t) => /\p{Nd}/u.test(t.form))) return null; // regex-ok: a figure of any script
-  const number = (t) => /^[\p{Nd}.,]+$/u.test(t.form), marks = line.map((t) => (/\p{L}/u.test(t.form) ? null : number(t) ? (valueOf(t, { answers }) ?? t.form) : /\p{Nd}/u.test(t.form) ? t.form : t.form === "=" ? "==" : ["(", ")"].includes(t.form) ? t.form : undefined)); // regex-ok: figures; a word is no part of a sum
-  const signs = (i) => (marks[i] === undefined ? (marks[i] = signOf(line[i].form, E, { answers })) : marks[i]); let best = null;
+  const number = (t) => /^[\p{Nd}.,]+$/u.test(t.form), within = (i) => [...line[i].form].length === 1 && !!line[i - 1] && !!line[i + 1] && number(line[i - 1]) && number(line[i + 1]), marks = line.map((t, i) => (/\p{L}/u.test(t.form) ? (within(i) ? undefined : null) : number(t) ? (valueOf(t, { answers }) ?? t.form) : /\p{Nd}/u.test(t.form) ? t.form : t.form === "=" ? "==" : ["(", ")"].includes(t.form) ? t.form : undefined)); // regex-ok: figures; a word is no part of a sum
+  const signs = (i) => (marks[i] === undefined ? (marks[i] = signOf(line[i].form, E, { answers }, within(i))) : marks[i]); let best = null;
   for (let i = 0; i < line.length; i++) { let text = ""; for (let j = i; j < line.length && signs(j) != null; j++) { text += (text ? " " : "") + signs(j); if (best && j - i <= best.to - best.from) continue; if (j === i && (!/\p{Nd}/u.test(text) || number(line[i]) || DATED.test(text) || (answers.get(lo(text)) ?? []).length)) continue; if (E.written(text)) best = { text, from: i, to: j }; } } // regex-ok: a figure
   if (!best) return null; const rest = line.filter((t, i) => i < best.from || i > best.to), wants = line[best.to + 1]?.form === "=" && !line.slice(best.to + 2).some((t) => t.upos !== "PUNCT") ? line[best.to + 1].id : null;
   return { text: best.text, ids: new Set([...line.slice(best.from, best.to + 1).map((t) => t.id), ...(wants != null ? [wants] : [])]), at: line[best.from].id, alone: !rest.some((t) => t.upos !== "PUNCT" && t.id !== wants) };
@@ -109,15 +126,19 @@ const symbolOf = (r) => ([...String(r.form ?? "")].length === 1 && /^\p{L}$/u.te
 
 /** readWith(rows, engine, { answers, whether }) → { toks, givers } | { gap } — the words of the sum, as this one engine's documentation names them */
 function readWith(rows, E, { answers, whether, described, helpers = [] }) {
-  const toks = [], givers = [], fns = E.fns;
+  const toks = [], givers = [], fns = E.fns, times = helpers.concat(E).flatMap((H) => [...H.fns.values()]).find((f) => f.name === "multiply" && f.infix);
+  // SO MANY FOR EVERY SO MANY OF what is said next ("15 percent of 240"): the part is taken of the number that follows it with no operation said between; that it is then multiplied is what a part of a thing is
+  const number = (t) => { if (toks.at(-1)?.portion && times) toks.push({ among: [{ name: times.name, arity: 2, infix: times.infix }] }); toks.push(t); };
   for (let i = 0; i < rows.length; i++) { const r = rows[i];
     // an asking word asks for the value and names no operation, nor does the word of quantity that stands right after it ("how much is")
-    if (feat(r, "PronType") === "Int") { if (rows[i + 1] && ["ADJ", "ADV", "DET"].includes(rows[i + 1].upos) && rows.some((x) => x.written)) i++; if (rows.some((x) => x.written)) continue; }
+    if (feat(r, "PronType") === "Int" && rows.some((x) => x.upos === "NUM" || x.written)) { if (rows[i + 1] && ["ADJ", "ADV", "DET"].includes(rows[i + 1].upos)) i++; continue; }
     let n = 0; while (rows[i + n] && OPEN.has(rows[i + n].upos) && rows[i + n].upos !== "NUM") n++;
     let two = null; for (; n >= 2 && !two; n--) two = phraseOf(rows.slice(i, i + n).map((x) => x.form), { fns, arith: E.arith, answers }); n++;
     if (two && two.fns.every((f) => !f.infix)) { const said = rows.slice(i, i + n).map((x) => x.form).join(" "); toks.push({ among: two.fns }); givers.push({ word: said, names: two.fns.map((f) => f.name).join(" or "), by: two.by }); i += n - 1; continue; }
-    if (r.written) { toks.push({ num: `(${r.form})`, syms: [], sum: r.form }); givers.push({ word: r.form, names: "a sum as it was written", by: "the engine's own notation" }); continue; }
-    if (r.upos === "NUM") { const v = valueOf(r, { answers }); if (v == null) return { gap: "number_unread", word: r.form }; toks.push({ num: v, syms: [], from: r.karaka === "apādāna" }); continue; }
+    if (r.written) { number({ num: `(${r.form})`, syms: [], sum: r.form, ...(/[\p{Nd})]$/u.test(r.form) ? {} : { portion: true }) }); // regex-ok: written notation that ends in a sign and not a figure or a bracket ("20 %")
+ givers.push({ word: r.form, names: "a sum as it was written", by: "the engine's own notation" }); continue; }
+    if (r.upos === "NUM") { const v = valueOf(r, { answers }); if (v == null) return { gap: "number_unread", word: r.form }; number({ num: v, syms: [], from: r.karaka === "apādāna" }); continue; }
+    if (toks.at(-1)?.num && !toks.at(-1).portion && !toks.at(-1).syms?.length) { const p = portionOf(r, { answers }); if (p) { const t = toks.pop(); toks.push({ ...t, num: `(${t.num} / ${p.per})`, portion: true }); givers.push({ word: r.form, names: `so many for every ${p.per}`, by: p.by }); continue; } }
     const sym = symbolOf(r); if (sym) { toks.push({ num: sym, syms: [sym], from: r.karaka === "apādāna" }); continue; }
     // a word this engine has no name for, that another engine names outright AND can write out by its own documented definition ("squared" is x ^ 2):
     // the other engine writes it out, in the notation both read, and this engine works the rest
@@ -132,7 +153,7 @@ function readWith(rows, E, { answers, whether, described, helpers = [] }) {
     if (named?.fns) { toks.push({ among: named.fns }); givers.push({ word: r.form, names: named.fns.map((f) => f.name).join(" or "), by: named.by }); continue; }
     if ((op?.several || named?.several) && OPEN.has(r.upos)) return { gap: "operation_contested", word: r.form, among: op?.several ?? named.several };
     // a number said as a word that the reader did not mark as a number ("twelve"), by the dictionary's numeral for it
-    const said = valueOf(r, { answers }); if (said != null && OPEN.has(r.upos)) { toks.push({ num: said, syms: [], from: r.karaka === "apādāna" }); continue; }
+    const said = valueOf(r, { answers }); if (said != null && OPEN.has(r.upos)) { number({ num: said, syms: [], from: r.karaka === "apādāna" }); continue; }
     if (OPEN.has(r.upos)) return { gap: "word_names_no_operation", word: r.form };
   }
   if (!toks.some((t) => t.among || t.sum) || !toks.some((t) => t.num)) return { gap: "no_sum_said" };

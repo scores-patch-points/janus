@@ -56,6 +56,16 @@ export function kindAsked(m) {
   return null;
 }
 const marked = (x, v) => String(feat(x, "PronType") ?? "").split(",").includes(v);
+/** whereAsked(meaning, beings) → { of, at, role } | null: a saying made of nothing but an asking adverb whose slot the reader gave as a place, the one it is asked of, and at most a word for being. Three readings of it occur
+ *  in the reader's languages and are one question: the asking word as what is said ("where" the head), hung on the thing ("Où est l'argent ?"), or both hung on a verb that is the copula of what was told ("¿Dónde está el dinero?"; `beings`: those words, off the tellings). */
+export function whereAsked(m, beings = null) {
+  const node = new Map((m?.nodes ?? []).map((n) => [n.key, n])), kids = (k) => m.arcs.filter((a) => a.from === k && !["PUNCT"].includes(node.get(a.to)?.upos)), head = m?.nodes.find((n) => !m.arcs.some((a) => a.to === n.key && node.has(a.from)))?.key; if (!head) return null;
+  const slot = (k) => m.arcs.find((a) => a.to === k)?.karaka ?? null, asks = (k) => { const n = node.get(k); return n.upos === "ADV" && (marked(n, "Int") || marked(n, "Rel")) && !kids(k).some((a) => base(a.rel) !== "nsubj") && slot(k) === "adhikaraṇa"; }, is = (k) => NOMINAL.has(node.get(k).upos), below = kids(head);
+  if (asks(head)) return below.length === 1 && is(below[0].to) ? { of: below[0].to, at: head, role: slot(head) } : null;
+  const w = below.filter((a) => asks(a.to)); if (w.length !== 1) return null; const rest = below.filter((a) => a !== w[0]);
+  if (is(head)) return rest.some((a) => ["nsubj", "csubj", "obj", "obl", "advcl", "conj", "parataxis"].includes(base(a.rel))) ? null : { of: head, at: head, role: slot(w[0].to) };
+  return ["VERB", "AUX"].includes(node.get(head).upos) && beings?.has(lo(node.get(head).lemma)) && rest.length === 1 && base(rest[0].rel) === "nsubj" && is(rest[0].to) ? { of: rest[0].to, at: head, role: slot(w[0].to) } : null;
+}
 /** the words that ask, in a saying that asks: marked as asking, or marked relative and hanging straight on what is asked, where none is marked as asking (owed-step.mjs reads it so too: the reader gives the asking word either way). One inside a clause that only hangs on the asked one
  *  ("when she fell", "that she took") does not ask: it is looked at only where no other does, and then only in a clause that is itself what is said or wanted ("who do you think took it?") */
 function askingIn(g) { const all = [...g.m.nodes, ...(g.m.markers ?? [])].filter((x) => marked(x, "Int") || (marked(x, "Rel") && (x.key === g.head || g.up.get(x.key)?.from === g.head))).map((x) => { const rels = []; for (let k = g.node.has(x.key) ? x.key : x.attachedTo; k; k = g.up.get(k)?.from) { const a = g.up.get(k); if (a && isDoing(g, a)) rels.push(base(a.rel)); } return { x, rels }; });
@@ -74,7 +84,7 @@ export function openPlace({ meaning, polarity, told, whomAt = () => null, cues =
   const Q = graph(meaning), T = told.map((t) => ({ ...t, g: t.g ?? (t.g = graph(t.meaning)) })), rests = new Set(); if (!Q.head) return { verdict: "open", gap: "no_head" };
   const asking = askingIn(Q).filter((x) => !(x.attachedTo === Q.head && ["AUX", "PART"].includes(x.upos))); // an asking word that only helps the doing asks whether, and opens no place if (asking.length > 1) return { verdict: "open", gap: "asks_of_two_places" };
   const at = asking[0] ?? null, atNode = at ? (Q.node.has(at.key) ? at.key : at.attachedTo) : null, path = new Set(); for (let k = atNode; k; k = Q.up.get(k)?.from) path.add(k);
-  if (at && atNode === Q.head) return { verdict: "open", gap: "asks_what_is_said" };
+  const where = at ? whereAsked(meaning, new Set(T.flatMap((t) => (t.meaning.markers ?? []).filter((x) => base(x.rel) === "cop").map((x) => lo(x.lemma))))) : null; if (at && atNode === Q.head && !where) return { verdict: "open", gap: "asks_what_is_said" };
   // THE ASKING WORD LEFT IN FRONT AND ITS CASE WORD LEFT BEHIND ("who did Ines lend the ladder to?"): the reader hangs the case word on the doing by itself. The asked place is then the one the told doing
   // marks with that case word.
   const left = at && Q.up.get(atNode)?.from === Q.head ? Q.kids(Q.head).filter((a) => base(a.rel) === "obl" && Q.node.get(a.to).upos === "ADP" && !Q.kids(a.to).length && !Q.marks(a.to).length) : [], stranded = left.length === 1 ? { k: left[0].to, c: lo(Q.node.get(left[0].to).lemma) } : null;
@@ -172,6 +182,21 @@ export function openPlace({ meaning, polarity, told, whomAt = () => null, cues =
           seek(t, a.to, next ?? inside); } }; go(k, found.at(-1).how === "plain" ? "plain" : found.at(-1).how); };
   for (const t of T) if (t.main) seek(t, t.key, t.asserted ? "plain" : t.hedge ? "hedge" : "not_said_to_be_so");
 
+  // WHERE A THING IS, asked with nothing but the thing, the asking word and a word for being ("Where is the money?"): there is no doing to lay it on. It is laid on what was told of that very thing by a
+  // copula, where the reader gave what is said the same slot the asking word has (a place: "under the bridge"; not "a gift", not "for Tom"). A telling whose case word the reader has no slot for is taken
+  // only where none with the slot was told, and says so (`unsorted`): the words are the teller's own. Of two such tellings the later does not win here: things move, and which holds now was not said.
+  if (where) {
+    const x = { g: Q, k: where.of, t: null }, got = [];
+    for (const f of found) { if (f.how !== "plain" || (f.t.all.get(f.k)?.polarity ?? "affirm") !== polarity) continue; const g = f.t.g, n = g.node.get(f.k), s = g.kids(f.k).find((a) => base(a.rel) === "nsubj"); if (!s || !NOMINAL.has(n.upos) || whenOf(meaning, where.at) !== whenOf(f.t.meaning, f.k)) continue;
+      const role = f.t.meaning.arcs.find((a) => a.to === f.k)?.karaka ?? null, sorted = role === where.role; if (!sorted && (role || !cased(g, f.k).length)) continue;
+      const y = { g, k: s.to, t: f.t }, on = isOne(x, y); if (!on) { if (one(y).upos === "PRON" && !stands(y)) near.push({ miss: "whom_is_open", f, rivals: belief(y, y.k)?.body.possible?.map((c) => c.word) ?? [] }); continue; }
+      if (oneOfTwo(x, y)) { near.push({ miss: "one_of_two", f }); continue; }
+      const out = g.under(s.to), keep = [...g.under(f.k)].filter((k) => !out.has(k)); got.push({ sorted, on, f, who: lo(n.lemma), words: f.t.words(keep, "cop") }); }
+    const best = got.some((z) => z.sorted) ? got.filter((z) => z.sorted) : got, asked = { place: where.role };
+    if (!best.length) { const n = near[0]; return { verdict: "open", gap: n?.miss ?? "no_place_told_of_it", ...asked, ...(n ? { near: [n.f.t.id], ...(n.rivals?.length ? { rivals: n.rivals } : {}) } : {}) }; }
+    const all = [...new Set(best.map((z) => z.words))], used = [...new Set(best.map((z) => z.f.t.id))]; if (all.length > 1) return { verdict: "open", gap: "several_fill_it", ...asked, near: used, rivals: all };
+    return { verdict: "filled", ...asked, ...(best[0].sorted ? {} : { unsorted: true }), fillers: [{ who: best[0].who, words: best[0].words, rests: used }], used, rests: [...new Set([...best[0].on, ...rests])] };
+  }
   const hits = []; for (const f of found) { const r = lay({ g: Q, k: Q.head, t: null }, { g: f.t.g, k: f.k, t: f.t }); if (r.miss) { if (r.near) near.push({ ...r, f }); continue; }
     if (r.own.length && found.filter((z) => lo(z.t.g.node.get(z.k).lemma) === lo(Q.node.get(Q.head).lemma)).length > 1) { near.push({ miss: "asked_with_more_than_was_told", f }); continue; }
     const pol = f.t.all.get(f.k)?.polarity ?? "affirm"; if (f.how !== "plain" && !(f.how === "hedge" && moods(Q, Q.head, cues, support).length)) { near.push({ miss: f.how, f }); continue; } hits.push({ ...r, pol, f }); }
