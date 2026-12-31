@@ -20,3 +20,7 @@ test("a meaning said twice over, in either order, is one meaning; two that only 
   const v = (g) => [{ pos: "verb", glosses: [g] }], A = { deu: new Map([["weinen", v("to weep, cry")], ["rufen", v("to call, shout, cry")]]), spa: new Map([["llorar", v("to cry, to weep")], ["gritar", v("to scream, to shout")]]) }, N = nameless({ answersIn: (l) => A[l] });
   assert.equal(N.mark("weinen", "deu", "VERB"), N.mark("llorar", "spa", "VERB")); assert.notEqual(N.mark("rufen", "deu", "VERB"), N.mark("gritar", "spa", "VERB"));
 });
+test("a bracket in a bracket is an aside too, and what stands after it is no meaning of the word", () => {
+  const v = (g) => [{ pos: "verb", glosses: [g] }], A = { deu: new Map([["trinken", v("to drink (to drink liquids (in bottles, glasses, etc.) by mouth)")]]), spa: new Map([["beber", v("to drink")], ["bocar", v("by mouth")]]) }, N = nameless({ answersIn: (l) => A[l] });
+  assert.equal(N.mark("trinken", "deu", "VERB"), N.mark("beber", "spa", "VERB")); assert.notEqual(N.mark("trinken", "deu", "VERB"), N.mark("bocar", "spa", "VERB"));
+});

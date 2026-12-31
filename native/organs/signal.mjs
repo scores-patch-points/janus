@@ -14,6 +14,7 @@
 // One letter with several signs (54 signs, 400 letters): 4 of 12 new texts read, none wrongly, 0 of 12 shuffled copies and 0 of 16 strings of noise claimed. The search fails, not the price. On practice the published 408 signs of 1969
 // read with 402 letters right; her one sealed try at them, before the search was mended, had failed.
 // NOT DONE: those two; a key longer than 12; a cipher that hides how often its letters come; a string under some twenty symbols says little. Only the first LOOKED symbols are looked at (a bound on cost).
+import { odd, ways } from "./written.mjs"; export { odd };
 const STEP = 8; // the reader's tables: eighths of a bit
 const lg = Math.log2;
 export function rng(seed) { return () => { seed |= 0; seed = (seed + 0x6D2B79F5) | 0; let t = Math.imul(seed ^ (seed >>> 15), 1 | seed); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }; }
@@ -253,12 +254,20 @@ export function tablesOf({ tables, bits, words = null }) {
 }
 /** noiseBits(text) -> what the string costs as noise */
 export function noiseBits(text) { const cs = [...text], K = new Set(cs).size, c = new Map(); let bits = 0; cs.forEach((x, i) => { const v = c.get(x) ?? 0; bits -= lg((v + 0.5) / (i + K / 2)); c.set(x, v + 1); }); return bits; }
-/** wordsSave(text, weights) -> { language, save }: what is saved by taking the string for words of the likeliest language, by the reader's own price of each word; what stands in no word is priced as noise is */
+/** inStretches(text, weights) -> what the words are worth (ln) told as stretches, one language at a time, every change paid for: one word in 461 that open or stand after a mark begins a run of two foreign words or more, one in 1,835 elsewhere
+ *  (counted in the open trees of 43 languages, 7.58 million words). So a saying in two languages, one after the other, is words and no cipher (owner, 2026-12-30: things are in one language at a time) */
+export const INSIDE = Object.freeze({ open: 461, elsewhere: 1835 });
+export function inStretches(text, { languages, words }) {
+  const K = languages.length; let on = words[0].lp.slice(), come = new Array(K).fill(-Infinity); // on: in the language; come: just come to it, and the next word is in it too
+  for (let t = 1; t < words.length; t++) { const e = words[t].lp, open = /\p{P}/u.test(text.slice(words[t - 1].at[1], words[t].at[0])), into = Math.max(...on) - Math.log((open ? INSIDE.open : INSIDE.elsewhere) * K), kept = on.map((v, i) => Math.max(v, come[i]) + e[i]); come = e.map((x) => into + x); on = kept; } // regex-ok: punctuation of any script
+  return Math.max(...on);
+}
+/** wordsSave(text, weights) -> { language, save }: what is saved by taking the string for words of the likeliest language, or of several one after another, by the reader's own price of each word; what stands in no word is priced as noise is */
 export function wordsSave(text, { languages, words }) {
   const cs = [...text], K = new Set(cs).size, c = new Map(); let at = 0, noise = 0, rest = 0; const inWord = (i) => words.some((w) => w.at[0] <= i && i < w.at[1]);
   cs.forEach((x, i) => { const v = c.get(x) ?? 0, b = -lg((v + 0.5) / (i + K / 2)); c.set(x, v + 1); noise += b; if (!inWord(at) && x !== " ") rest += b; at += x.length; });
   if (!words.length) return { language: null, save: 0 }; let best = 0; const lp = languages.map((_, j) => words.reduce((a, w) => a + w.lp[j], 0)); lp.forEach((v, j) => { if (v > lp[best]) best = j; });
-  return { language: languages[best], save: noise + lp[best] / Math.LN2 - rest };
+  return { language: languages[best], save: noise + Math.max(lp[best], inStretches(text, { languages, words })) / Math.LN2 - rest };
 }
 /** severally(own, know, rnd) -> guesses with one letter having several signs. A sign is a mark, a pair or three of them, or a group between spaces where all are as long. Tried only where there are more signs than letters and each is met
  *  FEW times or more on the whole: fewer cannot pay for the list of what they stand for. The signs that best save by letters are mended by the words they then fall into */
@@ -286,17 +295,19 @@ export function taken(on, { order = "as written", marks = 0, groups = false }) {
   const z = groups ? on.split(" ").filter(Boolean) : marks ? [...on].filter((c) => c.trim()).reduce((a, c, i) => (i % marks ? (a[a.length - 1] += c) : a.push(c), a), []) : [...on];
   if (order === "backwards") return z.reverse(); if (!order.columns) return z; const k = order.columns.length, n = z.length, rows = Math.ceil(n / k), full = n % k || k, y = new Array(n); let p = 0; for (const c of order.columns) for (let r = 0; r < (c < full ? rows : rows - 1); r++) y[r * k + c] = z[p++]; return y;
 }
-/** look(text, know) -> { looked, noise, guesses }: the best guesses first. The same string and tables give the same guesses (seeded by the string). `letters` true where letters would be of use and were not handed in */
-export function look(text, know = null) {
+/** look(text, know) -> { looked, noise, guesses }: the best guesses first. The same string and tables give the same guesses (seeded by the string). `letters` true where letters would be of use and were not handed in.
+ *  Whether it is the same text in other signs is asked first (written.mjs); where that reads it, or `hunt` is false, no key is hunted for */
+export function look(text, know = null, { hunt = true } = {}) {
   const own = [...text].slice(0, LOOKED).join(""), marks = own.toLowerCase(), said = [...marks.normalize("NFD")].filter((c) => /[\p{L}\p{N} ]/u.test(c)).join("").replace(/ +/g, " ").trim(); // regex-ok: letters and figures of any script, runs of spaces
-  const seed = [...own].reduce((a, c) => (a * 31 + c.codePointAt(0)) | 0, 7), pick = (G) => G.map(({ what, kind, l = null, how = null, save, read = null, kept = null, strands = null, onward = null, repeats = null, redo = null, control = null }) => ({ what, kind, language: l, how, save: +save.toFixed(1), read: read ?? kept, whole: !!read, ...(strands ? { strands } : {}), ...(onward ? { onward } : {}), ...(repeats ? { repeats } : {}), ...(redo ? { redo } : {}), ...(control ? { control } : {}) }));
-  const order = pick(guesses(own, [], rng(seed))), G = [...order.filter((g) => g.kind === "order")]; if (know?.length && said.length > 1) G.push(...pick(guesses(said, know, rng(seed))).filter((g) => g.kind === "language"));
-  if (know?.length && !G.some((g) => g.kind === "language" && g.save > WELL * said.length)) G.push(...pick(severally(own, know, rng(seed))));
-  const seen = new Set(), out = G.sort((a, b) => b.save - a.save || (a.what < b.what ? -1 : 1)).filter((g) => { const k = `${g.kind}|${g.language}|${g.read ?? g.what}`; return !seen.has(k) && seen.add(k); });
+  const seed = [...own].reduce((a, c) => (a * 31 + c.codePointAt(0)) | 0, 7), pick = (G) => G.map(({ what, kind, l = null, how = null, save, text: told = null, read = null, kept = null, strands = null, onward = null, repeats = null, redo = null, control = null }) => ({ what, kind, language: l, how, save: +save.toFixed(1), read: read ?? kept, whole: !!read, ...(told ? { text: told } : {}), ...(strands ? { strands } : {}), ...(onward ? { onward } : {}), ...(repeats ? { repeats } : {}), ...(redo ? { redo } : {}), ...(control ? { control } : {}) }));
+  const heard = (t) => [...t.toLowerCase().normalize("NFD")].filter((c) => /[\p{L}\p{N} ]/u.test(c)).join("").replace(/ +/g, " ").trim(), other = know?.length ? pick(ways(text, know, { both, cutWords, lexicon, noiseBits, letters: cost4, guesses: hunt ? (t) => pick(guesses(heard(t), know, rng(seed))) : null })) : [], read = other.some((g) => g.save > WELL * marks.length); // regex-ok: letters and figures of any script, runs of spaces
+  const order = pick(guesses(own, [], rng(seed))), G = [...order.filter((g) => g.kind === "order"), ...other]; if (know?.length && said.length > 1 && hunt && !read) G.push(...pick(guesses(said, know, rng(seed))).filter((g) => g.kind === "language"));
+  if (know?.length && hunt && !G.some((g) => g.kind === "language" && g.save > WELL * said.length)) G.push(...pick(severally(own, know, rng(seed))));
+  const seen = new Set(), out = G.sort((a, b) => b.save - a.save || (a.what < b.what ? -1 : 1)).filter((g) => { const k = `${g.kind}|${g.language}|${g.how === "as it stands"}|${g.read ?? g.what}`; return !seen.has(k) && seen.add(k); });
   // HOW IT IS REDONE BY HAND, from this entry alone (signal-audit.mjs does so, and calls nothing here): the string it was done on, the order it is taken in, and the key
-  for (const g of out) { if (!g.redo) continue; const on = g.how === "several signs" ? own : said, R = g.redo, full = R.letters && !Object.keys(R.letters).length ? taken(on, R) : null; g.redo = { on, ...R };
+  for (const g of out) { if (!g.redo || g.redo.written) continue; const on = g.how === "several signs" ? own : said, R = g.redo, full = R.letters && !Object.keys(R.letters).length ? taken(on, R) : null; g.redo = { on, ...R };
     if (full) { const key = {}, text = g.read, at = R.spans ? R.spans.flatMap(([a, b]) => Array.from({ length: b - a }, (_, i) => a + i)) : full.map((_, i) => i), letters = [...(R.spans ? text.replaceAll("·", "") : text)]; at.forEach((i, j) => { key[full[i]] = letters[j]; }); g.redo.letters = Object.fromEntries(Object.entries(key).sort((a, b) => (a[0] < b[0] ? -1 : 1))); } }
   // the best reading as a telling: its words set apart where the string had none apart, and of a reading in places what stands together
-  for (const g of out.slice(0, 3)) { const k = g.kind === "language" && g.read && know?.find((k) => k.joined.l === g.language); if (!k?.words) continue; const L = k.joined, X = lexicon(L, k.words), apart = (t) => (t.includes(" ") ? t.trim() : cutWords(L, X, Int32Array.from([...t], (c) => L.id.get(c)))); g.text = g.read.split("·").filter((t) => [...t].length >= 12).map(apart).join(". ") || null; }
+  for (const g of out.slice(0, 3)) { if (g.text) continue; const k = g.kind === "language" && g.read && know?.find((k) => k.joined.l === g.language); if (!k?.words) continue; const L = k.joined, X = lexicon(L, k.words), apart = (t) => (t.includes(" ") ? t.trim() : cutWords(L, X, Int32Array.from([...t], (c) => L.id.get(c)))); g.text = g.read.split("·").filter((t) => [...t].length >= 12).map(apart).join(". ") || null; }
   return { looked: [...own].length, noise: +noiseBits(own).toFixed(1), guesses: out, seed };
 }
