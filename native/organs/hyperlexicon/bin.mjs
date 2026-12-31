@@ -107,6 +107,12 @@ export function openHyperlexiconBin(dir) {
   /** The counter groups of a type: [{lang, uses, documents, birth, corroboration}]. */
   const groupsOf = (t) => { const out = []; for (let k = Number(tcOff.get(t)); k < Number(tcOff.get(t + 1)); k++) out.push({ lang: cLangs[tcLang.get(k)], uses: tcUses.get(k), documents: tcDocs.get(k), birth: tcBirth.get(k), corroboration: tcCorrob.get(k) === NONE ? null : tcCorrob.get(k) }); return out; };
 
+  // THE ROWS OF A NODE (2026-12-31): "surfaces" went through all 11 million rows at every ask, 0.6 to 2.4 s each, and pushed every other page out of memory; one question asks it dozens of times. The rows in the order of their nodes are written once,
+  // beside the store at the first such ask (45 MB, named by the store it was made from), and found by halving. Where it cannot be made (a folder that may not be written, no room) every row is gone through as before: slower, the same answer
+  let byNode; const nodeRows = () => { if (byNode !== undefined) return byNode; const N = nNode.length, name = `names.bynode.${String(manifest.from_v1_head).replace(/[^0-9a-z]/gi, "").slice(0, 12)}.${N}`, file = path.join(dir, name); // regex-ok: a file's name
+    try { if (!fs.existsSync(file) || fs.statSync(file).size !== N * 4) { const raw = fs.readFileSync(path.join(dir, "names.node")), node = new Uint32Array(raw.buffer.slice(raw.byteOffset, raw.byteOffset + N * 4)), at = new Uint32Array(ids.length + 1), rows = new Uint32Array(N); for (let i = 0; i < N; i++) at[node[i] + 1]++; for (let i = 0; i < ids.length; i++) at[i + 1] += at[i]; for (let i = 0; i < N; i++) rows[at[node[i]]++] = i; const tmp = `${file}.${process.pid}`; try { fs.writeFileSync(tmp, Buffer.from(rows.buffer)); fs.renameSync(tmp, file); } catch (e) { fs.rmSync(tmp, { force: true }); throw e; } }
+      return (byNode = col(name, Uint32Array)); } catch { return (byNode = null); } };
+  const rowsOfNode = (n) => { const B = nodeRows(), out = []; if (!B) { for (let r = 0; r < nNode.length; r++) if (nNode.get(r) === n) out.push(r); return out; } let lo = 0, hi = B.length; while (lo < hi) { const m = (lo + hi) >>> 1; if (nNode.get(B.get(m)) < n) lo = m + 1; else hi = m; } for (; lo < B.length; lo++) { const r = B.get(lo); if (nNode.get(r) !== n) break; out.push(r); } return out; };
   // the surface written at row r (rows are grouped by surface index via grp)
   const surfOfRow = (r) => { let lo = 0, hi = grp.length - 1; while (lo < hi) { const m = (lo + hi + 1) >>> 1; if (grp.get(m) <= r) lo = m; else hi = m - 1; } return surf.str(lo); };
   const head = manifest.from_v1_head;
@@ -163,7 +169,7 @@ export function openHyperlexiconBin(dir) {
         if (typeof ask.id !== "string") return refuse("no_id");
         const n = nodeIx(ask.id); if (n < 0) return { head, null: "unknown", gap: "not_a_giver_node", node: ask.id };
         const lang = typeof ask.lang === "string" ? ask.lang : null, out = [];
-        for (let r = 0; r < nNode.length; r++) if (nNode.get(r) === n && (!lang || langs[nLang.get(r)] === lang)) out.push({ surface: surfOfRow(r), lang: langs[nLang.get(r)], kind: kinds[nKind.get(r)], giver: givers[nGiver.get(r)] });
+        for (const r of rowsOfNode(n)) if (!lang || langs[nLang.get(r)] === lang) out.push({ surface: surfOfRow(r), lang: langs[nLang.get(r)], kind: kinds[nKind.get(r)], giver: givers[nGiver.get(r)] });
         return { head, node: ask.id, lang, surfaces: out, standing: "given · ungrounded · undecided" };
       }
       case "node": {

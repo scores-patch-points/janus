@@ -8,6 +8,7 @@
 //             an ask that says pack: "br" has its list packed (brotli), and so is the answer, whose body says it too
 //   as "clauses"   each { meaning, language }: an EOT meaning                                     → the clauses it holds, as clausesOf gives them (nothing else is written)
 //      "kin"       each { word, p? }: an English noun, or a verb (p: "verb")                                        → { word, same, does, giver }: the words WordNet sets beside it and the doings that say it (word-kin.mjs)
+//      "without"   each { supposed: { verb, year? }, doing: { verb, year?, otherCause? } }: a doing, and a thing supposed not to have been → { verdict: falls | stands | may, rule } (without-it.mjs)
 //      "standing"  each { within, name, observations }: every observation on the log `name` in the folder `within` of this one that is not yet cut is cut, by an entry of janus's own
 //                                                                                                 → for each of `observations`, the keys of the claims that stand
 //      "mentions"  each { layer, reach } (a blob: khôra's mentions and the rows of their sentences) or { doc, reach } (one document as khôra left it on this folder's reading log)
@@ -24,7 +25,7 @@
 // env: PHAROS_LIB (the log library's module; no default). The reader's three measured tables are read off this log (`panini.table`, written by the reader's own step when it starts; clauses.mjs tablesOff): without one of them what
 // was only wished would pass for what was done, or the other way about, and the asker would not know. So a way that cuts (NEEDS) is refused by the table's name while one is not there. With --stay it waits for the reader first, at
 // most WAIT, for the reader's step may have been started a moment after this one. Run once, the command refuses and writes nothing. The answer names the tables it was cut by (`tables`: their entries).
-import path from "node:path"; import { existsSync, fstatSync, realpathSync } from "node:fs"; import { fileURLToPath, pathToFileURL } from "node:url"; import { brotliCompressSync, brotliDecompressSync, constants as Z } from "node:zlib"; import { clausesOf, currentClauses, openJanus, segment, tablesOff } from "./clauses.mjs"; import { kin } from "./word-kin.mjs"; import { depositLinks, depositPossibilities, layerOf, linksOf, offersOf, posed } from "./mention-links.mjs"; import { referentsOf } from "./referents.mjs";
+import path from "node:path"; import { existsSync, fstatSync, realpathSync } from "node:fs"; import { fileURLToPath, pathToFileURL } from "node:url"; import { brotliCompressSync, brotliDecompressSync, constants as Z } from "node:zlib"; import { clausesOf, currentClauses, openJanus, segment, tablesOff } from "./clauses.mjs"; import { kin } from "./word-kin.mjs"; import { withoutIt } from "./without-it.mjs"; import { depositLinks, depositPossibilities, layerOf, linksOf, offersOf, posed } from "./mention-links.mjs"; import { referentsOf } from "./referents.mjs";
 export const ASKS = ".to_cut", ANSWER = "janus.cut", CELL = "SEG·Figure", LOG = "cut", WAIT = 120000; const NEEDS = new Set(["clauses", "standing", "referred"]);
 const said = (e) => String(e?.message ?? e).slice(0, 200);
 /** an ask that says pack: "br" has its list packed on the log, and its answer is packed too (its body says so): what is written stays small */
@@ -38,6 +39,7 @@ export function openStep({ P, dir, wait = 0 }) {
   const WAYS = {
     clauses: ({ meaning, language }) => clausesOf(meaning, language),
     kin: ({ word, p }) => kin(word, p),
+    without: (x) => withoutIt(x),
     standing({ within, name, observations }) { const to = path.resolve(base, String(within)); if (!to.startsWith(base + path.sep)) throw new Error("the folder named leads out of this log"); const j = openJanus(to, name); segment(j); const by = new Map(observations.map((o) => [o, []])); for (const c of currentClauses(P.entries(j))) by.get(c.body.observation)?.push(c.body.key); return observations.map((o) => by.get(o)); },
     mentions({ layer, doc, reach }) { const L = layerIn({ layer, doc }), offered = ["third", "speech", "noun"].map((who) => [who, offersOf(L, { reach, who })]);
       return { links: linksOf(L).links, offered, ...(doc ? { added: depositPossibilities({ P, dir: base, doc }, offered.flatMap(([, list]) => list.filter((o) => o.candidates.length))).added } : {}) }; },

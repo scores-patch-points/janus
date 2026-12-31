@@ -28,9 +28,9 @@
 // for a language with no received table of connectives; JANUS_KEEP (a folder) keeps a derived one. MATH_DOOR, or ELINOR_PYTHON with ELINOR_PY_MODULES, for a second engine.
 // No dictionary and no reader of one is handed in: what a word means reaches janus as the reader's answer on the log, and each such use of the dictionary stands there.
 import fs from "node:fs"; import path from "node:path"; import zlib from "node:zlib"; import readline from "node:readline"; import { spawn } from "node:child_process"; import { createRequire } from "node:module"; import { createHash } from "node:crypto"; import { fileURLToPath, pathToFileURL } from "node:url";
-import { segment, openJanus, tablesOff } from "./clauses.mjs"; import { answer } from "./follows.mjs"; import { mathjsInstrument, doorInstrument } from "./instruments.mjs"; import { cueTable, flow as reasoningFlow, trailsFromCredits } from "./reasoning-flow.js"; import { worded } from "./aliases.mjs";
+import { segment, openJanus, tablesOff } from "./clauses.mjs"; import { answer } from "./follows.mjs"; import { mathjsInstrument, doorInstrument } from "./instruments.mjs"; import { cueTable, flow as reasoningFlow, trailsFromCredits } from "./reasoning-flow.js"; import { worded } from "./aliases.mjs"; import { supposedOf, SUPPOSED, SUPPOSED_CELL } from "./supposed.mjs";
 const HERE = path.dirname(fileURLToPath(import.meta.url)), own = (...p) => path.join(HERE, "..", ...p), LOG = "khora";
-export const KINDS = Object.freeze({ "janus.worded": "SIG·Figure", "janus.instruments": "INS·Ground", "janus.to_sense": "DEF·Ground", "janus.to_letters": "DEF·Ground", "janus.signal": "EVA·Figure", "reason-paths": "SYN·Figure", "reason-slot": "SEG·Ground" });
+export const KINDS = Object.freeze({ "janus.worded": "SIG·Figure", "janus.instruments": "INS·Ground", "janus.to_sense": "DEF·Ground", "janus.to_letters": "DEF·Ground", "janus.signal": "EVA·Figure", "reason-paths": "SYN·Figure", "reason-slot": "SEG·Ground", [SUPPOSED]: SUPPOSED_CELL });
 const REASON_STATUS = Object.freeze({ openSlot: Object.freeze({ cell: "SIG·Ground", op: "SIG", grain: "Ground" }) });
 const lib = () => { if (!process.env.PHAROS_LIB) throw new Error("set PHAROS_LIB to the log library's module: janus holds no log library of its own"); return import(process.env.PHAROS_LIB.startsWith("file:") ? process.env.PHAROS_LIB : pathToFileURL(path.resolve(process.env.PHAROS_LIB)).href); };
 const declare = (P, h) => { for (const [name, cell] of Object.entries(KINDS)) if (!P.hasKind(h, name)) P.weave(h, { cell: "DEF·Figure", kind: "kind", addr: `kind:${name}`, body: { name, cell } }); };
@@ -111,12 +111,14 @@ function reasonStage(P, h, saying, I, language) {
   // A shape is admitted by its newest standing: one that no longer beats chance is let go.
   const credits = all.filter((e) => e.kind === "reason-credit" && e.body.settled_by).map((e) => e.body), admitted = new Set();
   for (const e of all) if (e.kind === "reason-standing") { const k = `${e.body.route}|${e.body.head}`; if (e.body.status?.cell === "EVA·Pattern" && e.body.settled) admitted.add(k); else admitted.delete(k); }
-  const trails = trailsFromCredits(credits), have = new Set(all.filter((e) => e.kind === "reason-paths").map((e) => e.addr));
+  const trails = trailsFromCredits(credits), have = new Set(all.filter((e) => e.kind === "reason-paths" || e.kind === SUPPOSED).map((e) => e.addr));
   for (const read of reads) {
     const bytes = P.getBlob(h, read.body.records); if (!bytes) continue;
     const records = JSON.parse(bytes.toString("utf8"));
     records.forEach((rec, i) => {
-      const statement = `${saying}#s${read.body.n}.${i}`, addr = `reason-paths:${statement}`; if (have.has(addr)) return;
+      const statement = `${saying}#s${read.body.n}.${i}`, addr = `reason-paths:${statement}`, sup = have.has(`supposed:${statement}`) ? null : supposedOf(rec, I.cues); // what it takes as given, and whether that takes something away (supposed.mjs)
+      if (sup) P.weave(h, { cell: SUPPOSED_CELL, kind: SUPPOSED, addr: `supposed:${statement}`, of: [read.id], body: { saying, n: read.body.n, record: i, statement, language, ...sup } });
+      if (have.has(addr)) return;
       const f = reasoningFlow(rec, { cues: I.cues, trails, admit: (shape) => admitted.has(shape) });
       if (!f.least || !(f.readings ?? []).length) return;
       const path = P.weave(h, { cell: KINDS["reason-paths"], kind: "reason-paths", addr, of: [read.id], body: {

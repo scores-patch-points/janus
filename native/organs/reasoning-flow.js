@@ -47,7 +47,7 @@ export function cueTable(json) {
   const m = (o) => new Map(Object.entries(o ?? {}));
   // whose senses these are: carried over from the dictionary, received from a book that was read, or only a candidate (every giver named says that it was not read)
   const giver = json.standing === "derived" ? "derived" : (json.givers ?? []).some((g) => g.read !== false) ? "received" : "candidate";
-  return { language: json.language, giver, connectives: m(json.connectives), coordinators: m(json.coordinators), inference: m(json.inference_adverbs), modals: m(json.modals), adverbs: m(json.sentence_adverbs), attitudes: m(json.attitudes), quantifiers: m(json.quantifiers) };
+  return { language: json.language, giver, connectives: m(json.connectives), coordinators: m(json.coordinators), inference: m(json.inference_adverbs), modals: m(json.modals), adverbs: m(json.sentence_adverbs), attitudes: m(json.attitudes), quantifiers: m(json.quantifiers), supposes: m(json.supposes) };
 }
 
 // ---------------------------------------------------------------- trails: competency, learned and fading
