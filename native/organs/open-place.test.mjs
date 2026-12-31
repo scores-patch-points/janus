@@ -64,6 +64,8 @@ test("FALSIFIER: 'Ana says Leo took it' does not answer 'who took it?', nor whet
     5 the the DET _ 6 det
     6 key key NOUN Number=Sing 4 obj karman`, { 2: {}, 4: { main: false } }]);
   for (const r of [ask(WHO_TOOK, says), askS(did("Leo"), says)]) { assert.equal(r.verdict, "open"); assert.equal(r.gap, "said_by_someone"); assert.deepEqual(r.near, ["o0.2"]); }
+  const mia = talk([LEO.replace("1 Leo Leo", "1 Mia Mia"), { 2: {}, 12: { main: false } }]).map((t) => ({ ...t, id: "o9.2" })); // the same told of another: near for another reason, and not named among what stopped this one
+  const mixed = askS(did("Leo"), [...mia, ...says]); assert.equal(mixed.gap, "said_by_someone"); assert.deepEqual(mixed.near, ["o0.2"]);
 });
 const denied = (extra = "") => talk([`1 Leo Leo PROPN Number=Sing 4 nsubj kartṛ
   2 did do AUX ${PAST} 4 aux
