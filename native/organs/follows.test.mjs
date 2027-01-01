@@ -314,3 +314,84 @@ test("what is told as so against what is told must be is a wrong, found by the s
   assert.deepEqual(breaks(kind), [{ demand: "p0", by: ["p1", "p2"] }], "of a kind: only who is told to be of it");
   const both = P(must("paint(karman:bridge)", true), did("ann", "paint(karman:bridge)"), did("ann", "paint(karman:bridge)", true)); assert.deepEqual(breaks(both), [], "tellings that cannot all be true are left out: from them a wrong would follow too");
 });
+
+test("every wrong against one demand is found, not the first alone; a demand that asks nothing of what was told is not put to it", () => {
+  const must = (pred) => ({ one: "everyone", pred: `may: ${pred}`, bare: pred, demand: { pred, forbids: true, everyone: true, by: "may" } }), did = (who, pred) => ({ one: who, pred, deny: false });
+  assert.deepEqual(breaks(P(must("paint(karman:bridge)"), did("ann", "paint(karman:bridge)"), did("tom", "paint(karman:bridge)"), did("eve", "paint(karman:fence)"))), [{ demand: "p0", by: ["p1"] }, { demand: "p0", by: ["p2"] }], "two did it: two wrongs");
+  assert.deepEqual(breaks(P(must("ring(karman:bell)"), must("paint(karman:bridge)"), did("ann", "paint(karman:bridge)"))), [{ demand: "p1", by: ["p2"] }], "the other demand is untouched");
+});
+
+test("the first thing laid is the ground: read on the instance's log it is cut as a saying is and what it demands is everyone's first premise; not read yet, that is said and nothing stands in its place", needsLog, async () => {
+  const fs = await import("node:fs"), os = await import("node:os"), path = await import("node:path"), zlib = await import("node:zlib"), { segment } = await import("./clauses.mjs"), { answer } = await import("./follows.mjs"), { firstText, firstLaid, ASK } = await import("./first-laid.mjs");
+  const F = await firstText(process.env.PHAROS_LIB); if (!F) return; // a log library that names no first thing: nothing to lay
+  assert.equal(firstLaid(LOG, os.tmpdir(), null).gap, "no_first_text");
+  const up = fs.mkdtempSync(path.join(os.tmpdir(), "janus-first-")), dir = path.join(up, "talk"), as = (writer, d = up) => LOG.open("khora", { dir: d, writer }), kind = (h, name, cell) => LOG.weave(h, { cell: "DEF·Figure", kind: "kind", addr: `kind:${name}`, body: { name, cell } }), br = (x) => zlib.brotliCompressSync(Buffer.from(JSON.stringify(x)));
+  const modals = new Map([["shall", ["future", "obligation"]]]), cues = { ...CUES, modals };
+  // "No one shall paint the bridge." and somebody's doing, made by hand. Whether a doing under a helper is told as so is the reader's tables' to say (clauses.mjs tablesOff); none is handed here, so the doing is written as finite
+  const ban = { language: "eng", surface: { text: "No one shall paint the bridge.", keyOfId: {}, lines: [] }, meaning: { nodes: [{ ...W("v", "paint", "VERB", { VerbForm: "Fin", Mood: "Ind" }), markers: ["v~shall"] }, { ...W("s", "one", "PRON"), markers: ["s~no"] }, W("o", "bridge", "NOUN")], markers: [M_("v", "shall", "aux", "AUX", { VerbForm: "Fin" }), M_("s", "no", "det", "DET", { PronType: "Neg" })], arcs: [Arc(null, "v", "root"), Arc("v", "s", "nsubj", "kartṛ"), Arc("v", "o", "obj", "karman")] } };
+  const did = (who, what) => ({ language: "eng", surface: { text: `${who} painted the ${what}.`, keyOfId: {}, lines: [] }, meaning: doing(who, "paint", { nodes: [W("o", what, "NOUN")], arcs: [Arc("v", "o", "obj", "karman")] }) });
+  // nobody has read it and no reader is here: nothing to ask, and it says so
+  kind(as("penelope"), "penelope.to_read", "INS·Figure"); assert.deepEqual(firstLaid(LOG, dir, F), { gap: "first_text_not_read" });
+  // somebody asked for it: that ask is the one waited for, and janus asks nothing of its own
+  const pen = as("penelope"), ask = LOG.weave(pen, { cell: "INS·Figure", kind: "penelope.to_read", addr: "demands:to_read:r1", body: { later: true, as: "document", language: "eng", n: 1, pack: "br", texts: LOG.putBlob(pen, br([F.text])) } });
+  LOG.weave(pen, { cell: "INS·Figure", kind: "penelope.to_read", addr: "other", body: { as: "document", n: 1, pack: "br", texts: LOG.putBlob(pen, br(["Another text."])) } });
+  assert.deepEqual(firstLaid(LOG, dir, F), { gap: "first_text_not_read", asked: ask.id }); assert.equal(LOG.entries(as("janus")).filter((e) => e.kind === ASK).length, 0);
+  // the reader answered: its records are cut, each clause named by where it stands in that read and carrying the sentence as written
+  const pan = as("panini"); kind(pan, "panini.asked_read", "INS·Figure"); const got = LOG.weave(pan, { cell: "INS·Figure", kind: "panini.asked_read", addr: `asked_read:${ask.id}`, of: [ask.id], body: { ask: ask.id, as: "document", n: 1, pack: "br", answers: LOG.putBlob(pan, br([{ v: { eot: [ban] } }])) } });
+  const L = firstLaid(LOG, dir, F); assert.equal(L.read, got.id); assert.equal(L.sha256, F.sha256); assert.equal(L.language, "eng"); assert.equal(L.clauses.length, 1); assert.equal(L.clauses[0].said, "No one shall paint the bridge."); assert.equal(L.clauses[0].id, `first:${got.id.slice(0, 16)}:0:0`); assert.equal(L.clauses[0].at, undefined, "a sentence that is not in the first text has no place in it");
+  // a talk on a log within it: the ground is nobody's telling, and it is there for every asker
+  const k = as("khora", dir), j = () => LOG.open("khora", { dir, writer: "janus" }); kind(k, "observation", "INS·Figure"); kind(j(), "clause", "SEG·Figure"); let n = 0;
+  const tell = (source, rec) => LOG.weave(k, { cell: "INS·Figure", kind: "observation", addr: `obs:${n++}`, body: { source, act: "statement", language: "eng", records: [rec], gaps: [] } }), of = (kd) => LOG.entries(j()).filter((e) => e.kind === kd);
+  const a1 = tell("a", did("Ann", "bridge")); tell("b", did("Tom", "fence")); segment(j());
+  await answer(j(), { P: LOG, cues, first: { gap: "first_text_not_read", asked: ask.id } });
+  assert.deepEqual(of("janus.ground").map((e) => e.body), [{ gap: "first_text_not_read", asked: ask.id }], "not read yet: said once"); assert.ok(of("told_together").every((e) => !e.body.broken), "and nothing is held in its place");
+  await answer(j(), { P: LOG, cues, first: { ...L, cues } }); const G = of("janus.ground").at(-1), T = of("told_together");
+  assert.deepEqual(G.body, { sha256: F.sha256, read: got.id, language: "eng", clauses: 1, demands: 1, unformed: 0 }); assert.equal(of("janus.ground").length, 2, "a change is a new entry resting on the one before"); assert.deepEqual(G.of, [of("janus.ground")[0].id]);
+  const A = T.findLast((e) => e.body.source === "a"), B = T.findLast((e) => e.body.source === "b"), clauseOf = (o) => of("clause").find((c) => c.body.observation === o.id).id;
+  assert.deepEqual(A.body.broken, [{ demand: L.clauses[0].id, by: [clauseOf(a1)], first: true, said: "No one shall paint the bridge." }]); assert.deepEqual(A.body.broke.map((b) => b.completed), [clauseOf(a1)]); assert.equal(A.body.stands, true, "a wrong, not a contradiction"); assert.ok(A.of.includes(G.id), "it rests on what was laid");
+  assert.ok(!B.body.broken, "who painted the fence broke nothing");
+  await answer(j(), { P: LOG, cues, first: { ...L, cues } }); assert.equal(of("janus.ground").length, 2); assert.equal(of("told_together").length, T.length, "run again it adds nothing");
+  // a sentence that IS in the first text is placed in it by where its doing stands, so that whoever holds that text's demands by their places knows which one it is
+  { const up3 = fs.mkdtempSync(path.join(os.tmpdir(), "janus-first-")), pen3 = as("penelope", up3), pan3 = as("panini", up3), begins = "No one shall be held in slavery", i0 = F.text.indexOf(begins), sentence = F.text.slice(i0, F.text.indexOf(".", i0) + 1); assert.ok(i0 >= 0);
+    kind(pen3, "penelope.to_read", "INS·Figure"); kind(pan3, "panini.asked_read", "INS·Figure"); const ask3 = LOG.weave(pen3, { cell: "INS·Figure", kind: "penelope.to_read", addr: "demands:to_read:r1", body: { as: "document", n: 1, pack: "br", texts: LOG.putBlob(pen3, br([F.text])) } });
+    const art4 = { language: "eng", surface: { text: sentence, keyOfId: { 2: "s", 5: "v", 7: "o" }, lines: ["1\tNo", "2\tone", "3\tshall", "4\tbe", "5\theld", "6\tin", "7\tslavery"] }, meaning: { nodes: [{ ...W("v", "hold", "VERB", { VerbForm: "Fin", Mood: "Ind" }), markers: ["v~shall"] }, { ...W("s", "one", "PRON"), markers: ["s~no"] }, { ...W("o", "slavery", "NOUN"), markers: ["o~in"] }], markers: [M_("v", "shall", "aux", "AUX", { VerbForm: "Fin" }), M_("s", "no", "det", "DET", { PronType: "Neg" }), M_("o", "in", "case", "ADP")], arcs: [Arc(null, "v", "root"), Arc("v", "s", "nsubj:pass", "karman"), Arc("v", "o", "obl", "adhikaraṇa")] } };
+    LOG.weave(pan3, { cell: "INS·Figure", kind: "panini.asked_read", addr: `asked_read:${ask3.id}`, of: [ask3.id], body: { ask: ask3.id, as: "document", n: 1, pack: "br", answers: LOG.putBlob(pan3, br([{ v: { eot: [art4] } }])) } });
+    const L3 = firstLaid(LOG, up3, F); assert.equal(L3.clauses[0].at, F.text.indexOf("held", i0)); assert.equal(F.text.slice(L3.clauses[0].at, L3.clauses[0].at + 4), "held"); }
+  // with no read of it anywhere and a reader that says it is here, janus asks for it itself, once
+  const up2 = fs.mkdtempSync(path.join(os.tmpdir(), "janus-first-")); kind(as("panini", up2), "panini.reader", "INS·Figure");
+  const own = firstLaid(LOG, up2, F), asked = LOG.entries(as("janus", up2)).filter((e) => e.kind === ASK); assert.equal(own.gap, "first_text_not_read"); assert.equal(asked.length, 1); assert.equal(own.asked, asked[0].id); assert.equal(asked[0].body.later, true); assert.equal(asked[0].body.language, undefined, "the reader says which language it is");
+  assert.equal(firstLaid(LOG, up2, F).asked, asked[0].id); assert.equal(LOG.entries(as("janus", up2)).filter((e) => e.kind === ASK).length, 1, "asked once");
+});
+
+test("a plainer saying is so whenever the fuller one is, for what cannot stand together and for what breaks a demand as for what is answered; never the other way", () => {
+  const must = (pred) => ({ one: "everyone", pred: `shall: ${pred}`, bare: pred, demand: { pred, forbids: true, everyone: true, by: "shall" } }), P2 = (...x) => x.map(([form, less], i) => ({ id: `p${i}`, form, ...(less ? { less } : {}) }));
+  const long = [{ one: "ravi", pred: "past: hold(in slavery,for ten years)", time: "past: ", deny: false }, [["past: hold(in slavery,for ten years)", "past: hold(in slavery)"], ["past: hold(in slavery,for ten years)", "past: hold(for ten years)"]]];
+  assert.deepEqual(breaks(P2([must("hold(in slavery)")], long)), [{ demand: "p0", by: ["p1"] }], "held in slavery for ten years is held in slavery");
+  assert.deepEqual(breaks(P2([must("hold(in slavery,for ten years)")], [{ one: "ravi", pred: "past: hold(in slavery)", time: "past: ", deny: false }])), [], "never the other way: who was held was not thereby held ten years");
+  assert.deepEqual(breaks(P2([must("hold(in chains)")], long)), [], "another doing is not touched");
+  assert.deepEqual(cannotStand(P2(long, [{ one: "ravi", pred: "past: hold(in slavery)", time: "past: ", deny: true }])).map((c) => c.map((p) => p.id)), [["p0", "p1"]], "told in full, and the plain saying denied: they cannot both be true");
+  assert.deepEqual(cannotStand(P2(long, [{ one: "omar", pred: "past: hold(in slavery)", time: "past: ", deny: true }])), [], "denied of another");
+});
+
+// ARTICLE 5 OF THE UNIVERSAL DECLARATION, as the reader gave it on an instance's log on 2027-01-01 (its keys, classes, marks and roles; "inhuman" hangs on the treatment and not on "cruel": the reader's, kept as it came)
+const ART5 = (() => { const f = (s) => (s ? s.split("|").map((x) => { const [name, value] = x.split("="); return { name, value }; }) : []), N = (key, lemma, upos, feats, markers = []) => ({ key, lemma, upos, feats: f(feats), markers }), X = (key, attachedTo, lemma, rel, upos, feats = "") => ({ key, attachedTo, lemma, rel, upos, feats: f(feats) }), A = (from, to, rel, karaka, panini = karaka) => ({ from, to, rel, karaka, panini });
+  return { nodes: [N("nc", "one", "PRON", "Number=Sing|Person=3|PronType=Prs", ["nd"]), N("nh", "subject", "VERB", "Tense=Past|VerbForm=Part|Voice=Pass", ["n1", "n4"]), N("n9", "torture", "NOUN", "Number=Sing", ["n5"]), N("nf", "cruel", "ADJ", "Degree=Pos"), N("n8", "inhuman", "ADJ", "Degree=Pos"), N("ng", "degrade", "VERB", "Tense=Pres|VerbForm=Part", ["n7"]), N("n0", "treatment", "NOUN", "Number=Sing", ["n2", "nb"]), N("ne", "punishment", "NOUN", "Number=Sing", ["na"])],
+    markers: [X("nd", "nc", "no", "det", "DET", "PronType=Neg"), X("n1", "nh", "shall", "aux", "AUX", "VerbForm=Fin"), X("n4", "nh", "be", "aux:pass", "AUX", "VerbForm=Inf"), X("n5", "n9", "to", "case", "ADP"), X("n2", "n0", "or", "cc", "CCONJ"), X("nb", "n0", "to", "case", "ADP"), X("n7", "ng", "or", "cc", "CCONJ"), X("na", "ne", "or", "cc", "CCONJ")],
+    arcs: [A("nh", "nc", "nsubj:pass", "karman"), A(null, "nh", "root", null, "kriyā"), A("nh", "n9", "obl", "sampradāna"), A("n0", "nf", "amod", null, "viśeṣaṇa"), A("n0", "n8", "amod", null, "viśeṣaṇa"), A("n8", "ng", "conj", null, "viśeṣaṇa"), A("n9", "n0", "conj", "sampradāna"), A("n0", "ne", "conj", "sampradāna")] }; })();
+test("things joined inside a ban are each banned as they are described: what is joined to a described thing is so described, a phrase with a case word of its own borrows nothing, and joined describing words are each written out", async () => {
+  // the reader's tables as it writes them on a log, handed to a copy of the cutting of its own so that no other test here is cut by them
+  const { clausesOf, tablesFrom } = await import("./clauses.mjs?article-5"), modals = new Map([["shall", ["future", "obligation"]]]), cues = { ...CUES, modals }; tablesFrom({ "support-aux": { languages: { eng: { support: { do: true } } } }, "helper-mood": { languages: { eng: { helpers: { shall: { hedge: false } } } } } });
+  const cut = clausesOf(ART5, "eng"); assert.equal(cut.length, 1, "'degrading' describes the treatment: it is no clause of its own"); assert.ok(cut[0].meaning.nodes.some((n) => n.lemma === "degrade"), "and it stays in what is said");
+  const d = formOf(cut[0].meaning, { cues }).form.demand; assert.equal(d.forbids, true); assert.equal(d.everyone, true);
+  assert.deepEqual(d.preds, ["subject(sampradāna:torture)", "subject(sampradāna:treatment(amod:cruel,amod:inhuman))", "subject(sampradāna:treatment(amod:cruel,amod:degrade))", "subject(sampradāna:punishment(amod:cruel,amod:inhuman))", "subject(sampradāna:punishment(amod:cruel,amod:degrade))"]);
+  assert.ok(!d.preds.includes("subject(sampradāna:punishment)"), "never any punishment at all: until 2027-01-01 the punishment stood bare, and a fair one would have been a wrong");
+  // "No one shall be subjected to arbitrary arrest, detention or exile.": each of the three arbitrary, as before
+  const W9 = (key, lemma, markers = []) => ({ key, lemma, upos: "NOUN", feats: [], markers }), art9 = { nodes: [ART5.nodes[0], { ...ART5.nodes[1] }, W9("a", "arrest", ["ca"]), W9("d", "detention"), W9("e", "exile", ["ce"]), { key: "j", lemma: "arbitrary", upos: "ADJ", feats: [], markers: [] }],
+    markers: [...ART5.markers.slice(0, 3), { key: "ca", attachedTo: "a", lemma: "to", rel: "case", upos: "ADP", feats: [] }, { key: "ce", attachedTo: "e", lemma: "or", rel: "cc", upos: "CCONJ", feats: [] }], arcs: [ART5.arcs[0], ART5.arcs[1], { from: "nh", to: "a", rel: "obl", karaka: "sampradāna", panini: "sampradāna" }, { from: "a", to: "j", rel: "amod", karaka: null, panini: "viśeṣaṇa" }, { from: "a", to: "d", rel: "conj", karaka: "sampradāna", panini: "sampradāna" }, { from: "a", to: "e", rel: "conj", karaka: "sampradāna", panini: "sampradāna" }] };
+  assert.deepEqual(formOf(art9, { cues }).form.demand.preds, ["subject(sampradāna:arrest(amod:arbitrary))", "subject(sampradāna:detention(amod:arbitrary))", "subject(sampradāna:exile(amod:arbitrary))"]);
+  // a fair punishment breaks nothing; a cruel and degrading one does
+  const did = (who, pred, less) => ({ id: who, form: { one: who, pred: `past: ${pred}`, time: "past: ", deny: false }, ...(less ? { less: less.map((q) => [`past: ${pred}`, `past: ${q}`]) } : {}) }), five = { id: "art5", form: formOf(cut[0].meaning, { cues }).form };
+  assert.deepEqual(breaks([five, did("mina", "subject(sampradāna:punishment(amod:fair))", ["subject(sampradāna:punishment)"])]), []);
+  assert.deepEqual(breaks([five, did("mina", "subject(sampradāna:punishment(amod:cruel,amod:degrade))")]), [{ demand: "art5", by: ["mina"] }]);
+  assert.deepEqual(breaks([five, did("tom", "subject(sampradāna:torture(amod:long))", ["subject(sampradāna:torture)"])]), [{ demand: "art5", by: ["tom"] }], "long torture is torture");
+});

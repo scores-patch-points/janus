@@ -28,7 +28,7 @@
 // for a language with no received table of connectives; JANUS_KEEP (a folder) keeps a derived one. MATH_DOOR, or ELINOR_PYTHON with ELINOR_PY_MODULES, for a second engine.
 // No dictionary and no reader of one is handed in: what a word means reaches janus as the reader's answer on the log, and each such use of the dictionary stands there.
 import fs from "node:fs"; import path from "node:path"; import zlib from "node:zlib"; import readline from "node:readline"; import { spawn } from "node:child_process"; import { createRequire } from "node:module"; import { createHash } from "node:crypto"; import { fileURLToPath, pathToFileURL } from "node:url";
-import { segment, openJanus, tablesOff } from "./clauses.mjs"; import { answer } from "./follows.mjs"; import { mathjsInstrument, doorInstrument } from "./instruments.mjs"; import { cueTable, flow as reasoningFlow, trailsFromCredits } from "./reasoning-flow.js"; import { worded } from "./aliases.mjs"; import { supposedOf, SUPPOSED, SUPPOSED_CELL } from "./supposed.mjs";
+import { segment, openJanus, tablesOff } from "./clauses.mjs"; import { answer } from "./follows.mjs"; import { firstText, firstLaid } from "./first-laid.mjs"; import { mathjsInstrument, doorInstrument } from "./instruments.mjs"; import { cueTable, flow as reasoningFlow, trailsFromCredits } from "./reasoning-flow.js"; import { worded } from "./aliases.mjs"; import { supposedOf, SUPPOSED, SUPPOSED_CELL } from "./supposed.mjs";
 const HERE = path.dirname(fileURLToPath(import.meta.url)), own = (...p) => path.join(HERE, "..", ...p), LOG = "khora";
 export const KINDS = Object.freeze({ "janus.worded": "SIG·Figure", "janus.instruments": "INS·Ground", "janus.to_sense": "DEF·Ground", "janus.to_letters": "DEF·Ground", "janus.signal": "EVA·Figure", "reason-paths": "SYN·Figure", "reason-slot": "SEG·Ground", [SUPPOSED]: SUPPOSED_CELL });
 const REASON_STATUS = Object.freeze({ openSlot: Object.freeze({ cell: "SIG·Ground", op: "SIG", grain: "Ground" }) });
@@ -37,7 +37,7 @@ const declare = (P, h) => { for (const [name, cell] of Object.entries(KINDS)) if
 const reportOf = (cues) => { if (!cues?.attitudes) return null; const s = new Set(); for (const [w, senses] of cues.attitudes) if ((senses ?? []).includes("report")) s.add(String(w).toLowerCase()); return s; };
 
 // THE INSTRUMENTS, made once for each language in this process (they hold no saying: an engine, a table). What is missing is a gap, said in order.
-const made = new Map();
+const made = new Map(), grounds = new Map() /* the folder of a saying's log → the first thing laid as it is read there */; let theFirst = null; /* what the log library names as the first thing, asked once */
 async function instruments(language) {
   if (made.has(language)) return made.get(language);
   const gaps = [], cuesAt = own("data", `reasoning-cues-${language}.json`), defined = own("data", "reasoning-cues-by-definition.json"), read = fs.existsSync(cuesAt) ? JSON.parse(fs.readFileSync(cuesAt, "utf8")) : null;
@@ -170,7 +170,10 @@ export async function fold({ dir, stage, saying = null }) {
     // a talk may be told in one language and asked about in another: that language's words are asked of the dictionary too (nameless.mjs)
     const answersIn = (l) => { if (!more.has(l)) more.set(l, sensesOff(P, h, l)); return more.get(l).answers ?? null; };
     const run = stage === "answer" ? answer : (await import("./rivals.mjs")).reasonRivals;
-    try { await run(openJanus(dir, LOG), { P, saying, engines: I.engines, answers: D.answers ?? null, english: E.answers ?? null, known, cues: I.cues, language, answersIn }); }
+    // THE GROUND: the first thing laid, as the reader read it on this instance's log (first-laid.mjs). Found once while this process lives; looked for again at each saying until it is there (a read of it by a
+    // newer reader is taken up when this step is next started). Its clauses are formed with the table of connectives of the language it is read in, which need not be the one now spoken.
+    let first = null; if (stage === "answer") { const at = path.resolve(dir); if (!grounds.has(at)) { const L = firstLaid(P, dir, await (theFirst ??= firstText(process.env.PHAROS_LIB))); if (L.clauses) grounds.set(at, L); else first = L; } const L = grounds.get(at); if (L) first = { ...L, cues: L.language && L.language !== language ? (await instruments(L.language)).cues : I.cues }; }
+    try { await run(openJanus(dir, LOG), { P, saying, engines: I.engines, answers: D.answers ?? null, english: E.answers ?? null, known, cues: I.cues, language, answersIn, ...(first ? { first } : {}) }); }
     catch (e) { if (!e?.pending) throw e; declare(P, h);
       for (const [lang, X] of more) { const words = [...X.lacking ?? []].sort(), kinds = [...X.unkinded ?? []].sort(); if (!words.length && !kinds.length) continue;
         P.weave(h, { cell: KINDS["janus.to_sense"], kind: "janus.to_sense", addr: `to_sense:${saying}:${createHash("sha256").update(JSON.stringify(kinds.length ? [lang, words, kinds] : [lang, words])).digest("hex").slice(0, 32)}`, of: [saying, X.record].filter(Boolean), body: { saying, record: X.record, language: lang, words, ...(kinds.length ? { kinds } : {}) } }); } }
