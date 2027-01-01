@@ -87,6 +87,13 @@ test("may take is not took, and a hedge or a condition is no plain telling", () 
     4 the the DET _ 5 det
     5 key key NOUN Number=Sing 3 obj karman`, { 3: { asserted: false, hedge: "possibility" } }]);
   assert.equal(ask(WHO_TOOK, may).verdict, "open"); assert.equal(askS(did("Leo"), may).verdict, "open");
+  { const might = talk([`1 Leo Leo PROPN Number=Sing 4 nsubj kartṛ
+    2 might might AUX VerbForm=Fin 4 aux
+    3 have have AUX ${INF} 4 aux
+    4 taken take VERB Tense=Past|VerbForm=Part 0 root
+    5 the the DET _ 6 det
+    6 key key NOUN Number=Sing 4 obj karman`, { 4: { asserted: false, hedge: "possibility" } }]), r = askS(did("Leo"), might);
+    assert.equal(r.gap, "hedge", "it came near, and was told only as what may be"); assert.equal(r.near.length, 1); assert.notEqual(askS(did("Mia"), might).gap, "hedge", "of somebody else it says nothing"); }
   const cues = { giver: "received", connectives: new Map([["if", ["condition"]]]), modals: new Map([["may", ["possibility"]]]), adverbs: new Map([["perhaps", ["possibility"]]]) };
   const perhaps = talk([`${LEO}\n  13 perhaps perhaps ADV _ 2 advmod`, { 2: {} }]); assert.equal(ask(WHO_TOOK, perhaps, { cues }).gap, "hedged");
   const iff = talk([LEO.replace("because because", "if if"), { 2: {} }]); assert.equal(ask(WHO_TOOK, iff, { cues }).gap, "conditional");
