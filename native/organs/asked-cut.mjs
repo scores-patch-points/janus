@@ -35,7 +35,7 @@ const tight = (x, pack) => { const b = Buffer.from(JSON.stringify(x)); return pa
 const tabledBy = (all) => Object.values(Object.fromEntries(all.filter((e) => e.kind === "panini.table" && e.by === "panini").map((e) => [e.body.name, e.id])));
 /** openStep({ P, dir, wait }) → { lacks() → the reader's tables that are not on this log, answerAll() → how many were answered }. `wait`: for how long an ask is left standing while a table it needs is not there */
 export function openStep({ P, dir, wait = 0 }) {
-  const base = path.resolve(dir), h = P.open(LOG, { dir: base, writer: "janus", members: false }), done = new Set(), since = new Map(); if (!P.hasKind(h, ANSWER)) P.weave(h, { cell: "DEF·Figure", kind: "kind", addr: `kind:${ANSWER}`, body: { name: ANSWER, cell: CELL } });
+  const base = path.resolve(dir), h = P.open(LOG, { dir: base, writer: "janus", members: false, only: (k) => k === ANSWER || k.endsWith(ASKS) || k === "panini.table" /* of the log, what is asked and answered here, and no more */ }), done = new Set(), since = new Map(); if (!P.hasKind(h, ANSWER)) P.weave(h, { cell: "DEF·Figure", kind: "kind", addr: `kind:${ANSWER}`, body: { name: ANSWER, cell: CELL } });
   const layerIn = ({ layer, doc, written }) => { const L = doc ? layerOf(P, P.open("reading", { dir: base, writer: "janus" }), doc) : JSON.parse(P.getBlob(h, layer).toString("utf8")); return written ? { ...L, mentions: L.mentions.filter((m) => m.kind === "written") } : L; };
   const WAYS = {
     clauses: ({ meaning, language }) => clausesOf(meaning, language),
