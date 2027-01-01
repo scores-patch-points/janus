@@ -176,6 +176,9 @@ export function formOf(m, { cues = null, polarity = null, order: order_ = null }
     else if (det.some((x) => feat(x, "Definite") === "Def" || feat(x, "PronType") === "Dem")) body = { one: the(s.to) + kind, pred, deny };
     // A KIND IN A LANGUAGE THAT MARKS NO NUMBER (Chinese 狗, Japanese 犬): a common noun with nothing on it that singles one out, in a clause where no word carries Number at
     // all, is read as its kind, the same defeasible reading the bare plural gets where number is marked. Decided by the reader's features, never by the language's name.
+    // A COUNTED DOER ("Two boys climbed the tower") is not a rule about every boy: so many of them did it, and what is drawn is that some did. Counting quantifiers are still not done: how many is not reasoned with
+    // (met 2027-01-01: read as a rule, it named nobody who had climbed, and what nobody may do was not seen to be done).
+    else if (!det.length && m.arcs.some((a) => a.from === s.to && base(a.rel) === "nummod" && node.get(a.to).upos === "NUM")) body = { some: t + kind, pred, deny };
     else if (det.some((x) => feat(x, "Definite") === "Ind") || feat(sn, "Number") === "Plur" || (sn.upos === "NOUN" && !det.length && ![...m.nodes, ...(m.markers ?? [])].some((x) => feat(x, "Number")))) body = { every: t + kind, pred, deny, generic: true };
     // a determiner the reader gives no feature (Chinese 每个) is not read, and not dropped: it stands in the name
     else body = { one: det.map((x) => `${lo(x.lemma)} `).sort().join("") + kind, pred, deny };
@@ -210,9 +213,16 @@ export function formOf(m, { cues = null, polarity = null, order: order_ = null }
     // as if it were so, and it is never set against a telling as a contradiction. What it asks is kept beside the form (`demand`): the bare saying, and whether it is forbidden.
     // TYPED GAPS: "shall" and "must" have a second sense in the table (future, necessity) and are read as a demand here whenever they are said of every one; a demand on one named ("Tom must
     // leave") is not read; plain "everyone left" is still read as one called "everyone", as before.
-    if (modal.length === 1 && s && (body.one || body.every) && !body.who && !body.order) { const senses = cues.modals.get(modal[0]) ?? [], sn1 = node.get(s.to), own = feat(sn1, "PronType"), onIt = marks(s.to).filter((x) => base(x.rel) === "det").map((x) => feat(x, "PronType")), everyone = sn1.upos === "PRON" && (own === "Tot" || own === "Neg" || onIt.includes("Tot") || onIt.includes("Neg")), ofAKind = !!body.every && !body.generic && (onIt.includes("Tot") || onIt.includes("Neg"));
-      const forbids = (marks(k).filter(neg).length + negKids(k).length + (onIt.includes("Neg") ? 1 : 0) + (own === "Neg" && !neg(sn1) ? 1 : 0)) % 2 === 1;
-      if ((everyone || ofAKind) && (senses.includes("obligation") || (senses.includes("permission") && forbids))) body.demand = { pred: t && body.bare.startsWith(t) ? body.bare.slice(t.length) : body.bare /* what must be has no time of its own: it is asked of a doing whenever that is told of */, forbids, ...(everyone ? { everyone: true } : { every: body.every }), by: modal[0] }; }
+    if (modal.length === 1 && s && !body.any && !body.who && !body.order && !body.calc) { const parts = body.all ?? [body], b0 = parts[0], senses = cues.modals.get(modal[0]) ?? [], sn1 = node.get(s.to), own = feat(sn1, "PronType"), onIt = marks(s.to).filter((x) => base(x.rel) === "det").map((x) => feat(x, "PronType")), everyone = sn1.upos === "PRON" && (own === "Tot" || own === "Neg" || onIt.includes("Tot") || onIt.includes("Neg")), ofAKind = !!b0.every && !b0.generic && (onIt.includes("Tot") || onIt.includes("Neg"));
+      const forbids = (marks(k).filter(neg).length + negKids(k).length + (onIt.includes("Neg") ? 1 : 0) + (own === "Neg" && !neg(sn1) ? 1 : 0)) % 2 === 1, timeless = (p) => (t && p.startsWith(t) ? p.slice(t.length) : p) /* what must be has no time of its own: it is asked of a doing whenever that is told of */;
+      // several things joined under one demand ("held in slavery or servitude", denied: neither) are each demanded; one "or" another that is NOT denied demands neither by itself, and is not read (body.any)
+      // THINGS JOINED INSIDE WHAT IS FORBIDDEN ("held in slavery or servitude", "subjected to arbitrary arrest, detention or exile") are each forbidden: the saying is written out once for each of them, so
+      // that who was held in slavery has done what the demand names. Only under a ban (of what must be done, one of several would do), and only where one place of the doing holds them. A describing word
+      // before the first of them is read as said of each ("arbitrary … detention"). DECLARED: that reading; a second place with things joined is left as it was said.
+      const joinsOf = (x) => m.arcs.filter((a) => a.from === x && base(a.rel) === "conj"), chain = (x, acc = []) => { for (const a of joinsOf(x)) { acc.push(a); chain(a.to, acc); } return acc; }, places = m.arcs.filter((a) => a.from === k && a !== s && !hung.includes(a) && !asRule.includes(a) && !negKids(k).includes(a) && node.get(a.to).upos !== "PUNCT"), held = places.filter((a) => joinsOf(a.to).length);
+      const each = forbids && parts.length === 1 && held.length === 1 ? (() => { const A = held[0], every1 = chain(A.to), members = [A.to, ...every1.map((a) => a.to)], own = (x) => m.arcs.filter((a) => a.from === x && !every1.includes(a) && node.get(a.to).upos !== "PUNCT"), show = (a) => `${a.karaka ?? base(a.rel)}:${said(a.to, a.karaka)}${term(a.to, every1, false)}`, shared = own(A.to).filter((a) => base(a.rel) === "amod"), headSays1 = marks(k).filter((x) => base(x.rel) === "case" || (k === head && base(x.rel) === "mark")).map((x) => `${lo(x.lemma)} `).sort().join("");
+        return [...new Set(members.map((M) => { const kidsM = [...own(M), ...(M === A.to ? [] : shared)].map(show).sort(), asA = said(A.to, A.karaka) + lo(node.get(M).lemma) /* the case word of the first of them, before each */, rest = places.filter((a) => a !== A).map(show); return headSays1 + lo(node.get(k).lemma) + `(${[...rest, `${A.karaka ?? base(A.rel)}:${asA}${kidsM.length ? `(${kidsM.join(",")})` : ""}`].sort().join(",")})`; }))]; })() : null;
+      if ((everyone || ofAKind) && parts.every((b) => b.bare && (b.one || b.every) === (b0.one || b0.every)) && (senses.includes("obligation") || (senses.includes("permission") && forbids))) body.demand = { preds: each ?? parts.map((b) => timeless(b.bare)), forbids, ...(everyone ? { everyone: true } : { every: b0.every }), by: modal[0] }; }
     for (const h of hung) {
       const mk = marks(h.to).find((x) => base(x.rel) === "mark"), senses = mk ? cues?.connectives?.get(lo(mk.lemma)) ?? null : null;
       if (!mk) return { gap: "hung_clause_unmarked" };
@@ -364,33 +374,28 @@ function apart(premises, asked, core, cannot) {
 /** cannotStand(premises) → [[premise, ...], ...]: each set of the fewest tellings that cannot all hold, found one after another (a set found is left out before the next is
  *  looked for), none of them holding a saying made as a rule (those are rules with exceptions: follows() reasons with them by default). Empty when all can hold. */
 export function cannotStand(premises) {
-  const named = new Set(); for (const p of premises) ones(p.form, named); const os = new Set(); for (const p of premises) orders(p.form, os); const extra = [];
+  const told0 = premises.filter((p) => !p.form?.demand), named = new Set(); for (const p of told0) ones(p.form, named); const os = new Set(); for (const p of told0) orders(p.form, os); const extra = [];
   if (os.size) { if (named.size > MAX_ORDERED) return []; const B = [...named];
     for (const o of os) for (const a of B) for (const b of B) { if (a === b) continue; extra.push({ not: { and: [atom(more(o), `${a} | ${b}`), atom(more(o), `${b} | ${a}`)] } }); for (const c of B) if (c !== a && c !== b) extra.push({ imp: [{ and: [atom(more(o), `${a} | ${b}`), atom(more(o), `${b} | ${c}`)] }, atom(more(o), `${a} | ${c}`)] }); } }
-  let n = 0; const some = premises.filter((p) => p.form.some).map(() => `${NAMELESS}${++n}`), beings = [...named, ...some]; let si = 0;
+  let n = 0; const some = told0.filter((p) => p.form.some).map(() => `${NAMELESS}${++n}`), beings = [...named, ...some]; let si = 0;
   const unsat = (list) => { si = 0; try { return resolve([...list.flatMap((p) => told(p.form, beings, () => some[si++ % Math.max(1, some.length)]) ?? []), ...extra].flatMap(cnf)).unsat === true; } catch { return false; } };
-  const found = []; let left = [...premises];
+  const found = []; let left = premises.filter((p) => !p.form?.demand); /* a demand says what must be, not that it is so: it is no telling among the tellings */
   while (left.length && unsat(left)) { const core = least(left, unsat); if (!core.length) break; if (!core.some((p) => p.form.generic)) found.push(core); left = left.filter((p) => !core.includes(p)); }
   const at = new Map(premises.map((p, i) => [p, i])); // in the order they were told: the set whose first telling came first, first
-  return found.map((core) => [...core].sort((a, b) => at.get(a) - at.get(b))).sort((a, b) => at.get(a[0]) - at.get(b[0]));
-}
-/** WHAT WAS TOLD AS SO, AGAINST WHAT WAS TOLD MUST BE. breaks(premises) → [{ demand: id, by: [ids] }]: for each demand among the tellings (formOf `demand`), the fewest tellings said as so that
- *  cannot hold together with what it asks. It is the same search that finds tellings that cannot all be true (cannotStand), asked another question: the demand is read as if it were kept by
- *  everyone named, and the tellings are set against that. What comes of it is a WRONG, not a disproof: the demand stands, the telling stands, and neither is reasoned away.
- *  Tellings that cannot all be true among themselves are left out first, as everywhere here: from them anything would follow, a wrong too. */
-export function breaks(premises) {
-  const D = premises.filter((p) => p.form?.demand), F = premises.filter((p) => !p.form?.demand); if (!D.length || !F.length) return [];
-  const named = new Set(); for (const p of F) ones(p.form, named); let n = 0; const some = F.filter((p) => p.form.some).map(() => `${NAMELESS}${++n}`), beings = [...named, ...some]; let si = 0;
-  const unsat = (list) => { si = 0; try { return resolve(list.flatMap((p) => told(p.form, beings, () => some[si++ % Math.max(1, some.length)]) ?? []).flatMap(cnf)).unsat === true; } catch { return false; } };
-  let facts = [...F]; while (facts.length && unsat(facts)) { const core = least(facts, unsat); if (!core.length) break; facts = facts.filter((p) => !core.includes(p)); }
+  const out = found.map((core) => [...core].sort((a, b) => at.get(a) - at.get(b))).sort((a, b) => at.get(a[0]) - at.get(b[0]));
+  // WHAT WAS TOLD AS SO, AGAINST WHAT WAS TOLD MUST BE, is found HERE, by this search and in this pass, not by a step of its own (the owner, 2027-01-01: no guard that could be taken out and leave her
+  // as able as before). What is left once the tellings that cannot all be true are set aside is put to each demand (formOf `demand`), read as if everyone named kept it; the fewest tellings that
+  // cannot hold with that are a WRONG, not a disproof: the demand stands, the tellings stand, and nothing is reasoned away. `broken` hangs on what is returned: [{ demand: id, by: [ids] }].
   // A DEMAND IS ASKED OF A DOING WHENEVER IT IS TOLD OF: the tellings carry their time in what is said ("past: …"), the demand carries none, so what it asks is written out for each time the
-  // tellings speak in (met on the whole path, 2027-01-01: "Ann painted the bridge" did not meet "nobody may paint the bridge", and "the council cut the oak" met its rule only because the
-  // reader gives "cut" no tense). TYPED GAP: from when a demand holds is not read; a deed told of from before the rule is set against it too.
-  const timesOf = (f, acc) => { if (f.when) { timesOf(f.when, acc); timesOf(f.then, acc); } else if (f.any || f.all) (f.any ?? f.all).forEach((g) => timesOf(g, acc)); else acc.add(f.time ?? ""); return acc; }, times = new Set([""]); for (const p of facts) timesOf(p.form, times);
-  const at = new Map(premises.map((p, i) => [p, i])), out = [];
-  for (const d of D) { const q = d.form.demand, asIf = [...times].map((t) => ({ id: d.id, form: q.everyone ? { everyone: true, pred: t + q.pred, deny: q.forbids } : { every: q.every, pred: t + q.pred, deny: q.forbids } })); if (!unsat([...asIf, ...facts])) continue; const by = least(facts, (L) => unsat([...asIf, ...L])); if (by.length) out.push({ demand: d.id, by: by.sort((a, b) => at.get(a) - at.get(b)).map((p) => p.id) }); }
-  return out;
+  // tellings speak in. TYPED GAP: from when a demand holds is not read; a deed told of from before the rule is set against it too.
+  const D = premises.filter((p) => p.form?.demand), broken = [];
+  if (D.length) { const facts = left.filter((p) => !p.form.demand), timesOf = (f, acc) => { if (f.when) { timesOf(f.when, acc); timesOf(f.then, acc); } else if (f.any || f.all) (f.any ?? f.all).forEach((g) => timesOf(g, acc)); else acc.add(f.time ?? ""); return acc; }, times = new Set([""]); for (const p of facts) timesOf(p.form, times);
+    for (const d of D) { const q = d.form.demand, asIf = [...times].flatMap((t) => (q.preds ?? [q.pred]).map((pr) => ({ id: d.id, form: q.everyone ? { everyone: true, pred: t + pr, deny: q.forbids } : { every: q.every, pred: t + pr, deny: q.forbids } }))); if (!unsat([...asIf, ...facts])) continue; const by = least(facts, (L) => unsat([...asIf, ...L])); if (by.length) broken.push({ demand: d.id, by: by.sort((a, b) => at.get(a) - at.get(b)).map((p) => p.id) }); } }
+  Object.defineProperty(out, "broken", { value: broken }); /* beside the sets, not one of them: who only asks which tellings cannot all be true gets what they always got */ return out;
 }
+
+/** breaks(premises) → [{ demand: id, by: [ids] }]: what cannotStand found of tellings against demands; it is that search's own finding, and no search of its own */
+export const breaks = (premises) => cannotStand(premises).broken;
 /** twice(premises, conclusion) → { methods, differ }: the library's two methods for a deduction; past the second one's reach (its atoms) only the first is named */
 function twice(premises, conclusion) { const problem = { premises, conclusion }; try { const r = agree("deduction", problem); return { methods: r.results.map((x) => x.method), differ: !r.agree || r.results[0].answer !== true }; } catch (e) { if (e instanceof RangeError) return { methods: ["resolution"], differ: false }; throw e; } }
 /** whoFills: each one named is tried in the asked place. The ones of whom it follows are the answer; that it follows of no other NAMED one is said, never that
@@ -488,7 +493,7 @@ function nameWords(f, byId) { for (const id of f.used) { const c = byId.get(id),
 /** answer(h, { P, engines, answers, cues, known }) → the entries written. P is the log library; engines (instruments.mjs) and answers (what the dictionary said of each word, off the log) are reckon.mjs's; cues is reasoning-flow.js cueTable's.
  *  `known()` says whether every word looked up was there: it throws, marked `pending`, when a word was looked up whose senses are not there yet. It is called after each
  *  sum is worked and before anything resting on it is written, so nothing is written from a word that was not known; the call is made again when the answer is on the log. */
-export async function answer(h, { P: log, engines = [], answers: said_, english = null, cues: cues_ = null, known = null, language = null, answersIn = null } = {}) {
+export async function answer(h, { P: log, engines = [], answers: said_, english = null, cues: cues_ = null, known = null, language = null, answersIn = null, ground = null } = {}) {
   for (const [kind, cell] of Object.entries(KINDS)) if (!log.hasKind(h, kind)) log.weave(h, { cell: "DEF·Figure", kind: "kind", addr: `kind:${kind}`, body: { name: kind, cell } });
   // FROM HERE TO WHAT IS WRITTEN NO CONTENT WORD IS IN WHAT IS REASONED OVER (nameless.mjs): `clauses` and `byId` hold marks; `rawOf` the records as they were read, for the sum, the clock and the dictionary, which are asked of words
   const read = worded(log.entries(h)), rawOf = new Map(read.map((e) => [e.id, e])), clausesRaw = currentClauses(read), here = language ?? clausesRaw.at(-1)?.body.language ?? "eng", words_ = said_ ?? null;
@@ -544,18 +549,21 @@ export async function answer(h, { P: log, engines = [], answers: said_, english 
   const lastTogether = new Map(), whomOfObs = new Map(), whomNo = new Map();
   for (const e of entries) if (e.kind === "told_together") lastTogether.set(e.body.source, e);
   for (const e of whomAt.values()) { whomNo.set(e, whomNo.size); if (!whomOfObs.has(e.body.observation)) whomOfObs.set(e.body.observation, []); whomOfObs.get(e.body.observation).push(e); }
-  for (const [source, mine] of toldOf) {
+  // THE GROUND'S DEMANDS ARE EVERYONE'S FIRST PREMISES (the owner, 2027-01-01). Whoever runs the instance names the tellers that are its ground (JANUS_GROUND, ids joined by commas; no default:
+  // with none named there is no ground here, and everything is as before). What they told as what must be is set before what each asker told, and a telling against it is found like any other.
+  const GROUND = (ground ?? (process.env.JANUS_GROUND ? process.env.JANUS_GROUND.split(",") : [])).filter((g) => toldOf.has(g)), firsts = []; for (const g of GROUND) firsts.push(...(await toldBy(g)).premises.filter((p) => p.form.demand));
+  for (const [source, mine] of toldOf) { if (GROUND.includes(source)) continue;
     const last = lastTogether.get(source), now = mine.map((c) => c.id);
     const whomOf = [...new Set(mine.map((c) => c.body.observation))].flatMap((o) => whomOfObs.get(o) ?? []).sort((a, b) => whomNo.get(a) - whomNo.get(b)).map((e) => e.id); // a changed belief about whom a word is on changes what was told
-    const over = createHash("sha256").update(JSON.stringify([now, whomOf])).digest("hex"); if (last?.body.over === over) continue;
+    const over = createHash("sha256").update(JSON.stringify(firsts.length ? [now, whomOf, firsts.map((p) => p.id)] : [now, whomOf])).digest("hex"); if (last?.body.over === over) continue;
     const t = await toldBy(source), at = new Map(t.premises.map((p, i) => [p.id, i])), told_ = (id) => !String(id).startsWith("computed:");
     // a set is the same set when it holds the same claims (the claim's fingerprint and polarity), whichever sayings made them: the same thing told again is no new contradiction
     const name = (ids) => [...new Set(ids.map((id) => `${byId.get(id)?.body.filed ?? byId.get(id)?.body.key}:${byId.get(id)?.body.polarity}`))].sort().join("|");
-    const cores = cannotStand(t.premises).map((core) => core.map((p) => p.id).sort((a, b) => at.get(a) - at.get(b))), was = new Set((last?.body.clash ?? []).map(name));
+    const stood = cannotStand([...firsts, ...t.premises]), cores = stood.map((core) => core.map((p) => p.id).sort((a, b) => at.get(a) - at.get(b))), was = new Set((last?.body.clash ?? []).map(name));
     const found = cores.filter((ids, i) => !was.has(name(ids.filter(told_))) && cores.findIndex((x) => name(x.filter(told_)) === name(ids.filter(told_))) === i).map((ids) => ({ clash: ids.filter(told_), completed: ids.filter(told_).at(-1) ?? null }));
     const sums = t.computed.filter((x) => cores.some((ids) => ids.includes(x.id))).map((x) => ({ expression: x.expression, value: x.value, by: x.by, of: x.of }));
     // WHAT WAS TOLD AS SO AGAINST WHAT WAS TOLD MUST BE (breaks()): `broken` is every such wrong as things stand, `broke` those not in the entry before, each with the telling that completed it
-    const broken = breaks(t.premises).map((b) => ({ demand: b.demand, by: b.by.filter(told_) })).filter((b) => b.by.length), wasBroken = new Set((last?.body.broken ?? []).map((b) => name([b.demand, ...b.by]))), broke = broken.filter((b) => !wasBroken.has(name([b.demand, ...b.by]))).map((b) => ({ ...b, completed: [b.demand, ...b.by].sort((x, y) => at.get(x) - at.get(y)).at(-1) }));
+    const broken = stood.broken.map((b) => ({ demand: b.demand, by: b.by.filter(told_) })).filter((b) => b.by.length), wasBroken = new Set((last?.body.broken ?? []).map((b) => name([b.demand, ...b.by]))), broke = broken.filter((b) => !wasBroken.has(name([b.demand, ...b.by]))).map((b) => ({ ...b, completed: [b.demand, ...b.by].sort((x, y) => (at.get(x) ?? -1) - (at.get(y) ?? -1)).at(-1) }));
     wrote.push(P.weave(h, { cell: KINDS.told_together, kind: "told_together", addr: `told_together:${source}`, of: [...new Set([...cores.flat().filter(told_), ...broken.flatMap((b) => [b.demand, ...b.by])])], body: { source, over, heard: now.length, read: t.premises.length - t.computed.length, stands: !cores.length, clash: cores.map((ids) => ids.filter(told_)), found, ...(broken.length ? { broken, broke } : {}), ...(sums.length ? { computed: sums } : {}), by: "janus proof-search.js (resolution over what the asker told; the fewest that cannot all hold)" } }));
   }
   // WHEN THE SAYING A CLAUSE IS OF WAS HEARD, off the log: observation → held text → the reader's read of the sentence → the instance's saying (clock.mjs)
