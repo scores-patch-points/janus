@@ -267,3 +267,10 @@ test("told of one or another, it is told of neither by itself; asked of both tog
   const took = (s) => `1 Ann Ann PROPN _ ${s ? 4 : 2} nsubj kartṛ\n  ${s ? `2 ${s} ${s} CCONJ _ 3 cc\n  3 Bob Bob PROPN _ 1 conj kartṛ\n  4 slept sleep VERB Mood=Ind|VerbForm=Fin 0 root` : "2 slept sleep VERB Mood=Ind|VerbForm=Fin 0 root"}`;
   assert.equal(ask(took(null), talk([took("or"), { 4: {} }]), { cues }).gap, "one_or_another"); assert.equal(ask(took(null), talk([took("and"), { 4: {} }]), { cues }).verdict, "follows"); assert.equal(ask(took("or"), talk([took("or"), { 4: {} }]), { cues }).verdict, "follows");
 });
+
+test("a number in the place the reader named a time is the time asked for: numbers carry no sort, so none is asked of them; a thing there that was not reached as a time is still not taken", () => {
+  const shop = (word, upos, feats) => `1 The the DET _ 2 det\n  2 shop shop NOUN Number=Sing 3 nsubj kartṛ\n  3 opens open VERB Mood=Ind|Tense=Pres|VerbForm=Fin 0 root\n  4 at at ADP _ 5 case\n  5 ${word} ${word} ${upos} ${feats} 3 obl kāla learned-role:V|open|obl|at|other`;
+  const WHEN = `1 When when ADV ${WHO} 5 advmod kāla\n  2 does do AUX Mood=Ind|Tense=Pres|VerbForm=Fin 5 aux\n  3 the the DET _ 4 det\n  4 shop shop NOUN Number=Sing 5 nsubj kartṛ\n  5 open open VERB ${INF} 0 root`;
+  const r = askS(WHEN, talk([shop("nine", "NUM", "NumType=Card"), { 3: {} }])); assert.equal(r.verdict, "filled"); assert.equal(r.fillers[0].words, "at nine"); assert.deepEqual(r.used, ["o0.3"]);
+  const d = askS(WHEN, talk([shop("door", "NOUN", "Number=Sing"), { 3: {} }])); assert.equal(d.verdict, "open"); assert.equal(d.gap, "the_place_is_not_known_for_one", "\"at the door\" under a label of time the reader did not reach by a time: as before");
+});
