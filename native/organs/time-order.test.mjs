@@ -75,3 +75,15 @@ test("the marks are taken off the reader's record on the log; the same talk with
   const emil = [N_("emil"), "after", "later", "marta"], lost = await run(true, [[W("a", "claro", "ADJ"), "before", "earlier", "marta"], emil]); assert.equal(lost.kind, "unanswered", JSON.stringify(lost.body.fillers)); assert.ok(lost.body.gaps.some((g) => g.gap === "not_understood_whole"), "the telling that was not read holds the answer");
   assert.deepEqual((await run(true, [[N_("clara"), "before", "earlier", "marta"], emil])).body.fillers.map((f) => f.who), ["clara"], "read as a name, she is the first");
 });
+
+test("one thing with nothing on it that says which is one in an order, and the same word said as a name is the same one; a kind is still refused", () => {
+  const thing = (w, f = { Number: "Sing" }) => W("a", w, "NOUN", f), told = P(clause(thing("greta"), between("before", "alba"), mark("earlier", "b", "b")), before("alba", "ines"));
+  assert.equal(follows(told, before("greta", "ines")).verdict, "follows"); assert.deepEqual(names(follows(told, first(who))), ["greta"]);
+  assert.equal(read(thing("dogs", { Number: "Plur" }), between("before", "alba"), mark("earlier", "b", "b")).gap, "an_order_said_of_no_one_named");
+  const owned = formOf({ nodes: [W("v", "sleep", "VERB", past), thing("dog"), W("o", "ana", "PROPN"), W("b", "alba", "PROPN")], markers: [M("b", "before", "case", "ADP")], arcs: [A(null, "v", "root"), A("v", "a", "nsubj", "kartṛ"), A("a", "o", "nmod"), A("v", "b", "obl", "adhikaraṇa")] }, { order: mark("earlier", "b", "b") }); assert.equal(owned.gap, "an_order_said_of_no_one_named", "a word hung on it: not looked at here");
+});
+test("the one an order is tied to, hung on the doing beside the word of order (\"depois de Oscar\" as some readings give it), is part of the order and no other place of the doing", () => {
+  const beside = (a, w, way, b) => clause(a, { nodes: [W("t", w, "ADV"), W("b", b, "PROPN")], markers: [M("b", "de", "case", "ADP")], arcs: [A("v", "t", "advmod"), A("v", "b", "obl", "apādāna")] }, mark(way, "t", "b", ["t"]));
+  assert.equal(follows(P(beside("irma", "depois", "later", "oscar"), before("irma", "helena")), before("oscar", "helena")).verdict, "follows");
+});
+

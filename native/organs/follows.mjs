@@ -159,7 +159,10 @@ export function formOf(m, { cues = null, polarity = null, order: order_ = null }
     // an asking pronoun, or a relative one with no clause above it to hang from (the reader gives "who" either way), in the place of the one it is said of
     if (sn.upos === "PRON" && (asksBy(sn) || (feat(sn, "PronType") === "Rel" && k === head))) body = { who: true, pred, deny, ...order, ...(nominal(k) && !order ? { ofOne: the(k) + bare, ...(afterKind === k ? { ofKind: bare } : {}) } : {}) };
     else if (sn.upos === "PRON" && feat(sn, "PronType") === "Rel") return { gap: "asks_what_fills_a_place" };
-    else if (order && (sn.upos === "PROPN" || marks(s.to).some((x) => feat(x, "Definite") === "Def"))) body = { one: nameOf(s.to), pred, deny, ...order };
+    // ONE THING WITH NOTHING ON IT THAT SAYS WHICH, in an order (2027-01-01): "Greta cantou depois de Ines" where the reader took Greta for the thing of that name ("greta", a crack), "Hector sang before Alba" with "hector" a thing. Whether
+    // such a word is a name cannot be told from the sentence (the reader's own rule for it made names of "Kitchen puts out good food" and "Seleção afasta os torcedores", and of no name, on 366 dev sentences), and here it need not be:
+    // whichever it is, it is one, and the same word said again is the same one. Only a single thing with no word hung on it; a kind ("dogs", "every dog") stays a kind.
+    else if (order && (sn.upos === "PROPN" || marks(s.to).some((x) => feat(x, "Definite") === "Def") || (sn.upos === "NOUN" && feat(sn, "Number") === "Sing" && !marks(s.to).length && !m.arcs.some((a) => a.from === s.to)))) body = { one: nameOf(s.to), pred, deny, ...order };
     else if (subjects.length > 1 || also.length) {
       // several it is said of, joined by a word the cue table reads: "or" → one of them at least; "and" → each of them. The reader may hang the second on the first
       // ("Ann or Bob": Bob joined to Ann) instead of on what is said; either way it is one more that it is said of, never dropped.
