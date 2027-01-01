@@ -24,3 +24,10 @@ test("a bracket in a bracket is an aside too, and what stands after it is no mea
   const v = (g) => [{ pos: "verb", glosses: [g] }], A = { deu: new Map([["trinken", v("to drink (to drink liquids (in bottles, glasses, etc.) by mouth)")]]), spa: new Map([["beber", v("to drink")], ["bocar", v("by mouth")]]) }, N = nameless({ answersIn: (l) => A[l] });
   assert.equal(N.mark("trinken", "deu", "VERB"), N.mark("beber", "spa", "VERB")); assert.notEqual(N.mark("trinken", "deu", "VERB"), N.mark("bocar", "spa", "VERB"));
 });
+test("a meaning that needs something done-to is passed over where nothing is: the first meaning the use allows is the one tied by", () => {
+  const A = { spa: new Map([["esperar", [{ pos: "verb", glosses: ["to hope"], tags: ["transitive", "catenative"] }, { pos: "verb", glosses: ["to wait, wait (for)"], tags: ["intransitive", "transitive"] }]]]), ita: new Map([["aspettare", [{ pos: "verb", glosses: ["to wait for, await, wait"], tags: ["ambitransitive"] }]]]) };
+  const alone = { doneTo: false }, N = nameless({ answersIn: (l) => A[l] }); assert.equal(N.mark("esperar", "spa", "VERB", alone), N.mark("aspettare", "ita", "VERB", alone)); assert.equal(N.mark("esperar", "spa", "VERB", alone), N.mark("wait", "eng", "VERB", alone));
+  const M = nameless({ answersIn: (l) => A[l] }); assert.equal(M.mark("esperar", "spa", "VERB", { doneTo: true }), M.mark("hope", "eng", "VERB")); assert.notEqual(M.mark("esperar", "spa", "VERB"), M.mark("wait", "eng", "VERB"), "with something done-to, the first meaning stands");
+  const U = nameless({ answersIn: (l) => A[l] }); assert.equal(U.mark("esperar", "spa", "VERB"), U.mark("hope", "eng", "VERB"), "the use not known: the first, as before");
+  const m = U.meaning({ nodes: [{ key: "v", lemma: "aspettare", upos: "VERB" }, { key: "a", lemma: "Ana", upos: "PROPN" }], arcs: [{ from: null, to: "v", rel: "root" }, { from: "v", to: "a", rel: "nsubj", karaka: "kartṛ" }] }, "ita"); assert.match(m.nodes[0].lemma, /^⟦\d+⟧$/);
+});
