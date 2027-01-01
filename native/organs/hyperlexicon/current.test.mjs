@@ -8,3 +8,8 @@ test("only the difference is laid over the store", async () => {
   assert.deepEqual(hl.answer({ op: "names", surfaces: ["sxed"], lang: "fr" }).surfaces.sxed.written, []); assert.equal(hl.answer({ op: "uses" }).gap, "no_postings");
 });
 test("a layer made for another store is refused", () => assert.throws(() => withLayer({ ...store, head: "s2" }, file), /make it again/));
+test("every word is found again by its own line: one that begins another, one with the line's own marks in it, one not there", async () => {
+  const odd = ["a", "ab", 'a"', 'a",["', "a,[", "\\", "é", "e\u0301a", "水", "a\tb", ...Array.from({ length: 300 }, (_, i) => `w${i}`)], f = `${file}.odd`; await makeLayer({ store, words: odd.map((w) => ({ w, e: [{ c: "en", p: "verb", s: [{ of: `${w}!` }] }] })), file: f });
+  const got = withLayer(store, f).answer({ op: "names", surfaces: [...odd, "b", "w", "w300"], lang: "en" }).surfaces; for (const w of odd) assert.deepEqual(got[w].written.map((x) => x.of), [[`${w}!`.normalize("NFC")]], w); for (const w of ["b", "w", "w300"]) assert.deepEqual(got[w].written, [], w);
+  fs.writeFileSync(f, `${JSON.stringify({ schema: "HyperlexiconLayer@1", store: "s1", giver: "g" })}\n`); assert.deepEqual(withLayer(store, f).answer({ op: "names", surfaces: ["a"], lang: "en" }).surfaces.a.written, []);
+});
