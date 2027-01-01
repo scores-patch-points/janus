@@ -104,13 +104,11 @@ export function clausesOf(m, language, { report = null, act = "statement" } = {}
       const children = kids(k).filter((a) => !(isHead && negative(node.get(a.to)) && !CORE.has(a.panini))).map((a) => { const r = a.panini ?? kind(a.rel); return { role: r, rel: a.rel, node: tree(a.to, r) }; });
       return { lemma: n.lemma, upos: n.upos, feats, markers, total: total(n), children };
     };
-    const written = (t) => JSON.stringify([t.lemma, t.upos, t.feats, t.markers, t.children.map((c) => `${c.role}>${written(c.node)}`).sort()]);
+    // each level is written ONCE, as JSON inside JSON and never as text inside text: quoting the level below again doubled its backslashes at every level (one claim of a real talk was
+    // 470 MB of them, 2027-01-01). So the key grows with the claim and not with two to the power of its depth, and no claim is too deep to be written out.
+    const written = (t) => `[${[t.lemma, t.upos, t.feats, t.markers].map((x) => JSON.stringify(x ?? null)).join(",")},[${t.children.map((c) => `[${JSON.stringify(c.role ?? null)},${written(c.node)}]`).sort().join(",")}]]`;
     const identity = { tense: feat(carrier, "Tense"), tree: tree(pred, null) };
-    // each level of that writing quotes the one under it again, so a very deep claim outgrows the longest string there can be. Only then, the same tree is written as
-    // digests; every key that could be written before is written as before.
-    const digested = (t) => createHash("sha256").update(JSON.stringify([t.lemma, t.upos, t.feats, t.markers, t.children.map((c) => `${c.role}>${digested(c.node)}`).sort()])).digest("hex");
-    let body; try { body = written(identity.tree); } catch (e) { if (!(e instanceof RangeError)) throw e; body = `deep:${digested(identity.tree)}`; }
-    const key = JSON.stringify([identity.tense, body]);
+    const key = `[${JSON.stringify(identity.tense ?? null)},${written(identity.tree)}]`;
     const isAssertive = relation === "root" || (relation === "conj" && underRoot) || reportedBySpeaker || beside;
     // in a language that never writes the indicative, a predicate with no mood on it or its helpers and not marked non-finite is taken as stated, and says it
     // was assumed (assertion_assumed): a command written without a mood mark is not told apart here

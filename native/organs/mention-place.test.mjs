@@ -33,3 +33,10 @@ test("a clause cut before places were kept goes on being named by its own addres
   assert.equal(addr, entry.addr); assert.deepEqual([...new Set(ends(h))], [a]);
 });
 test("with no document named there is no place, and the clause is still cut", needsLog, () => { const h = log(); say(h, "ada", { doc: null }); assert.equal(C.segment(h).length, 1); assert.equal(C.placesOf(P.entries(h)).size, 0); });
+test("a clause filed under the older writing of its key is cut again once, keeps its place, its links and the key beliefs are filed under, and then stands", needsLog, () => {
+  const h = log(), o = say(h, "ada"), [c] = C.clausesOf(M("ref_i"), "en"), { body, ...entry } = C.entryFor(o, o.body.records[0], 0, c, 0, []);
+  A.writeClause(P, h, { ...body, key: "another writing of the same claim" }, entry, { place: C.placesOf(P.entries(h)).get(o.id) ?? null });
+  const now = () => C.currentClauses(P.entries(h)), [was] = now(), again = () => C.resegment(h, o, { records: [0], refer: () => [{ meaning: M("ref_i"), of: [] }] }), links = ends(h);
+  const first = again(); assert.deepEqual([first.wrote.length, first.held], [1, 0]); const second = again(); assert.deepEqual([second.wrote.length, second.held], [0, 1]);
+  const [is] = now(); assert.equal(now().length, 1); assert.equal(is.body.key, was.body.key); assert.match(is.body.key, /^ref:/); assert.notEqual(is.body.filed, was.body.filed); assert.deepEqual(ends(h), links);
+});
