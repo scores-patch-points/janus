@@ -54,3 +54,13 @@ test("where a record says what a word nobody had met was taken for, the claim is
   const obs = P.weave(w.k, { cell: "INS·Figure", kind: "observation", addr: "obs:1", body: { source: "x", act: "statement", doc: "cd", language: "eng", records: [typed], gaps: [] } });
   const [c] = segment(w.j, { only: "cd" }), lemmas = c.body.meaning.nodes.map((n) => n.lemma); assert.ok(lemmas.includes("dog") && !lemmas.includes("dawg")); assert.equal(P.entries(w.j).find((e) => e.id === obs.id).body.records[0].meaning.nodes.some((n) => n.lemma === "dawg"), true);
 });
+test("a kāraka edge that stands on the log is not written again by a later process, and one taken back is", needs, async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "janus-edge-")), e = { head: "show", role: "kartṛ", arg: "Smith" }, edges = () => P.entries(P.open("khora", { dir, writer: "looker" })).filter((x) => x.kind === "karaka");
+  try { const later = async (n) => (await import(`./link-gate.mjs?process=${n}`)).weaveKarakaEdges; // a module loaded anew remembers nothing, as a new process does
+    assert.equal(weaveKarakaEdges({ P, pharosDir: dir, doc: "d1", edges: [e] }), 1);
+    assert.equal((await later(1))({ P, pharosDir: dir, doc: "d1", edges: [e, { ...e, role: "karman" }] }), 1); assert.equal(edges().length, 2);
+    assert.equal(weaveKarakaEdges({ P, pharosDir: dir, doc: "d2", edges: [{ ...e, role: "karman" }] }), 0, "what another process wrote since is seen");
+    back(P.open("khora", { dir, writer: "janus" }), edges().find((x) => x.body.role === "kartṛ").id);
+    assert.equal((await later(2))({ P, pharosDir: dir, doc: "d1", edges: [e] }), 1); assert.equal(weaveKarakaEdges({ P, pharosDir: dir, doc: "d1", edges: [e] }), 0);
+  } finally { fs.rmSync(dir, { recursive: true, force: true }); }
+});

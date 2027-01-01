@@ -3,13 +3,14 @@
 // khora still labels rows and binds pronouns in-memory for its own read, and hands the link DATA here — janus owns the ENTRIES.
 //
 //   weaveIdentityLinks({ P, pharosDir, log, doc, edges })   identity edges (SYN·Pattern), never merges (same-head stays in the read)
-//   weaveKarakaEdges({ P, pharosDir, log, doc, edges })      karaka edges (SYN·Pattern), each written once per log in a process
+//   weaveKarakaEdges({ P, pharosDir, log, doc, edges })      karaka edges (SYN·Pattern), each written once per log
 //   weaveBindings({ P, pharosDir, log, doc, bindings })      pronoun bindings (CON·Figure), the identity edges with their agreement
 //
 // P, pharosDir and log are INJECTED by the caller (janus never imports khora's reader or pharos's lib; the P module object comes
 // from the caller that already holds it). Entries keep khora's exact cell/kind/addr/body so log readers (penelope's referent-graph,
 // coherence-judgment, identity-def, anaphor-commit) see the same entries; only the writer is janus. Pure formatting + weave;
 // the role/binding COMPUTATION stays where the read runs (khora, transiently) until the read pipeline itself moves.
+import fs from "node:fs"; import path from "node:path";
 import { mayWrite } from "./eo.js";
 
 export const WRITER = "janus";
@@ -36,10 +37,20 @@ const weaveBatch = (P, h, batch) => {
   else for (const x of batch) P.weave(h, x);
 };
 // weave() writes an identical entry once; the bulk path keeps that, as khora's gate did before these writes moved here: an entry repeated within a call is written once
-// (a confident binding is also among the guesses), and a kāraka edge, keyed by the edge and not by the document, once per log in this process.
+// (a confident binding is also among the guesses), and a kāraka edge, keyed by the edge and not by the document, once per log.
 const keyOf = (P, x) => (typeof P.canonical === "function" ? P.canonical([x.cell, x.kind, x.addr, x.body]) : JSON.stringify([x.cell, x.kind, x.addr, x.body]));
 const once = (P, batch) => { const m = new Map(); for (const x of batch) { const k = keyOf(P, x); if (!m.has(k)) m.set(k, x); } return [...m.values()]; };
-const WOVEN_EDGES = new Set();
+// WHAT STANDS IS ASKED OF THE LOG, not of this process alone: remembered only here, every start wrote its edges again (75,257 written on one log, 26,168 different; 2027-01-01).
+// Only janus's own file is read, and of it only what came since the last look. An edge that was taken back may be written again. A log library that cannot read one file leaves this process's memory.
+const WOVEN = new Map();
+function wovenEdges(P, pharosDir, log) {
+  const where = `${pharosDir ?? ""}|${log ?? ""}`, held = WOVEN.get(where) ?? { keys: new Set(), n: 0 }; WOVEN.set(where, held);
+  const mine = pharosDir ? path.join(pharosDir, `${WRITER}.phb`) : null; if (!mine || typeof P.fileEntries !== "function" || !fs.existsSync(mine)) return held.keys;
+  const { entries } = P.fileEntries(mine); if (entries.length < held.n || entries.slice(held.n).some((e) => e.kind === "retract")) { held.n = 0; held.keys.clear(); }
+  const gone = held.n ? new Set() : P.takenBack(entries);
+  for (let i = held.n; i < entries.length; i++) { const e = entries[i]; if (e.kind === "karaka" && !gone.has(e.id)) held.keys.add(keyOf(P, e)); }
+  held.n = entries.length; return held.keys;
+}
 // Links handed over without the log or the document are refused, not counted as none. What a link rests on is the caller's to say (`of`: entry ids); without it the
 // link says so itself.
 const given = (what, list, needs) => { const missing = Object.keys(needs).filter((k) => !needs[k]); if (missing.length && (list ?? []).some(Boolean)) throw new TypeError(`${what}: ${list.length} handed over without ${missing.join(" and ")} (nothing was written)`); return !missing.length; };
@@ -69,9 +80,9 @@ export function weaveKarakaEdges({ P, pharosDir, log, doc, edges = [] } = {}) {
     if (!e?.head || !e?.role) continue;
     batch.push({ cell: "SYN·Pattern", kind: "karaka", addr: `edge:${e.head}:${e.role}:${e.arg}`, body: e });
   }
-  const fresh = once(P, batch).filter((x) => !WOVEN_EDGES.has(`${pharosDir ?? ""}|${log ?? ""}|${keyOf(P, x)}`));
+  const stands = wovenEdges(P, pharosDir, log), fresh = once(P, batch).filter((x) => !stands.has(keyOf(P, x)));
   weaveBatch(P, h, fresh);
-  for (const x of fresh) WOVEN_EDGES.add(`${pharosDir ?? ""}|${log ?? ""}|${keyOf(P, x)}`);   // remembered only after the write held
+  for (const x of fresh) stands.add(keyOf(P, x));   // remembered only after the write held
   return fresh.length;
 }
 
