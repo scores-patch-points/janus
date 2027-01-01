@@ -47,9 +47,9 @@ const spanOf = (g, k, role, acc = new Set()) => { acc.add(k); for (const a of g.
 const roleOf = (a) => a.karaka ?? a.panini ?? base(a.rel);
 const cased = (g, k) => g.marks(k).filter((x) => base(x.rel) === "case").map((x) => lo(x.lemma)).sort();
 /** kindAsked(meaning) → the key of the thing whose KIND is asked after, or null. "What is a goat?" and "what are wugs?" ask after the kind; "who is a goat?" after the ones that are one.
- *  Read off the reader's marks only: an asking pronoun that asks after no person (Animacy=Nhum), tied by the subject arc to a noun under an indefinite article, or bare and plural. */
+ *  Read off the reader's marks only: an asking pronoun that asks after no person (Animacy=Nhum, or Inan as some treebanks say), tied by the subject arc to a noun under an indefinite article, or bare and plural. */
 export function kindAsked(m) {
-  const nodes = m?.nodes ?? [], node = new Map(nodes.map((n) => [n.key, n])), thing = new Set([...nodes, ...(m?.markers ?? [])].filter((x) => String(feat(x, "PronType") ?? "").split(",").includes("Int") && feat(x, "Animacy") === "Nhum").map((x) => x.key));
+  const nodes = m?.nodes ?? [], node = new Map(nodes.map((n) => [n.key, n])), thing = new Set([...nodes, ...(m?.markers ?? [])].filter((x) => String(feat(x, "PronType") ?? "").split(",").includes("Int") && ["Nhum", "Inan"].includes(feat(x, "Animacy"))).map((x) => x.key));
   if (!thing.size) return null;
   const aKind = (k) => { const n = node.get(k); if (n?.upos !== "NOUN") return false; const det = (m.markers ?? []).filter((x) => x.attachedTo === k && String(x.rel).split(":")[0] === "det"); return det.some((d) => feat(d, "Definite") === "Ind") || (!det.length && feat(n, "Number") === "Plur"); };
   for (const a of m.arcs ?? []) { if (!(a.karaka === "kartṛ" || String(a.rel).split(":")[0] === "nsubj")) continue; const k = thing.has(a.to) ? a.from : thing.has(a.from) ? a.to : null; if (k != null && aKind(k)) return k; }
