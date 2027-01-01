@@ -1,6 +1,6 @@
 // follows.test.mjs — what follows from told forms, by proof-search.js. Run: node --test native/organs/follows.test.mjs
 import { test } from "node:test"; import assert from "node:assert/strict";
-import { follows, formOf, quantityOf, cannotStand } from "./follows.mjs";
+import { follows, formOf, quantityOf, cannotStand, breaks } from "./follows.mjs";
 const P = (...forms) => forms.map((form, i) => ({ id: `p${i}`, form }));
 const one = (who, pred, deny = false) => ({ one: who, pred, deny }), every = (kind, pred, deny = false) => ({ every: kind, pred, deny });
 test("it follows, its denial follows, or neither: and the answer rests on the fewest premises that give it", () => {
@@ -297,4 +297,17 @@ test("the words that only make it a question say nothing to be accounted for, an
   const { whetherWords } = await import("./follows.mjs"), n = (key, lemma, upos, feats = []) => ({ key, lemma, upos, feats });
   const m = { nodes: [n("n1", "est-ce que", "PART", [{ name: "PartType", value: "Int" }]), n("n2", "ce", "PART"), n("n3", "que", "PART"), n("n4", "Lena", "PROPN"), n("n5", "dormir", "VERB")], arcs: [{ from: "n5", to: "n1" }, { from: "n1", to: "n2" }, { from: "n1", to: "n3" }, { from: "n5", to: "n4" }, { from: null, to: "n5" }] };
   assert.deepEqual([...whetherWords(m)].sort(), ["n1", "n2", "n3"]); assert.equal(whetherWords({ nodes: [n("n1", "ne", "PART")], arcs: [] }).size, 0);
+});
+
+test("what is told as so against what is told must be is a wrong, found by the search that finds a contradiction; the demand is no fact and contradicts nothing", () => {
+  const must = (pred, forbids, more = {}) => ({ one: "everyone", pred: `may: ${pred}`, bare: pred, demand: { pred, forbids, everyone: true, by: "may", ...more } }), did = (who, pred, deny = false) => ({ one: who, pred, deny });
+  const ban = P(must("paint(karman:bridge)", true), did("ann", "paint(karman:bridge)"), did("tom", "paint(karman:fence)"));
+  assert.deepEqual(breaks(ban), [{ demand: "p0", by: ["p1"] }], "Ann did what nobody may; Tom painted something else"); assert.deepEqual(cannotStand(ban), [], "the ban and the deed can both be told: it is a wrong, not a contradiction");
+  assert.deepEqual(breaks(P(must("paint(karman:bridge)", true), did("ann", "paint(karman:bridge)", true))), [], "who did not do it broke nothing");
+  assert.deepEqual(breaks(P(must("return(karman:book)", false), did("ivo", "return(karman:book)", true), did("mara", "return(karman:book)"))), [{ demand: "p0", by: ["p1"] }], "what everyone must do, and one did not");
+  assert.deepEqual(breaks(P(must("ring(karman:bell,obl:at night)", true), did("tom", "ring(karman:bell,obl:at noon)"))), [], "at noon is not at night");
+  assert.deepEqual(breaks(P(must("paint(karman:bridge)", true), { one: "ann", pred: "past: paint(karman:bridge)", time: "past: ", deny: false })), [{ demand: "p0", by: ["p1"] }], "what must not be done is asked of a doing whenever it is told of: done in the past is done");
+  const kind = P({ every: "child", pred: "shall: work", bare: "work", deny: true, demand: { pred: "work", forbids: true, every: "child", by: "shall" } }, did("lena", "child"), did("lena", "work"), did("otto", "work"));
+  assert.deepEqual(breaks(kind), [{ demand: "p0", by: ["p1", "p2"] }], "of a kind: only who is told to be of it");
+  const both = P(must("paint(karman:bridge)", true), did("ann", "paint(karman:bridge)"), did("ann", "paint(karman:bridge)", true)); assert.deepEqual(breaks(both), [], "tellings that cannot all be true are left out: from them a wrong would follow too");
 });
