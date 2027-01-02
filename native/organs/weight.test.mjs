@@ -8,8 +8,8 @@ test("a telling weighs one where its clause names a giver, and nothing where it 
   for (const s of [undefined, null, "", "   ", "\t\n", 7, 0, true, {}, ["asker:t"]]) { assert.equal(weightOfTelling(told(s)), 0, JSON.stringify(s)); assert.equal(giverOf(told(s)), null); }
   for (const c of [null, undefined, {}, { body: null }]) assert.equal(weightOfTelling(c), 0);
 });
-test("a candidate weighs the sum of the tellings it rests on; one that rests on none weighs nothing", () => {
-  assert.equal(weightOf([told("a"), told("b"), told("a")]), 3); assert.equal(weightOf([told("a"), told(undefined), told("")]), 1);
+test("a candidate weighs by the different givers behind the tellings it rests on (until 2027-01-02: the sum of the tellings); one that rests on none weighs nothing", () => {
+  assert.equal(weightOf([told("a"), told("b"), told("a")]), 2); assert.equal(weightOf([told("a"), told(undefined), told("")]), 1);
   assert.equal(weightOf([told(undefined), told(7)]), 0); assert.equal(weightOf([]), 0); assert.equal(weightOf(null), 0);
 });
 test("with a giver on any candidate nothing is picked here: the caller's rule decides", () => {
@@ -25,3 +25,9 @@ test("FALSIFIER: where no candidate weighs anything the pick is by chance over a
   const two = [{ n: "yes", on: [told("")] }, { n: "no", on: [] }], runs = Array.from({ length: 200 }, () => draw(two, w).pick.n); assert.ok(runs.includes("yes") && runs.includes("no"), "FALSIFIER: the same question gives both answers");
   const one = [{ n: "only", on: [] }]; assert.deepEqual(draw(one, w), { pick: one[0], weightless: true }, "one candidate is drawn too, and still says it weighs nothing");
 });
+test("ten tellings from one giver weigh as one giver; the seal is the same for the same tellings and givers, and changes when a giver does", async () => {
+  const { weightOf, sealOf } = await import("./weight.mjs"), t = (id, source) => ({ id, body: { source } });
+  assert.equal(weightOf(Array.from({ length: 10 }, (_, i) => t("c" + i, "ada"))), 1); assert.equal(weightOf([t("a", "ada"), t("b", "bo"), t("c", "ada")]), 2); assert.equal(weightOf([t("a", null), t("b", " ")]), 0);
+  assert.equal(sealOf([]), null); assert.equal(sealOf([t("a", "ada"), t("b", "bo")]), sealOf([t("b", "bo"), t("a", "ada")])); assert.notEqual(sealOf([t("a", "ada")]), sealOf([t("a", "bo")])); assert.notEqual(sealOf([t("a", "ada")]), sealOf([t("a", null)])); assert.match(sealOf([t("a", "ada")]), /^[0-9a-f]{64}$/); // regex-ok: a hash
+});
+
