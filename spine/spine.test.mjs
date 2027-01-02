@@ -9,7 +9,8 @@ import { compose } from "./syn.mjs";
 import { flow, cueTable, structureOf, cuesOf, readingsOf } from "../native/organs/reasoning-flow.js";
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
-const cuesPath = path.join(HERE, "..", "priors", "reasoning-cues-eng.json");
+// the cue table is data janus does not hold: the priors folder handed in (KHORA_PRIORS_DIR), or its own where it was put there
+const cuesPath = [process.env.KHORA_PRIORS_DIR, path.join(HERE, "..", "priors")].filter(Boolean).map((d) => path.join(d, "reasoning-cues-eng.json")).find((f) => fs.existsSync(f)) ?? "";
 const CUES = fs.existsSync(cuesPath) ? cueTable(JSON.parse(fs.readFileSync(cuesPath, "utf8"))) : null;
 const SKIP = CUES === null ? "priors absent (data lives in Zenodotus)" : false;
 
