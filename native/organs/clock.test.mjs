@@ -49,3 +49,8 @@ test("we are said to be in the time asked for: a word like 'in' before it change
   assert.equal(ask(inYear(n("it", "ce", "PRON", { Person: "3", PronType: "Prs" })), "fra"), null);
   assert.equal(ask(inYear(n("b", "bataille", "NOUN")), "fra"), null);
 });
+test("a word that points is passed over only beside a word for the present", () => {
+  const ce = (...more) => ({ nodes: [n("u", "jour", "NOUN"), n("ce", "ce", "PRON", { Person: "3", PronType: "Dem" }), ...more], markers: [m("q", "quel", "DET", "u", "det", { PronType: "Int" }), m("be", "être", "AUX", "u", "cop", { Tense: "Pres" })] });
+  assert.equal(ask(ce(n("now", "aujourd'hui", "ADV")), "fra"), "date"); // "Quel jour est-ce aujourd'hui ?"
+  assert.equal(ask(ce(), "fra"), null); // "Quel jour est-ce ?", perhaps of a day just told of
+});

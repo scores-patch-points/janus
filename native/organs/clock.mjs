@@ -55,18 +55,19 @@ export function idiom(text, answers, english) { // both: what the dictionary sai
 // WHAT IS LEFT TO BE ASKED once every mark is weighed; see the head of this file
 function core(all, isMark, { language, senses, taken }) {
   const asking = all.filter((x) => has(x, "PronType", "Int")); if (asking.length !== 1 || !["DET", "PRON", "NUM"].includes(asking[0].upos)) return null;
-  const rest = [], definite = new Set(), owned = []; let copula = false;
+  const rest = [], definite = new Set(), owned = []; let copula = false, points = false;
   for (const x of all) {
     if (x === asking[0]) continue;
     if (x.upos === "AUX") { if (isMark.has(x) && base(x.rel) !== "cop") return null; copula = true; continue; } // a helping verb of another kind ("will it be") says another thing
     if (x.upos === "DET" && isMark.has(x) && (has(x, "PronType", "Art") || feat(x, "Definite"))) { if (feat(x, "Definite") === "Def") definite.add(x.attachedTo); continue; }
     if (x.upos === "PRON" && has(x, "PronType", "Prs") && ["1", "3"].includes(feat(x, "Person")) && feat(x, "Poss") !== "Yes") continue;
+    if (x.upos === "PRON" && has(x, "PronType", "Dem")) { points = true; continue; } // "est-ce": it may point at a day that was spoken of, so it is passed over only beside a word for the present (below)
     if (isMark.has(x) && base(x.rel) === "case") { owned.push(x); continue; }
     rest.push(x);
   }
   if (!rest.length || rest.length > 3) return null;
   const named = rest.map((x) => ({ x, n: naming(x, namesFor(language), senses) })); if (named.some((r) => !r.n)) return null;
-  const units = named.filter((r) => r.n.field), now = named.filter((r) => r.n.present);
+  const units = named.filter((r) => r.n.field), now = named.filter((r) => r.n.present); if (points && !now.length) return null;
   const unit = units[0] ?? null, we = copula && all.some((x) => x.upos !== "DET" && feat(x, "Person") === "1" && has(x, "Number", "Plur")), inIt = (c) => we && unit?.x.key === c.attachedTo && asking[0].attachedTo === unit.x.key;
   if (units.length > 1 || owned.some((c) => !now.some((r) => r.x.key === c.attachedTo) && !inIt(c))) return null; // a case word only as the present's own ("today's"), or where it is said that we are in the time asked for ("En quelle année sommes-nous ?", 2027-01-02); "until what day is it" is another question
   if (unit && taken.some((t) => plain(t.as) !== plain(unit.x.lemma))) return null; // she takes "it" for something told of: the question is about that
