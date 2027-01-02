@@ -19,12 +19,18 @@
 //   what fills it  a being, a number, a time the reader itself knew for one, a place, a reason. A filler that is a pronoun nobody holds is not an answer: the ones it may be are named and left to Penelope.
 //   two fillers    from two tellings: which was meant is not settled here; both are named and left. Told both ways: said so.
 // "The text does not say" is never given: that nothing was found does not show that nothing was said.
+// WEIGHT IS THE GIVERS (weight.mjs; the owner, 2027-01-02: "A claim without a giver is nothing noise with no signal."). `weigh(told)` is handed in by whoever holds the log (follows.mjs: one where the
+// telling's clause names its giver, nothing where it names none). At each place below where one telling is taken to answer (whether it is so, what fills the place, where a thing is), the candidates are
+// weighed by the tellings they rest on. Where any weighs something the rule that stands there decides, as it always did. Where none does, the answer is an even draw by chance over them and is returned
+// marked `weightless`: nothing was given by anyone, so nothing is known. The stops (told both ways, several fill it) stay stops: no pick is made there to draw. With no `weigh` handed in (a reading laid
+// on readings with no log behind them) nothing is weighed.
 //
 // openPlace({ meaning, polarity, told, whomAt, cues, whenOf }) → { verdict: "filled", place, fillers: [{ who, words, rests }], used, rests }        what fills the open place
 //                                                              | { verdict: "count", value, thing, used, rests }                                the number told of the thing asked about
 //                                                              | { verdict: "follows" | "denied", used, rests }                                 it was told, or plainly denied
 //                                                              | { verdict: "open", gap, place, near?, rivals? }                                 not settled, with what stood in the way
 //   `askers_own`: the places the question adds and the telling does not have.   told: [{ id, rec, meaning, key: the clause's head, asserted, polarity, gaps, all: every clause of the record by its head }], what one asker told; whomAt(told | null, key) → the belief on the log
+import { draw } from "./weight.mjs";
 const base = (r) => String(r ?? "").split(":")[0], lo = (s) => String(s ?? "").normalize("NFC").toLowerCase(), feat = (x, n) => x?.feats?.find((f) => f.name === n)?.value ?? null;
 const CORE = new Set(["kartṛ", "karman", "sampradāna"]), NOMINAL = new Set(["NOUN", "PROPN", "PRON", "NUM"]), CLAUSAL = new Set(["ccomp", "xcomp", "advcl", "acl", "csubj", "parataxis"]);
 const HOLDS = new Set(["cause", "temporal", "concession", "contrast"]), HEDGES = new Set(["possibility", "probability", "default", "default_negative"]); // senses of the cue table: a clause so hung is said to be so; an adverb so meant keeps the saying from being plain
@@ -77,7 +83,8 @@ function moods(g, k, cues, support) {
   return g.marks(k).filter((x) => base(x.rel) === "aux" && x.rel !== "aux:pass" && !(support?.(lo(x.lemma))) && (bare || (cues?.modals?.has(lo(x.lemma)) && cues.giver !== "derived"))).map((x) => lo(x.lemma)).concat(["Cnd", "Pot", "Nec", "Des", "Imp", "Sub"].includes(feat(g.node.get(k), "Mood")) ? [feat(g.node.get(k), "Mood")] : []).sort();
 }
 
-export function openPlace({ meaning, polarity, told, whomAt = () => null, cues = null, whenOf, support = null }) {
+export function openPlace({ meaning, polarity, told, whomAt = () => null, cues = null, whenOf, support = null, weigh = null }) {
+  const weighs = (ts) => ts.reduce((sum, t) => sum + weigh(t), 0); // what a candidate weighs: the sum over the tellings it rests on
   // a kind asked after is not an open place among the things told of: those that are of the kind do not say what the kind is
   if (kindAsked(meaning)) return { verdict: "open" };
   if (!meaning) return { verdict: "open", gap: "nothing_read" };
@@ -205,6 +212,8 @@ export function openPlace({ meaning, polarity, told, whomAt = () => null, cues =
     const best = got.some((z) => z.sorted) ? got.filter((z) => z.sorted) : got, asked = { place: where.role };
     if (!best.length) { const n = near[0]; return { verdict: "open", gap: n?.miss ?? "no_place_told_of_it", ...asked, ...(n ? { near: [n.f.t.id], ...(n.rivals?.length ? { rivals: n.rivals } : {}) } : {}) }; }
     const all = [...new Set(best.map((z) => z.words))], used = [...new Set(best.map((z) => z.f.t.id))]; if (all.length > 1) return { verdict: "open", gap: "several_fill_it", ...asked, near: used, rivals: all };
+    // every telling of where it is, sorted or not, is a candidate: with no giver on any of them the reader's sorting picks nothing either
+    const chance = weigh ? draw(got, (z) => weighs([z.f.t])) : null; if (chance?.weightless) { const z = chance.pick; return { verdict: "filled", ...asked, ...(z.sorted ? {} : { unsorted: true }), fillers: [{ who: z.who, words: z.words, rests: [z.f.t.id] }], used: [z.f.t.id], rests: [...new Set([...z.on, ...rests])], weightless: true, drawn: [...new Set(got.map((c) => c.words))] }; }
     return { verdict: "filled", ...asked, ...(best[0].sorted ? {} : { unsorted: true }), fillers: [{ who: best[0].who, words: best[0].words, rests: used }], used, rests: [...new Set([...best[0].on, ...rests])] };
   }
   const hits = []; for (const f of found) { const r = lay({ g: Q, k: Q.head, t: null }, { g: f.t.g, k: f.k, t: f.t }); if (r.miss) { if (r.near) near.push({ ...r, f }); continue; }
@@ -219,7 +228,10 @@ export function openPlace({ meaning, polarity, told, whomAt = () => null, cues =
     const yes = hits.filter((h) => h.pol === "affirm" && !adverb(h) && !clausal(h)), no = hits.filter((h) => h.pol === "deny" && !h.extra.length);
     if (yes.length && no.length) return stop("told_both_ways", { near: [...yes, ...no].flatMap(usedOf) });
     if (hits.some((h) => h.pol === "affirm") && no.length) return stop("told_both_ways", { near: hits.flatMap(usedOf) }); if (yes.length && hits.some((h) => h.pol === "deny")) return stop("told_both_ways", { near: hits.flatMap(usedOf) });
-    const h = yes[0] ?? no[0]; if (!h) return hits.length ? stop("told_with_more_on_it", { near: hits.flatMap(usedOf) }) : nearest(); doneWith(h); return { verdict: yes.length ? "follows" : "denied", ...rowsAsked, used: usedOf(h), rests: [...rests] };
+    const h = yes[0] ?? no[0]; if (!h) return hits.length ? stop("told_with_more_on_it", { near: hits.flatMap(usedOf) }) : nearest(); doneWith(h);
+    // the two answers are the candidates: that it is so rests on the tellings that say so, that it is not on those that deny it. Where neither weighs anything the answer is drawn between the two
+    const chance = weigh ? draw([{ verdict: "follows", on: yes }, { verdict: "denied", on: no }], (c) => weighs(c.on.map((x) => x.f.t))) : null; if (chance?.weightless) return { verdict: chance.pick.verdict, ...rowsAsked, used: usedOf(h), rests: [...rests], weightless: true, drawn: ["follows", "denied"] };
+    return { verdict: yes.length ? "follows" : "denied", ...rowsAsked, used: usedOf(h), rests: [...rests] };
   }
   const want = hits.filter((h) => h.pol === polarity && h.binds.length); if (!want.length) return hits.length ? stop("told_the_other_way", { near: hits.flatMap(usedOf) }) : nearest();
   const fillers = []; let open = null;
@@ -241,12 +253,15 @@ export function openPlace({ meaning, polarity, told, whomAt = () => null, cues =
     const kin = [s.x, ...joined(s.x, 0).map((c) => c.x)], named = kin.find((z) => one(z).upos === "PROPN"), say = (z) => { const keep = new Set([z.k]); for (const a of z.g.kids(z.k)) if (!["acl", "appos", "parataxis", "conj"].includes(base(a.rel)) || (base(a.rel) === "conj" && !isDoing(z.g, a))) z.g.under(a.to, keep); return z.t.words([...keep], "case"); };
     fillers.push({ h, x: s.x, on: s.on, who: lo(one(named ?? s.x).lemma), words: named && named !== s.x ? `${say(named)}, ${say(s.x)}` : say(s.x) }); }
   if (!fillers.length) return open ?? nearest();
-  const first = fillers[0]; if (fillers.some((f) => (first.number ? f.value !== first.value : first.x && f.x ? !isOne(first.x, f.x) && !isOne(f.x, first.x) : f.words !== first.words))) return stop(first.number ? "two_numbers_told_of" : "several_fill_it", { near: want.flatMap(usedOf), rivals: [...new Set(fillers.map((f) => f.words))] });
-  if (open) return open; doneWith(first.h); for (const e of first.on ?? []) rests.add(e); const used = [...new Set(fillers.flatMap((f) => usedOf(f.h)))];
+  const first0 = fillers[0]; { const first = first0; if (fillers.some((f) => (first.number ? f.value !== first.value : first.x && f.x ? !isOne(first.x, f.x) && !isOne(f.x, first.x) : f.words !== first.words))) return stop(first.number ? "two_numbers_told_of" : "several_fill_it", { near: want.flatMap(usedOf), rivals: [...new Set(fillers.map((f) => f.words))] }); }
+  if (open) return open;
+  // every filler found is a candidate, resting on the telling it was found in. Where none weighs anything the one taken is drawn among them, and not the first
+  const chance = weigh ? draw(fillers, (f) => weighs([f.h.f.t])) : null, first = chance?.weightless ? chance.pick : first0, less = chance?.weightless ? { weightless: true, drawn: [...new Set(fillers.map((f) => f.words))] } : {};
+  doneWith(first.h); for (const e of first.on ?? []) rests.add(e); const used = [...new Set(fillers.flatMap((f) => usedOf(f.h)))];
   const own = [...new Set(first.h.own.map(roleOf))]; if (own.length) rowsAsked.askers_own = own;
   if (coloured(first.h)) { rowsAsked.asked = rowsAsked.place; rowsAsked.place = "said"; first.words = asTold(first.h); }
-  if (first.number) return { verdict: "count", ...rowsAsked, value: first.words, thing: first.thing, used, rests: [...rests] };
-  return { verdict: "filled", ...rowsAsked, fillers: [{ who: first.who, words: first.words, rests: used }], used, rests: [...rests] };
+  if (first.number) return { verdict: "count", ...rowsAsked, value: first.words, thing: first.thing, used, rests: [...rests], ...less };
+  return { verdict: "filled", ...rowsAsked, fillers: [{ who: first.who, words: first.words, rests: used }], used, rests: [...rests], ...less };
 }
 
 /** toldFrom(clauses, byId) → what one asker told, as openPlace takes it: one for each main clause (`clauses`: every clause that stands of theirs, embedded ones too), in the order they were told */

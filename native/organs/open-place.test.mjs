@@ -291,3 +291,19 @@ test("two places asked at once are not one open place: it stops and says so, and
   // one asking word still opens its place, and a second that only hangs in a clause on the question still does not ask
   assert.equal(ask(WHO_TOOK, leo()).verdict, "filled"); assert.equal(ask(WHO_TOOK, leo()).fillers[0].words, "Leo"); assert.equal(askS(did("Leo"), leo()).verdict, "follows");
 });
+test("weight is the givers: with a giver on the telling each answer is the one it was with nothing weighed; with none it is an even draw, marked weightless", () => {
+  const one = () => 1, none = () => 0, plain = (r) => { const { weightless, drawn, ...rest } = r; return rest; };
+  const asks = [[WHO_TOOK, leo], [did("Leo"), leo], [did("Ana"), leo], [WHERE("money"), () => talk([at("money", "under", "bridge", "adhikaraṇa"), { 6: {} }])], [did("Leo"), () => denied()]];
+  for (const [q, told] of asks) { const was = askS(q, told()), now = askS(q, told(), { weigh: one }); assert.deepEqual(plain(now), plain(was)); assert.ok(!("weightless" in now), "with a giver nothing is marked"); }
+  // whether it is so: the two answers are drawn between, whichever was told
+  for (const told of [leo, denied]) { const got = Array.from({ length: 60 }, () => askS(did("Leo"), told(), { weigh: none })); assert.ok(got.every((r) => r.weightless === true && r.used.length === 1)); assert.deepEqual([...new Set(got.map((r) => r.verdict))].sort(), ["denied", "follows"], "FALSIFIER: sixty runs gave one answer"); }
+  // what was not told stays a stop, and is not drawn
+  const other = askS(did("Ana"), leo(), { weigh: none }); assert.equal(other.verdict, "open"); assert.ok(!("weightless" in other));
+  // what fills a place: drawn among the fillers found
+  const who = askS(WHO_TOOK, leo(), { weigh: none }); assert.equal(who.verdict, "filled"); assert.equal(who.weightless, true); assert.deepEqual(who.drawn, ["Leo"]);
+  // told by two, one with a giver: the candidate weighs something and the rule decides
+  const both = () => talk([LEO, { 2: {}, 12: { main: false } }], [LEO, { 2: {}, 12: { main: false } }]), mixed = askS(WHO_TOOK, both(), { weigh: (t) => (t.observation === "o1" ? 1 : 0) }); assert.ok(!("weightless" in mixed)); assert.equal(mixed.fillers[0].words, "Leo");
+  // where a thing is: every telling of it is a candidate, the one the reader sorted and the one it did not
+  const places = () => talk([at("money", "under", "bridge", "adhikaraṇa"), { 6: {} }], [at("money", "chez", "box"), { 6: {} }]), sorted = askS(WHERE("money"), places()); assert.equal(sorted.fillers[0].words, "under the bridge");
+  const drawn = Array.from({ length: 60 }, () => askS(WHERE("money"), places(), { weigh: none })); assert.ok(drawn.every((r) => r.weightless === true)); assert.deepEqual([...new Set(drawn.map((r) => r.fillers[0].words))].sort(), ["chez the box", "under the bridge"], "FALSIFIER: sixty runs gave one place");
+});
