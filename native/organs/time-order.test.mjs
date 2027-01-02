@@ -87,3 +87,8 @@ test("the one an order is tied to, hung on the doing beside the word of order (\
   assert.equal(follows(P(beside("irma", "depois", "later", "oscar"), before("irma", "helena")), before("oscar", "helena")).verdict, "follows");
 });
 
+test("a word hung on the doing that the reader names as saying only the order (\"het\" of \"het eerst\") is no other place of the doing", () => {
+  const asked = clause(who, { nodes: [W("e", "eerst", "ADJ"), W("h", "het", "DET")], arcs: [A("v", "e", "xcomp"), A("v", "h", "fixed", "samāsa")] }, mark("first", "e", null, ["e", "h"]));
+  assert.deepEqual(names(follows(P(before("mona", "tariq")), asked)), ["mona"]);
+});
+
