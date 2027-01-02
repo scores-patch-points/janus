@@ -82,7 +82,10 @@ export function openPlace({ meaning, polarity, told, whomAt = () => null, cues =
   if (kindAsked(meaning)) return { verdict: "open" };
   if (!meaning) return { verdict: "open", gap: "nothing_read" };
   const Q = graph(meaning), T = told.map((t) => ({ ...t, g: t.g ?? (t.g = graph(t.meaning)) })), rests = new Set(); if (!Q.head) return { verdict: "open", gap: "no_head" };
-  const asking = askingIn(Q).filter((x) => !(x.attachedTo === Q.head && ["AUX", "PART"].includes(x.upos))); // an asking word that only helps the doing asks whether, and opens no place if (asking.length > 1) return { verdict: "open", gap: "asks_of_two_places" };
+  const asking = askingIn(Q).filter((x) => !(x.attachedTo === Q.head && ["AUX", "PART"].includes(x.upos))); // an asking word that only helps the doing asks whether, and opens no place
+  // TWO PLACES ASKED AT ONCE ("who took what?") are not one open place: which one the answer would fill is not settled by taking the first. Until 2027-01-02 this stop stood behind the comment above, on its
+  // line, and never ran: the first asking word was taken and the other read as if it were a thing told of.
+  if (asking.length > 1) return { verdict: "open", gap: "asks_of_two_places" };
   const at = asking[0] ?? null, atNode = at ? (Q.node.has(at.key) ? at.key : at.attachedTo) : null, path = new Set(); for (let k = atNode; k; k = Q.up.get(k)?.from) path.add(k);
   const where = at ? whereAsked(meaning, new Set(T.flatMap((t) => (t.meaning.markers ?? []).filter((x) => base(x.rel) === "cop").map((x) => lo(x.lemma))))) : null; if (at && atNode === Q.head && !where) return { verdict: "open", gap: "asks_what_is_said" };
   // THE ASKING WORD LEFT IN FRONT AND ITS CASE WORD LEFT BEHIND ("who did Ines lend the ladder to?"): the reader hangs the case word on the doing by itself. The asked place is then the one the told doing

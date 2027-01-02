@@ -274,3 +274,20 @@ test("a number in the place the reader named a time is the time asked for: numbe
   const r = askS(WHEN, talk([shop("nine", "NUM", "NumType=Card"), { 3: {} }])); assert.equal(r.verdict, "filled"); assert.equal(r.fillers[0].words, "at nine"); assert.deepEqual(r.used, ["o0.3"]);
   const d = askS(WHEN, talk([shop("door", "NOUN", "Number=Sing"), { 3: {} }])); assert.equal(d.verdict, "open"); assert.equal(d.gap, "the_place_is_not_known_for_one", "\"at the door\" under a label of time the reader did not reach by a time: as before");
 });
+
+test("two places asked at once are not one open place: it stops and says so, and does not take the first asking word", () => {
+  // FAILS WITHOUT THE MEND OF 2027-01-02: the stop stood behind a comment on its line and never ran; "who took what?" was then read with "what" as a thing told of
+  const whoWhat = ask(`1 Who who PRON ${WHO} 2 nsubj kartṛ
+    2 took take VERB ${PAST} 0 root
+    3 what what PRON ${WHO} 2 obj karman`, leo()); assert.deepEqual([whoWhat.verdict, whoWhat.gap], ["open", "asks_of_two_places"]);
+  const whenWhere = ask(`1 When when ADV ${WHO} 4 advmod kāla
+    2 did do AUX ${PAST} 4 aux
+    3 Leo Leo PROPN Number=Sing 4 nsubj kartṛ
+    4 take take VERB ${INF} 0 root
+    5 what what PRON ${WHO} 4 obj karman`, leo()); assert.equal(whenWhere.gap, "asks_of_two_places", "another pair of places, another order");
+  const rus = ask(`1 Кто кто PRON ${WHO} 3 nsubj kartṛ
+    2 что что PRON ${WHO} 3 obj karman
+    3 взял взять VERB ${PAST} 0 root`, leo()); assert.equal(rus.gap, "asks_of_two_places", "in a language it was not written from");
+  // one asking word still opens its place, and a second that only hangs in a clause on the question still does not ask
+  assert.equal(ask(WHO_TOOK, leo()).verdict, "filled"); assert.equal(ask(WHO_TOOK, leo()).fillers[0].words, "Leo"); assert.equal(askS(did("Leo"), leo()).verdict, "follows");
+});
