@@ -482,3 +482,8 @@ test("a joined clause that is told is a telling: a question is answered from it 
   const got = LOG.entries(j()).findLast((e) => (e.kind === "inference" || e.kind === "unanswered") && e.body.source === "a"); assert.equal(got.kind, "inference", "answered from the joined telling"); assert.equal(got.body.polarity, "affirm");
   say("b", two); say("b", danced(true)); segment(j()); await answer(j(), { P: LOG }); assert.equal(last("told_together", "b").body.stands, false, "told that she sang and danced, and that she did not dance: they cannot both be true");
 });
+
+test("the one it is said of, said twice, is asked of once: a pronoun that only fills the subject's place again is no part of what is asked; where it is the only subject it stays", () => {
+  const n = (key, lemma, upos, feats = []) => ({ key, lemma, upos, feats }), m = (again, subj = true) => ({ nodes: [n("a", "nina", "PROPN"), n("b", "elle", "PRON", [{ name: "PronType", value: "Prs" }]), n("c", "animal", "NOUN")].filter((x) => (subj || x.key !== "a") && (again || x.key !== "b")), markers: [], arcs: [{ from: null, to: "c", rel: "root" }, ...(subj ? [{ from: "c", to: "a", rel: "nsubj", karaka: "kartṛ" }] : []), ...(again ? [{ from: "c", to: "b", rel: "expl:subj", karaka: null }] : [])] });
+  assert.deepEqual(formOf(m(true)).form, formOf(m(false)).form); assert.equal(formOf(m(true)).form.pred, "animal"); assert.notDeepEqual(formOf(m(true, false)), formOf(m(true)));
+});
