@@ -70,6 +70,7 @@ export function clausesOf(m, language, { report = null, act = "statement" } = {}
   const walkAll = (k, relation, underRoot, beside, above) => { found.push({ pred: k, relation, underRoot, beside, above }); const seek = (x) => { for (const a of out(x)) { if (isClause(a)) { const r = kind(a.rel); walkAll(a.to, r, rootIsPred(k), x === k && (relation === "root" || beside) && (r === "conj" || (r === "parataxis" && !!report && !report.has(low(node.get(k)?.lemma)))), k); } else seek(a.to); } }; seek(k); };
   walkAll(root.to, "root", false, false, null);
 
+  const oneOf = new Map(), carrierOf = new Map(); // the doing -> the one it is said of (its own, or the one carried over from the doing it is joined to); the doing -> the word that carries its mood and tense
   return found.map(({ pred, relation, underRoot, beside, above }) => {
     const head = node.get(pred), gaps = [];
     const pArc = m.arcs.find((a) => a.to === pred && a.from != null && ["ccomp", "parataxis"].includes(kind(a.rel))), pNode = pArc ? node.get(pArc.from) : null;
@@ -78,15 +79,25 @@ export function clausesOf(m, language, { report = null, act = "statement" } = {}
     const marks = (n) => n.markers.map((k) => marker.get(k)).filter(Boolean);
     const headMarks = marks(head);
     // the word carrying tense and mood: the predicate when finite, else its first finite auxiliary or copula
-    const carrier = feat(head, "VerbForm") === "Fin" ? head : headMarks.find((x) => ["aux", "cop"].includes(kind(x.rel)) && feat(x, "VerbForm") === "Fin") ?? null;
+    // A JOINED DOING WITH NO HELPER OF ITS OWN SHARES THE ONE OF THE DOING IT IS JOINED TO ("has eaten and drunk", "was arrested and held", "shall be deprived … nor denied"; and a form the reader took for a
+    // participle where it is the plain past: "sang and danced"): it is told as so as much as that one is. Until 2027-01-02 such a clause had nothing carrying its mood, and was never taken as told.
+    const ownCarrier = feat(head, "VerbForm") === "Fin" ? head : headMarks.find((x) => ["aux", "cop"].includes(kind(x.rel)) && feat(x, "VerbForm") === "Fin") ?? null;
+    const carrier = ownCarrier ?? (relation === "conj" && !headMarks.some((x) => ["aux", "cop"].includes(kind(x.rel))) ? carrierOf.get(above) ?? null : null); carrierOf.set(pred, carrier);
     // a helper that only carries tense ("did not sign") is no part of what is claimed: its tense is already in the key. Any other helper ("might sign") stays.
     const support = carrier && carrier !== head && feat(head, "VerbForm") !== "Fin" && supportAux()[language]?.support[String(carrier.lemma).toLowerCase()] ? carrier : null;
     if (carrier && carrier !== head && feat(head, "VerbForm") === "Inf" && !supportAux()[language]) gaps.push({ gap: "support_aux_unmeasured", language: language ?? null });
     // a coordinated clause is its own claim, so it is not part of the clause it hangs on; an embedded clause IS part of what the outer one says
-    const kids = (k) => out(k).filter((a) => !(kind(a.rel) === "conj" && isClause(a)));
+    // THE ONE A JOINED DOING IS SAID OF. A doing joined to another with no subject of its own ("they are endowed with reason and should act …", "… deprived of his nationality nor denied the right …") is said
+    // of the one its first doing is said of. That one is taken into this clause as it stands there (its words, its relation, its role), so that nobody a saying is about is lost where the sentence does not
+    // repeat them. Until 2027-01-02 such a clause had no one it was said of (the gap `shared_subject_unread`), and nothing could be formed from it. A doing joined to a joined doing takes the same one.
+    // DECLARED: the role is carried over as it is in the first doing; where the two doings differ in voice that is not read, and is a gap.
+    const ownOne = out(pred).find((a) => ["nsubj", "csubj"].includes(kind(a.rel))) ?? null, theOne = ownOne ?? (relation === "conj" ? oneOf.get(above) ?? null : null), // NOT CARRIED where a thing or a name is joined to the same doing ("Hana cooked and Jonas washed the dishes", read with "Jonas" joined to "cooked"): a doing is not joined to a name, so the sentence was not read
+    // clearly just there, and the name may be the second doing's own one. Carrying Hana over would say she washed the dishes. The gap stands: nobody is put where it is not clear who.
+    unclear = relation === "conj" && out(above).some((a) => kind(a.rel) === "conj" && a.to !== pred && !isClause(a) && ["NOUN", "PROPN", "PRON"].includes(node.get(a.to).upos)), carried = !ownOne && theOne && !unclear ? { ...theOne, from: pred } : null; oneOf.set(pred, unclear && !ownOne ? null : theOne);
+    const kids = (k) => [...out(k).filter((a) => !(kind(a.rel) === "conj" && isClause(a))), ...(k === pred && carried ? [carried] : [])];
     let denied = headMarks.some((x) => own(x.rel) && negative(x)) || feat(head, "Polarity") === "Neg";
     const negativeDet = (k) => marks(node.get(k)).some((x) => kind(x.rel) === "det" && negative(x)) || out(k).some((a) => kind(a.rel) === "det" && negative(node.get(a.to)));
-    denied ||= out(pred).some((a) => CORE_ARGUMENT.has(kind(a.rel)) && (negative(node.get(a.to)) || negativeDet(a.to)));
+    denied ||= kids(pred).some((a) => CORE_ARGUMENT.has(kind(a.rel)) && (negative(node.get(a.to)) || negativeDet(a.to))); // the one carried over too: "no one shall be deprived … nor denied …" denies the second doing as it does the first
     const nodes = [], arcs = [{ from: null, to: pred, rel: "root", cell: root.cell, panini: "kriyā" }], markers = [];
     const take = (k) => {
       const n = node.get(k); nodes.push(n); markers.push(...marks(n));
@@ -123,7 +134,7 @@ export function clausesOf(m, language, { report = null, act = "statement" } = {}
     const helper = bare ? HELPERS?.[language]?.helpers[bare] ?? null : null;
     // A HEDGE DENIED THROUGH WHO OR WHAT ("No one may be compelled", "Nothing may be interpreted"): the denial is on the one spoken of, so it covers the helper: not even possibly. That states
     // something, where "may" alone states nothing. "may not" is left as it was: the denial may be inside the hedge ("it may not rain") and nothing here tells which.
-    const deniedThroughArgument = out(pred).some((a) => CORE_ARGUMENT.has(kind(a.rel)) && (negative(node.get(a.to)) || negativeDet(a.to)));
+    const deniedThroughArgument = kids(pred).some((a) => CORE_ARGUMENT.has(kind(a.rel)) && (negative(node.get(a.to)) || negativeDet(a.to)));
     const stated = helper?.hedge === false || (helper?.hedge === true && deniedThroughArgument);
     // A LANGUAGE THAT LEAVES BEING UNSAID ("Деньги под мостом"): a thing in the case of what something is said of, and the one place it is at, hung on it, with no doing and no helper anywhere. Said by itself it
     // tells where the thing is. A language that writes no case on its nouns (English "the money under the bridge") gives no such sign, and there it stays a thing named.
@@ -139,8 +150,8 @@ export function clausesOf(m, language, { report = null, act = "statement" } = {}
       if (bare && !HELPERS) gaps.push({ gap: "helper_mood_unmeasured", language: language ?? null });
       if (helper && helper.hedge === null) gaps.push({ gap: "hedges_unread", language: language ?? null, helper: bare });
     }
-    if (relation === "conj" && !out(pred).some((a) => a.panini === "kartṛ")) gaps.push({ gap: "shared_subject_unread" });
-    const clause = { meaning: { nodes, markers, arcs }, key, polarity: denied ? "deny" : "affirm", asserted: isAssertive && finite && !gaps.some((g) => !["shared_subject_unread", "support_aux_unmeasured", "assertion_assumed"].includes(g.gap)), relation, gaps };
+    if (relation === "conj" && !ownOne && !carried && !out(pred).some((a) => a.panini === "kartṛ")) gaps.push({ gap: "shared_subject_unread" }); // the first doing names nobody either: still not read
+    const clause = { meaning: { nodes, markers, arcs }, key, polarity: denied ? "deny" : "affirm", asserted: isAssertive && finite && !gaps.some((g) => !["shared_subject_unread", "support_aux_unmeasured", "assertion_assumed"].includes(g.gap)), relation, gaps, ...(carried ? { carried: [carried.to] } : {}) };
     // the tree is for comparing claims; it is not enumerable, so an entry written from a clause does not carry it (the meaning already says it)
     return Object.defineProperty(clause, "identity", { value: identity, enumerable: false });
   });

@@ -379,6 +379,11 @@ test("the first thing laid is the ground: read on the instance's log it is cut a
     assert.deepEqual(Q4.body.ground, [{ said: begins, at: L4.clauses[0].at }], "it rests on the Declaration's sentence, named by its place"); assert.deepEqual(Q4.body.rests, [], "and on no telling"); assert.ok(Q4.of.every((id) => LOG.entries(j4()).some((e) => e.id === id)), "it names no entry that is not on this log");
     const car = (who) => ({ language: "eng", surface: { text: `${who} has a car?`, keyOfId: {}, lines: [] }, meaning: { nodes: [W("v", "have", "VERB", { Mood: "Ind", Tense: "Pres", VerbForm: "Fin" }), W("s", who, "PROPN"), W("c", "car", "NOUN")], markers: [], arcs: [Arc(null, "v", "root"), Arc("v", "s", "nsubj", "kartṛ"), Arc("v", "c", "obj", "karman")] } });
     ask4q("d", car("Eva")); segment(j4()); await answer(j4(), { P: LOG, cues, first: { ...L4, cues } }); assert.equal(LOG.entries(j4()).findLast((e) => (e.kind === "inference" || e.kind === "unanswered") && e.body.source === "d").kind, "unanswered", "whether she has a car is not held of every one");
+    // a pinned saying said of NO one forbids: the word of none is the clause's denial (counted where the clause was cut), and is not counted a second time
+    { const none = right("one", "PRON", {}, THE, begins); none.meaning.nodes[1] = { ...none.meaning.nodes[1], markers: ["s~no"] }; none.meaning.markers.push(M_("s", "no", "det", "DET", { PronType: "Neg" }));
+      const cut = (await import("./clauses.mjs")).clausesOf(none.meaning, "eng"); assert.equal(cut[0].polarity, "deny");
+      await answer(j4(), { P: LOG, cues, first: { ...L4, clauses: [{ ...L4.clauses[0], ...cut[0], id: "first:none:0:0" }], cues } }); const Tb = of4("told_together").findLast((e) => e.body.source === "b");
+      assert.equal(Tb.body.broken?.[0]?.demand, "first:none:0:0", "who is told to have what no one may have is told against it"); assert.ok(!of4("told_together").findLast((e) => e.body.source === "a").body.broken, "and who is told not to have it is not"); }
     // the same saying where the library pins no demand is no premise: it has no word of obligation, and no place says it is one
     await answer(j4(), { P: LOG, cues, first: { ...L4, clauses: L4.clauses.map(({ held, article, ...c }) => c), cues } }); assert.equal(of4("janus.ground").at(-1).body.demands, 0); }
   // with no read of it anywhere and a reader that says it is here, janus asks for it itself, once
@@ -438,4 +443,42 @@ test("what is asked in full is asked in plain too, where it is asked to be so; a
   const thing = { id: "edu", form: { one: "education(amod:elementary)", pred: "shall: compulsory", deny: false, demand: { preds: ["compulsory"], forbids: false, one: "education(amod:elementary)", by: "held" } } };
   assert.deepEqual(breaks([thing, { id: "t", form: { one: "education(amod:elementary)", pred: "compulsory", deny: true } }]), [{ demand: "edu", by: ["t"] }], "a demand of one thing, and that thing told not to be so");
   assert.deepEqual(breaks([thing, { id: "t", form: { one: "education(amod:higher)", pred: "compulsory", deny: true } }]), [], "another thing is not asked");
+});
+
+test("a doing joined to another with no one of its own is said of the one its first doing is said of; one with its own keeps it; a word of none carried over denies the second doing too", async () => {
+  const { clausesOf, tablesFrom } = await import("./clauses.mjs?joined"); tablesFrom({ "support-aux": { languages: { eng: { support: { do: true } } } } });
+  const V = (key, lemma, markers = []) => ({ ...W(key, lemma, "VERB", { Mood: "Ind", Tense: "Past", VerbForm: "Fin" }), markers }), cc = (to, lemma) => ({ key: `${to}~${lemma}`, attachedTo: to, lemma, rel: "cc", upos: "CCONJ", feats: [] });
+  // "Ann sang and danced."
+  const two = { nodes: [V("s", "sing"), W("a", "Ann", "PROPN"), V("d", "dance", ["d~and"])], markers: [cc("d", "and")], arcs: [Arc(null, "s", "root"), Arc("s", "a", "nsubj", "kartṛ"), { from: "s", to: "d", rel: "conj", karaka: null, panini: "kriyā" }] };
+  const C = clausesOf(two, "eng"); assert.equal(C.length, 2); assert.deepEqual(C[1].carried, ["a"]); assert.ok(!C[1].gaps.some((g) => g.gap === "shared_subject_unread")); assert.ok(C[1].meaning.nodes.some((n) => n.lemma === "Ann"), "Ann is in the second clause");
+  assert.deepEqual(F_(C[1].meaning, { polarity: C[1].polarity }).form, { one: "ann", pred: "past: dance", deny: false, time: "past: " }); assert.deepEqual(F_(C[0].meaning, { polarity: C[0].polarity }).form, { one: "ann", pred: "past: sing", deny: false, time: "past: " });
+  // "Ann sang and Bob danced.": the second doing has its own one
+  const own = { nodes: [...two.nodes, W("b", "Bob", "PROPN")], markers: two.markers, arcs: [...two.arcs, Arc("d", "b", "nsubj", "kartṛ")] }, O = clausesOf(own, "eng");
+  assert.equal(O[1].carried, undefined); assert.equal(F_(O[1].meaning, { polarity: O[1].polarity }).form.one, "bob");
+  // "Nobody sang nor danced.": the word of none is carried over, and the second doing is denied as the first is
+  const none = { ...two, nodes: [V("s", "sing"), W("a", "nobody", "PRON", { PronType: "Neg" }), V("d", "dance", ["d~nor"])], markers: [cc("d", "nor")] }, N2 = clausesOf(none, "eng");
+  assert.deepEqual(N2.map((c) => c.polarity), ["deny", "deny"]);
+  // a joined doing with no helper of its own shares the first doing's: a form the reader took for a participle is told as so as much as the doing it is joined to
+  const part = { ...two, nodes: [V("s", "sing"), W("a", "Ann", "PROPN"), { ...W("d", "dance", "VERB", { Tense: "Past", VerbForm: "Part" }), markers: ["d~and"] }] }, P2 = clausesOf(part, "eng");
+  assert.deepEqual(P2.map((c) => c.asserted), [true, true]); assert.deepEqual(F_(P2[1].meaning, { polarity: P2[1].polarity }).form, { one: "ann", pred: "past: dance", deny: false, time: "past: " });
+  // NOT carried where a name is joined to the same doing: the sentence was not read clearly there, and the name may be the second doing's own one ("Hana cooked and Jonas washed the dishes")
+  const stray = { nodes: [...two.nodes, W("b", "Bob", "PROPN")], markers: two.markers, arcs: [...two.arcs, { from: "s", to: "b", rel: "conj", karaka: null, panini: "kartṛ" }] }, S2 = clausesOf(stray, "eng"), washed = S2.find((c) => c.meaning.nodes[0].lemma === "dance");
+  assert.equal(washed.carried, undefined); assert.ok(washed.gaps.some((g) => g.gap === "shared_subject_unread"), "the gap stands: nobody is put where it is not clear who");
+  // with nobody named by the first doing either, nothing is carried and the gap stands
+  const bare = { nodes: [V("s", "sing"), V("d", "dance", ["d~and"])], markers: two.markers, arcs: [Arc(null, "s", "root"), { from: "s", to: "d", rel: "conj", karaka: null, panini: "kriyā" }] }, B2 = clausesOf(bare, "eng");
+  assert.equal(B2[1].carried, undefined); assert.ok(B2[1].gaps.some((g) => g.gap === "shared_subject_unread"));
+});
+
+test("a joined clause that is told is a telling: a question is answered from it and a denial is set against it", needsLog, async () => {
+  const fs = await import("node:fs"), os = await import("node:os"), path = await import("node:path"), { segment } = await import("./clauses.mjs"), { answer } = await import("./follows.mjs");
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "janus-joined-")), k = LOG.open("reading", { dir, writer: "khora" }), j = () => LOG.open("reading", { dir, writer: "janus" });
+  LOG.weave(k, { cell: "DEF·Figure", kind: "kind", addr: "kind:observation", body: { name: "observation", cell: "INS·Figure" } }); LOG.weave(j(), { cell: "DEF·Figure", kind: "kind", addr: "kind:clause", body: { name: "clause", cell: "SEG·Figure" } });
+  const V = (key, lemma, markers = []) => ({ ...W(key, lemma, "VERB", { Mood: "Ind", Tense: "Past", VerbForm: "Fin" }), markers });
+  // "Ann sang and danced."; "Ann danced?"; "Ann did not dance."
+  const two = { language: "eng", surface: { text: "Ann sang and danced.", keyOfId: {}, lines: [] }, meaning: { nodes: [V("s", "sing"), W("a", "Ann", "PROPN"), V("d", "dance", ["d~and"])], markers: [{ key: "d~and", attachedTo: "d", lemma: "and", rel: "cc", upos: "CCONJ", feats: [] }], arcs: [Arc(null, "s", "root"), Arc("s", "a", "nsubj", "kartṛ"), { from: "s", to: "d", rel: "conj", karaka: null, panini: "kriyā" }] } };
+  const danced = (deny) => ({ language: "eng", surface: { text: `Ann ${deny ? "did not dance" : "danced"}.`, keyOfId: {}, lines: [] }, meaning: { nodes: [V("d", "dance", deny ? ["d~not"] : []), W("a", "Ann", "PROPN")], markers: deny ? [{ key: "d~not", attachedTo: "d", lemma: "not", rel: "advmod", upos: "PART", feats: [{ name: "Polarity", value: "Neg" }] }] : [], arcs: [Arc(null, "d", "root"), Arc("d", "a", "nsubj", "kartṛ")] } });
+  let n = 0; const say = (source, rec, act = "statement") => LOG.weave(k, { cell: "INS·Figure", kind: "observation", addr: `obs:${n++}`, body: { source, act, language: "eng", records: [rec], gaps: [] } }), last = (kind, source) => LOG.entries(j()).findLast((e) => e.kind === kind && e.body.source === source);
+  say("a", two); say("a", danced(false), "question"); segment(j()); await answer(j(), { P: LOG });
+  const got = LOG.entries(j()).findLast((e) => (e.kind === "inference" || e.kind === "unanswered") && e.body.source === "a"); assert.equal(got.kind, "inference", "answered from the joined telling"); assert.equal(got.body.polarity, "affirm");
+  say("b", two); say("b", danced(true)); segment(j()); await answer(j(), { P: LOG }); assert.equal(last("told_together", "b").body.stands, false, "told that she sang and danced, and that she did not dance: they cannot both be true");
 });
