@@ -67,8 +67,8 @@ function core(all, isMark, { language, senses, taken }) {
   if (!rest.length || rest.length > 3) return null;
   const named = rest.map((x) => ({ x, n: naming(x, namesFor(language), senses) })); if (named.some((r) => !r.n)) return null;
   const units = named.filter((r) => r.n.field), now = named.filter((r) => r.n.present);
-  if (units.length > 1 || owned.some((c) => !now.some((r) => r.x.key === c.attachedTo))) return null; // a case word only as the present's own ("today's")
-  const unit = units[0] ?? null;
+  const unit = units[0] ?? null, we = copula && all.some((x) => x.upos !== "DET" && feat(x, "Person") === "1" && has(x, "Number", "Plur")), inIt = (c) => we && unit?.x.key === c.attachedTo && asking[0].attachedTo === unit.x.key;
+  if (units.length > 1 || owned.some((c) => !now.some((r) => r.x.key === c.attachedTo) && !inIt(c))) return null; // a case word only as the present's own ("today's"), or where it is said that we are in the time asked for ("En quelle année sommes-nous ?", 2027-01-02); "until what day is it" is another question
   if (unit && taken.some((t) => plain(t.as) !== plain(unit.x.lemma))) return null; // she takes "it" for something told of: the question is about that
   if (isMark.has(asking[0]) && base(asking[0].rel) === "det") { if (!unit || (asking[0].attachedTo !== unit.x.key && !(definite.has(unit.x.key) && now.some((r) => r.x.key === asking[0].attachedTo)))) return null; } // the reader may hang "what" on "today" in "what is the date today?"
   else if (!copula || (unit && !definite.has(unit.x.key) && !now.length)) return null; // "what is time?" asks what the word means; "what is the time?" asks the time

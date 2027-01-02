@@ -43,3 +43,9 @@ test("asked through another question said of her; not when someone else is said 
   assert.equal(ask(know(n("y", "you", "PRON", { Person: "2", PronType: "Prs" }))), "date");
   assert.equal(ask(know(n("t", "Tom", "PROPN"))), null);
 });
+test("we are said to be in the time asked for: a word like 'in' before it changes nothing; of a thing, or with no 'we', it is another question", () => {
+  const inYear = (who) => ({ nodes: [who, n("u", "année", "NOUN")], markers: [m("en", "en", "ADP", "u", "case"), m("q", "quel", "DET", "u", "det", { PronType: "Int" }), m("be", "être", "AUX", who.key, "cop", { Tense: "Pres" })] });
+  assert.equal(ask(inYear(n("we", "nous", "PRON", { Person: "1", Number: "Plur", PronType: "Prs" })), "fra"), "year");
+  assert.equal(ask(inYear(n("it", "ce", "PRON", { Person: "3", PronType: "Prs" })), "fra"), null);
+  assert.equal(ask(inYear(n("b", "bataille", "NOUN")), "fra"), null);
+});
